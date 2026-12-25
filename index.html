@@ -2,13 +2,13 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Hệ Thống Kiểm Tra Trực Tuyến Ngọc Phú</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>THẦY PHÚ VẬT LÝ — Hệ Sinh Thái Khảo Thí Thông Minh</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,400&display=swap" rel="stylesheet" />
 
-  <!-- KaTeX (Công thức Toán - Lý - Hóa siêu nhanh + mhchem cho hóa/hạt nhân) -->
+  <!-- KaTeX (Công thức Toán - Lý - Hóa siêu nhanh + mhchem) -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/mhchem.min.js"></script>
@@ -20,7 +20,7 @@
   <!-- SheetJS (Đọc & Xuất Excel .xls / .xlsx chuẩn vnEdu) -->
   <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
-  <!-- JSZip (Đọc file Word .docx & xuất file nén ở Bước 2B/2D) -->
+  <!-- JSZip (Đọc/Tạo file Word .docx & gói ZIP đảo đề) -->
   <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 
   <!-- QRCode (Sinh mã QR đề thi ngay trên trình duyệt) -->
@@ -32,21 +32,31 @@
   <div id="app" class="app-root">
     <div class="initial-loader">
       <div class="spinner-ring"></div>
-      <p>Đang khởi động Hệ thống Kiểm tra Trực tuyến Ngọc Phú...</p>
+      <p style="font-weight:700; color:#18223A;">Đang khởi động <span style="color:#07A4B5;">THẦY PHÚ VẬT LÝ</span>...</p>
     </div>
   </div>
 
-  <!-- Khu vực thông báo nổi (Toast) & Hộp thoại (Modal) -->
-  <div id="toast-container" class="toast-container" aria-live="polite"></div>
-  <div id="modal-root"></div>
+  <!-- Thanh điều hướng nổi ảo 2 giây (bên trái & chân trang) -->
+  <div id="ghost-left-dock" class="ghost-left-dock no-print" aria-label="Điều hướng nhanh"></div>
+  <div id="ghost-bottom-dock" class="ghost-bottom-dock no-print" data-has-content="0"></div>
 
-  <!-- Tầng lõi (Bước 2A) -->
+  <!-- Vùng in PDF hàng loạt (ẩn trên màn hình, chỉ hiện khi xuất PDF) -->
+  <div id="print-root" class="print-only-root"></div>
+
+  <!-- Thông báo nổi & Hộp thoại -->
+  <div id="toast-container" class="toast-container no-print" aria-live="polite"></div>
+  <div id="modal-root" class="no-print"></div>
+
+  <!-- Lõi hệ thống V3 -->
   <script src="config.js"></script>
   <script src="app-core.js"></script>
 
-  <!-- Các mô-đun mở rộng sẽ tự kết nối khi thầy tải lên ở Bước 2B, 2C, 2D -->
+  <!-- Các mô-đun chức năng (tự nạp an toàn theo từng đợt) -->
+  <script src="docx-parser.js" onerror="this.dataset.pending='1'"></script>
   <script src="module-exams.js" onerror="this.dataset.pending='1'"></script>
   <script src="module-take-exam.js" onerror="this.dataset.pending='1'"></script>
   <script src="module-monitor.js" onerror="this.dataset.pending='1'"></script>
+  <script src="module-shuffler.js" onerror="this.dataset.pending='1'"></script>
+  <script src="module-omr.js" onerror="this.dataset.pending='1'"></script>
 </body>
 </html>
