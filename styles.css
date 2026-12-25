@@ -641,3 +641,312 @@ body { display: flex; flex-direction: column; min-height: 100vh; }
   .gf-inner { flex-direction: column; align-items: flex-start; gap: 8px; }
   .gf-chip { font-size: 11.5px; padding: 5px 9px; }
 }
+/* =====================================================================
+   BỘ 4 GIAO DIỆN HỌC THUẬT QUỐC TẾ & THANH CHỌN MÀU SVG (v3.3)
+   Mặc định: [data-theme="lab"] — Phòng Lab Vật Lý (Tactile STEM)
+   ===================================================================== */
+
+/* Thanh chọn giao diện dạng viên thuốc chứa 4 quả cầu SVG pha màu */
+.theme-switcher-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 7px;
+  border-radius: 999px;
+  background: rgba(24, 34, 58, 0.08);
+  border: 1.5px solid var(--border-strong);
+  backdrop-filter: blur(10px);
+  flex-shrink: 0;
+}
+.theme-switcher-pill.on-login {
+  position: fixed;
+  top: 14px;
+  right: 16px;
+  z-index: 60;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: var(--shadow-md);
+}
+.theme-orb-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+}
+.theme-orb-btn:hover { transform: scale(1.13); }
+.theme-orb-btn.active {
+  transform: scale(1.18);
+  box-shadow: 0 0 0 3.5px var(--orb-halo, rgba(79, 70, 229, 0.36));
+  z-index: 2;
+}
+.theme-orb-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 50%;
+  filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.18));
+}
+
+/* Nút chạm ẩn/hiện đồng hồ chống hồi hộp (Anti-Anxiety Timer) */
+.ft-zen-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin-left: 2px;
+  border-radius: 50%;
+  background: rgba(24, 34, 58, 0.08);
+  color: inherit;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.ft-zen-toggle:hover { background: rgba(24, 34, 58, 0.16); }
+.floating-timer-pill.timer-masked #ft-digits { font-size: 0; }
+.floating-timer-pill.timer-masked #ft-digits::after {
+  content: 'Đang tính giờ';
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+/* ---------------------------------------------------------------------
+   1. PHÒNG LAB VẬT LÝ (Tactile STEM — Mặc định)
+   --------------------------------------------------------------------- */
+:root[data-theme="lab"] {
+  --bg-main: #F4F6FB;
+  --bg-card: #FFFFFF;
+  --bg-soft: #E0E7FF;
+  --bg-soft-light: #EEF2FF;
+  --primary: #4F46E5;
+  --primary-hover: #4338CA;
+  --primary-deep: #312E81;
+  --accent-warm: #FED7AA;
+  --accent-warm-soft: #FFF7ED;
+  --accent-warm-text: #C2410C;
+  --text-main: #111827;
+  --text-sub: #4B5563;
+  --text-muted: #6B7280;
+  --border: #DCE3F2;
+  --border-strong: #C2CEE8;
+  --orb-halo: rgba(79, 70, 229, 0.36);
+}
+[data-theme="lab"] body {
+  background-color: var(--bg-main);
+  background-image:
+    linear-gradient(to right, rgba(79, 70, 229, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(79, 70, 229, 0.045) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+/* Ẩn lưới đồ thị khi bước vào phòng thi để học sinh tập trung 100% */
+[data-theme="lab"] #exam-room-root {
+  background: var(--bg-main);
+}
+[data-theme="lab"] .login-page {
+  background:
+    radial-gradient(circle at 12% 14%, rgba(199, 210, 254, 0.72) 0%, transparent 45%),
+    radial-gradient(circle at 88% 86%, rgba(165, 243, 252, 0.58) 0%, transparent 46%),
+    linear-gradient(to right, rgba(79, 70, 229, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(79, 70, 229, 0.05) 1px, transparent 1px),
+    #F4F6FB;
+  background-size: auto, auto, 24px 24px, 24px 24px, auto;
+}
+[data-theme="lab"] .login-brand-panel {
+  background: linear-gradient(145deg, #312E81 0%, #4F46E5 54%, #0891B2 100%);
+}
+[data-theme="lab"] .btn-primary,
+[data-theme="lab"] .topbar-logo,
+[data-theme="lab"] .gf-ver-pill {
+  background: linear-gradient(135deg, #4F46E5 0%, #06B6D4 100%);
+}
+[data-theme="lab"] .btn-primary {
+  box-shadow: 0 4px 14px rgba(79, 70, 229, 0.28);
+}
+/* Hiệu ứng nút bấm xúc giác 3D-lite cho phương án ABCD & Đúng/Sai */
+[data-theme="lab"] .mcq-opt,
+[data-theme="lab"] .tf-btn {
+  border-bottom-width: 3px;
+  transition: transform 0.1s ease, border-color 0.14s ease, background 0.14s ease;
+}
+[data-theme="lab"] .mcq-opt:active,
+[data-theme="lab"] .tf-btn:active {
+  transform: translateY(1.5px);
+  border-bottom-width: 1.5px;
+}
+[data-theme="lab"] .mcq-opt.selected {
+  box-shadow: 0 0 0 2.5px rgba(79, 70, 229, 0.22);
+}
+
+/* ---------------------------------------------------------------------
+   2. NGỌC LAM THƯƠNG HIỆU (Thầy Phú Teal)
+   --------------------------------------------------------------------- */
+:root[data-theme="teal"] {
+  --orb-halo: rgba(7, 164, 181, 0.38);
+}
+
+/* ---------------------------------------------------------------------
+   3. HỌC VIỆN GIẤY NGÀ (Academic Ivory — Chuẩn Digital SAT)
+   --------------------------------------------------------------------- */
+:root[data-theme="ivory"] {
+  --bg-main: #FAF8F5;
+  --bg-card: #FFFFFF;
+  --bg-soft: #DBEAFE;
+  --bg-soft-light: #EFF6FF;
+  --primary: #2563EB;
+  --primary-hover: #1D4ED8;
+  --primary-deep: #1E3A8A;
+  --accent-warm: #FDE68A;
+  --accent-warm-soft: #FFFBEB;
+  --accent-warm-text: #B45309;
+  --text-main: #1C2029;
+  --text-sub: #4B5563;
+  --text-muted: #78716C;
+  --border: #E6E2D8;
+  --border-strong: #D3CEC2;
+  --orb-halo: rgba(37, 99, 235, 0.34);
+}
+[data-theme="ivory"] .topbar,
+[data-theme="ivory"] .global-footer {
+  background: rgba(250, 248, 245, 0.95);
+}
+[data-theme="ivory"] .login-page {
+  background:
+    radial-gradient(circle at 12% 15%, rgba(219, 234, 254, 0.65) 0%, transparent 45%),
+    radial-gradient(circle at 88% 85%, rgba(253, 230, 138, 0.45) 0%, transparent 45%),
+    #FAF8F5;
+}
+[data-theme="ivory"] .login-brand-panel {
+  background: linear-gradient(150deg, #1E3A8A 0%, #2563EB 58%, #1C2029 100%);
+}
+[data-theme="ivory"] .btn-primary,
+[data-theme="ivory"] .topbar-logo,
+[data-theme="ivory"] .gf-ver-pill {
+  background: linear-gradient(135deg, #2563EB 0%, #1E40AF 100%);
+}
+[data-theme="ivory"] .exam-paper {
+  border-top: 3px solid var(--primary);
+}
+
+/* ---------------------------------------------------------------------
+   4. CHIỀU SÂU ĐÊM (Deep Twilight — Dark Mode dịu mắt & bọc sáng đồ thị)
+   --------------------------------------------------------------------- */
+:root[data-theme="dark"] {
+  --bg-main: #0F172A;
+  --bg-card: #1E293B;
+  --bg-soft: rgba(45, 212, 191, 0.26);
+  --bg-soft-light: rgba(45, 212, 191, 0.13);
+  --primary: #2DD4BF;
+  --primary-hover: #5EEAD4;
+  --primary-deep: #99F6E4;
+  --accent-warm: rgba(251, 191, 36, 0.32);
+  --accent-warm-soft: rgba(251, 191, 36, 0.13);
+  --accent-warm-text: #FCD34D;
+  --text-main: #E8EEF5;
+  --text-sub: #94A3B8;
+  --text-muted: #64748B;
+  --border: #334155;
+  --border-strong: #475569;
+  --danger: #F87171;
+  --danger-bg: rgba(239, 68, 68, 0.16);
+  --success: #34D399;
+  --success-bg: rgba(16, 185, 129, 0.16);
+  --shadow-xs: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.42);
+  --shadow-md: 0 12px 28px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 22px 50px rgba(0, 0, 0, 0.65);
+  --orb-halo: rgba(45, 212, 191, 0.48);
+}
+[data-theme="dark"] .login-page {
+  background:
+    radial-gradient(circle at 12% 14%, rgba(45, 212, 191, 0.16) 0%, transparent 44%),
+    radial-gradient(circle at 88% 86%, rgba(99, 102, 241, 0.18) 0%, transparent 46%),
+    #0B1120;
+}
+[data-theme="dark"] .login-brand-panel {
+  background: linear-gradient(150deg, #0D9488 0%, #1E293B 58%, #090E1A 100%);
+}
+[data-theme="dark"] .topbar,
+[data-theme="dark"] .global-footer {
+  background: rgba(15, 23, 42, 0.94);
+}
+[data-theme="dark"] .sidebar,
+[data-theme="dark"] .card,
+[data-theme="dark"] .stat-card,
+[data-theme="dark"] .exam-card,
+[data-theme="dark"] .exam-paper,
+[data-theme="dark"] .exam-nav-panel,
+[data-theme="dark"] .q-block,
+[data-theme="dark"] .modal-box,
+[data-theme="dark"] .toast,
+[data-theme="dark"] .sheet-pick-item,
+[data-theme="dark"] .ghost-left-dock {
+  background: #1E293B;
+  color: var(--text-main);
+}
+[data-theme="dark"] .form-control,
+[data-theme="dark"] .btn-outline,
+[data-theme="dark"] .btn-icon,
+[data-theme="dark"] .class-pill,
+[data-theme="dark"] .q-dot,
+[data-theme="dark"] .tf-btn,
+[data-theme="dark"] .short-answer-input,
+[data-theme="dark"] .short-char-box.filled,
+[data-theme="dark"] .math-chip,
+[data-theme="dark"] .role-tab.active {
+  background: #0F172A;
+  color: var(--text-main);
+}
+[data-theme="dark"] .btn-primary {
+  background: linear-gradient(135deg, #2DD4BF 0%, #38BDF8 100%);
+  color: #091322;
+  box-shadow: 0 4px 14px rgba(45, 212, 191, 0.25);
+}
+[data-theme="dark"] .topbar-logo,
+[data-theme="dark"] .gf-ver-pill {
+  background: linear-gradient(135deg, #14B8A6 0%, #6366F1 100%);
+  color: #FFFFFF;
+}
+[data-theme="dark"] .class-pill.active,
+[data-theme="dark"] .q-dot.answered,
+[data-theme="dark"] .tf-btn.active-true,
+[data-theme="dark"] .user-avatar {
+  background: #2DD4BF;
+  border-color: #2DD4BF;
+  color: #091322;
+}
+[data-theme="dark"] .tf-btn.active-false {
+  background: #64748B;
+  border-color: #94A3B8;
+  color: #FFFFFF;
+}
+[data-theme="dark"] .data-table td { border-bottom-color: #273449; }
+[data-theme="dark"] .data-table tbody tr.row-locked { background: rgba(239, 68, 68, 0.1); }
+[data-theme="dark"] .badge-gray { background: #334155; color: #CBD5E1; border-color: #475569; }
+[data-theme="dark"] .theme-switcher-pill { background: rgba(255, 255, 255, 0.08); }
+[data-theme="dark"] .theme-switcher-pill.on-login { background: rgba(30, 41, 59, 0.9); }
+[data-theme="dark"] .floating-timer-pill {
+  background: rgba(30, 41, 59, 0.96);
+  color: #5EEAD4;
+  border-color: #2DD4BF;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+[data-theme="dark"] .ft-zen-toggle { background: rgba(255, 255, 255, 0.12); }
+/* Bọc khung nền trắng bo góc cho hình vẽ/đồ thị Vật lí trên nền tối để luôn rõ nét 100% */
+[data-theme="dark"] .q-content img {
+  background: #FFFFFF;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid #475569;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+}
+
+@media (max-width: 600px) {
+  .theme-switcher-pill.in-topbar { padding: 3px 5px; gap: 4px; }
+  .theme-switcher-pill.in-topbar .theme-orb-btn { width: 21px; height: 21px; }
+  .theme-switcher-pill.on-login { top: 10px; right: 10px; }
+}
