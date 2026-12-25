@@ -521,3 +521,16 @@ textarea.form-control { resize: vertical; min-height: 84px; }
   .tf-row { flex-direction: column; align-items: flex-start; }
   .user-meta span { display: none; }
 }
+/* === BỔ SUNG CHỐNG TRÀN MÀN HÌNH & KÉO THẢ FILE TRÊN MỌI THIẾT BỊ === */
+html, body { overflow-x: hidden; max-width: 100vw; }
+.workspace, .main-content, .exam-paper, .q-block, .exam-room-grid > * { min-width: 0; max-width: 100%; }
+.main-content { overflow-x: hidden; }
+.q-stem, .q-content, .mcq-opt, .tf-text-wrap { min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
+.q-content table { display: block; overflow-x: auto; max-width: 100%; }
+.katex { max-width: 100%; overflow-wrap: normal; }
+.dropzone.drag-over { background: var(--bg-soft); border-color: var(--primary-hover); transform: scale(1.01); box-shadow: 0 0 0 4px rgba(7, 164, 181, 0.18); }
+@media (max-width: 600px) {
+  .exam-paper { padding: 14px 12px; }
+  .q-block { padding: 12px; }
+  .mcq-grid.cols-4, .mcq-grid.cols-2 { grid-template-columns: 1fr; }
+}
