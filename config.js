@@ -1,7 +1,6 @@
 // =====================================================================
-// HỆ THỐNG KHẢO THÍ HYBRID "THẦY PHÚ VẬT LÝ" — v3.2 (config.js)
-// Kết nối Supabase (có chống treo timeout), Bộ Icon Vector SVG,
-// Danh mục CV 7991, Sinh trắc học Vân tay/Face ID, Google Sheets & Bản quyền
+// HỆ THỐNG QUẢN TRỊ HỌC TẬP TRỰC TUYẾN — THẦY PHÚ VẬT LÝ (v3.3)
+// config.js: Kết nối Supabase, Bộ Icon Vector SVG, Bản quyền & Google Sheets
 // =====================================================================
 
 window.NP = window.NP || {};
@@ -9,7 +8,7 @@ window.NP = window.NP || {};
 window.NP.CONFIG = {
   APP_NAME: 'THẦY PHÚ VẬT LÝ',
   APP_SYSTEM_TITLE: 'Hệ thống quản trị học tập trực tuyến',
-  APP_VERSION: 'v3.2',
+  APP_VERSION: 'v3.3',
   APP_TAGLINE: 'Hệ sinh thái Khảo thí Online • Offline • OMR',
   SCHOOL_NAME: 'TRƯỜNG THPT CHU VĂN AN A',
   DEPARTMENT_NAME: 'SỞ GD&ĐT TP. ĐỒNG NAI',
@@ -19,7 +18,7 @@ window.NP.CONFIG = {
     phone: '0979545416',
     phoneDisplay: '0979 545 416',
     year: '2026',
-    version: 'v3.2 Pro (CV 7991 & CV 1239)'
+    version: 'v3.3 Pro (CV 7991 & CV 1239)'
   },
   SUPABASE_URL: 'https://vjvrjcvqbgjpotonxmme.supabase.co',
   SUPABASE_KEY: 'sb_publishable_jkvq7p5aNlCCnulZcTVUag_n5XepalB',
@@ -60,7 +59,6 @@ window.NP.PRESETS = {
   ]
 };
 
-// Khởi tạo an toàn Supabase Client (không treo nếu CDN chậm)
 if (window.supabase && typeof window.supabase.createClient === 'function') {
   window.NP.sb = window.supabase.createClient(
     window.NP.CONFIG.SUPABASE_URL,
@@ -69,18 +67,17 @@ if (window.supabase && typeof window.supabase.createClient === 'function') {
   );
 } else {
   window.NP.sb = null;
-  window.__NP_BOOT_ERR__ = 'Không tải được thư viện Supabase từ máy chủ CDN. Vui lòng kiểm tra kết nối mạng và tải lại trang.';
+  window.__NP_BOOT_ERR__ = 'Không tải được thư viện Supabase từ CDN. Vui lòng kiểm tra kết nối mạng và tải lại trang.';
 }
 
 window.NP.Modules = window.NP.Modules || {};
 
-// Gọi RPC có bảo vệ chống treo (Timeout 15 giây)
 window.NP.rpc = async function (fnName, params = {}, timeoutMs = 15000) {
   if (!window.NP.sb) {
-    throw new Error('Chưa kết nối được thư viện máy chủ Supabase. Hãy kiểm tra mạng và tải lại trang.');
+    throw new Error('Chưa kết nối được thư viện Supabase. Hãy kiểm tra mạng và tải lại trang.');
   }
   const timer = new Promise((_, reject) =>
-    setTimeout(() => reject(new Error('Máy chủ phản hồi quá lâu (có thể dự án Supabase đang tạm ngủ hoặc mạng yếu).')), timeoutMs)
+    setTimeout(() => reject(new Error('Máy chủ Supabase phản hồi quá lâu (hãy kiểm tra xem dự án có đang tạm ngủ không).')), timeoutMs)
   );
   const { data, error } = await Promise.race([
     window.NP.sb.rpc(fnName, params),
@@ -170,9 +167,6 @@ window.NP.renderMath = function (el) {
   } catch (e) {}
 };
 
-// =====================================================================
-// SINH TRẮC HỌC VÂN TAY / FACE ID (WebAuthn Biometric Unlock)
-// =====================================================================
 window.NP.Biometric = {
   isSupported() {
     return !!(window.PublicKeyCredential && navigator.credentials && window.isSecureContext);
@@ -246,7 +240,7 @@ window.NP.Biometric = {
 window.NP.pushToGoogleSheet = async function (webhookUrl, sheetTitle, headers, rows) {
   const url = String(webhookUrl || '').trim();
   if (!url || !/^https:\/\/script\.google\.com\//i.test(url)) {
-    throw new Error('Vui lòng cấu hình đúng đường dẫn Web App Google Apps Script trong mục Tài khoản & Google Drive.');
+    throw new Error('Vui lòng cấu hình đúng đường dẫn Web App Google Apps Script trong mục Tài khoản & Drive.');
   }
   await fetch(url, {
     method: 'POST',
@@ -257,9 +251,6 @@ window.NP.pushToGoogleSheet = async function (webhookUrl, sheetTitle, headers, r
   return true;
 };
 
-// =====================================================================
-// BỘ BIỂU TƯỢNG VECTOR SVG HIỆN ĐẠI (Bổ sung Bản quyền, Email, Điện thoại, Thông tin)
-// =====================================================================
 window.NP.ICONS = {
   logo: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/><ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(30 12 12)"/><ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(-30 12 12)"/><ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(90 12 12)"/></svg>`,
   copyright: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M14.8 9.2a4 4 0 1 0 0 5.6"/></svg>`,
@@ -382,9 +373,6 @@ window.NP.setGhostFooterActions = function (buttonsHtml) {
   }
 };
 
-// =====================================================================
-// CHÂN TRANG BẢN QUYỀN TOÀN HỆ THỐNG (XUẤT HIỆN MỌI NƠI, MỌI NGƯỜI DÙNG)
-// =====================================================================
 window.NP.openCopyrightModal = function () {
   const c = window.NP.CONFIG.COPYRIGHT;
   const cfg = window.NP.CONFIG;
@@ -392,7 +380,7 @@ window.NP.openCopyrightModal = function () {
     title: 'Thông tin Bản quyền & Phiên bản Hệ thống',
     icon: 'copyright',
     bodyHtml: `
-      <div style="text-align:center; padding:16px 14px; background:linear-gradient(135deg, #07A4B5 0%, #18223A 100%); border-radius:14px; color:#fff; margin-bottom:16px;">
+      <div style="text-align:center; padding:16px 14px; background:linear-gradient(135deg, #4F46E5 0%, #07A4B5 100%); border-radius:14px; color:#fff; margin-bottom:16px;">
         <div style="width:48px; height:48px; margin:0 auto 8px; border-radius:14px; background:rgba(255,255,255,0.18); border:1.5px solid rgba(255,255,255,0.34); display:flex; align-items:center; justify-content:center;">
           ${window.NP.icon('logo', 'ico-lg')}
         </div>
