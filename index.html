@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>THẦY PHÚ VẬT LÝ — Hệ Thống Quản Trị Học Tập Trực Tuyến (v3.4)</title>
+  <title>THẦY PHÚ VẬT LÝ — Hệ Thống Quản Trị Học Tập Trực Tuyến (v3.5)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,400&display=swap" rel="stylesheet" />
@@ -21,25 +21,26 @@
   <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
-<link rel="stylesheet" href="styles.css?v=3.5" />
-  <link rel="stylesheet" href="v35-ui.css?v=3.5" />
+
+  <link rel="stylesheet" href="styles.css?v=3.5" />
+  <link rel="stylesheet" href="v35-ui.css?v=3.5.1" />
 </head>
 <body>
   <div id="app" class="app-root">
     <div class="initial-loader">
       <div class="spinner-ring"></div>
-      <p style="font-weight:700; color:#18223A;">Đang khởi động <span style="color:#4F46E5;">THẦY PHÚ VẬT LÝ</span> <span style="font-size:12px; color:#7688A1;">v3.4</span>...</p>
+      <p style="font-weight:700; color:#18223A;">Đang khởi động <span style="color:#4F46E5;">THẦY PHÚ VẬT LÝ</span> <span style="font-size:12px; color:#7688A1;">v3.5</span>...</p>
     </div>
   </div>
 
-  <!-- Chân trang bản quyền cố định toàn hệ thống -->
-  <footer id="global-copyright-footer" class="global-footer no-print" aria-label="Bản quyền hệ thống"></footer>
+  <!-- Thanh bản quyền mảnh 1 dòng cố định mép dưới khung nhìn -->
+  <footer id="global-copyright-footer" class="v35-fixed-footer no-print" aria-label="Bản quyền hệ thống"></footer>
 
-  <!-- Thanh điều hướng nổi ảo 2 giây (bên trái & chân trang) -->
-  <div id="ghost-left-dock" class="ghost-left-dock no-print" aria-label="Điều hướng nhanh"></div>
-  <div id="ghost-bottom-dock" class="ghost-bottom-dock no-print" data-has-content="0"></div>
+  <!-- Vùng tương thích ngược ẩn (v35-ui.js chuyển sang thanh nổi kính mờ Vector SVG) -->
+  <div id="ghost-left-dock" class="ghost-left-dock no-print" style="display:none !important;"></div>
+  <div id="ghost-bottom-dock" class="ghost-bottom-dock no-print" data-has-content="0" style="display:none !important;"></div>
 
-  <!-- Vùng in PDF hàng loạt -->
+  <!-- Vùng in PDF -->
   <div id="print-root" class="print-only-root"></div>
 
   <!-- Thông báo nổi & Hộp thoại -->
@@ -90,14 +91,14 @@
     })();
   </script>
 
-  <!-- LÕI CẤU HÌNH NHÚNG TRỰC TIẾP (Chống lỗi 404 / lệch cache config.js vĩnh viễn) -->
+  <!-- LÕI CẤU HÌNH NHÚNG TRỰC TIẾP (v3.5) -->
   <script>
     window.NP = window.NP || {};
 
     window.NP.CONFIG = {
       APP_NAME: 'THẦY PHÚ VẬT LÝ',
       APP_SYSTEM_TITLE: 'Hệ thống quản trị học tập trực tuyến',
-      APP_VERSION: 'v3.4',
+      APP_VERSION: 'v3.5',
       APP_TAGLINE: 'Hệ sinh thái Khảo thí Online • Offline • OMR',
       SCHOOL_NAME: 'TRƯỜNG THPT CHU VĂN AN A',
       DEPARTMENT_NAME: 'SỞ GD&ĐT TP. ĐỒNG NAI',
@@ -107,7 +108,7 @@
         phone: '0979545416',
         phoneDisplay: '0979 545 416',
         year: '2026',
-        version: 'v3.4 Pro (CV 7991 & CV 1239)'
+        version: 'v3.5 Pro (CV 7991 & CV 1239)'
       },
       SUPABASE_URL: 'https://vjvrjcvqbgjpotonxmme.supabase.co',
       SUPABASE_KEY: 'sb_publishable_jkvq7p5aNlCCnulZcTVUag_n5XepalB',
@@ -346,7 +347,7 @@
       arrowUp: `<svg viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>`,
       arrowRight: `<svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>`,
       arrowLeft: `<svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>`,
-      settings: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`
+      settings: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`
     };
 
     window.NP.icon = function (name, cls = '') {
@@ -405,9 +406,13 @@
 
     window.NP.setGhostFooterActions = function (buttonsHtml) {
       const dock = document.getElementById('ghost-bottom-dock');
-      if (!dock) return;
-      if (!buttonsHtml) { dock.innerHTML = ''; dock.dataset.hasContent = '0'; dock.classList.remove('visible'); }
-      else { dock.innerHTML = buttonsHtml; dock.dataset.hasContent = '1'; }
+      if (dock) {
+        dock.innerHTML = buttonsHtml || '';
+        dock.dataset.hasContent = buttonsHtml ? '1' : '0';
+      }
+      if (window.NP_V35 && typeof window.NP_V35.syncCustomDockHtml === 'function') {
+        window.NP_V35.syncCustomDockHtml(buttonsHtml || '');
+      }
     };
 
     window.NP.openCopyrightModal = function () {
@@ -456,44 +461,45 @@
       const el = document.getElementById('global-copyright-footer');
       if (!el) return;
       const c = window.NP.CONFIG.COPYRIGHT, cfg = window.NP.CONFIG;
+      el.className = 'v35-fixed-footer no-print';
       el.innerHTML = `
-        <div class="gf-inner">
-          <div class="gf-brand">
-            <span class="gf-ver-pill">${window.NP.esc(cfg.APP_VERSION)}</span>
-            <span class="gf-title">${window.NP.esc(cfg.APP_SYSTEM_TITLE)}</span>
-          </div>
-          <div class="gf-actions">
-            <button type="button" class="gf-chip gf-chip-owner" id="gf-btn-owner" title="Bản quyền ${window.NP.esc(c.owner)}">${window.NP.icon('copyright', 'ico-sm')}<span>Bản quyền: <strong>${window.NP.esc(c.owner)}</strong></span></button>
-            <a href="mailto:${c.email}" class="gf-chip" title="Gửi email: ${c.email}">${window.NP.icon('mail', 'ico-sm')}<span>${c.email}</span></a>
-            <a href="tel:${c.phone}" class="gf-chip" title="Gọi / Zalo: ${c.phone}">${window.NP.icon('phone', 'ico-sm')}<span>${c.phone}</span></a>
-            <button type="button" class="gf-chip gf-chip-info" id="gf-btn-info" title="Xem chi tiết bản quyền &amp; phiên bản">${window.NP.icon('info', 'ico-sm')}<span>Thông tin bản quyền</span></button>
-          </div>
-        </div>`;
-      const b1 = document.getElementById('gf-btn-owner'), b2 = document.getElementById('gf-btn-info');
-      if (b1) b1.onclick = window.NP.openCopyrightModal;
-      if (b2) b2.onclick = window.NP.openCopyrightModal;
+        <span class="v35-ft-ver">${window.NP.esc(cfg.APP_VERSION)}</span>
+        <span class="v35-ft-item v35-ft-hide-md">${window.NP.esc(cfg.APP_SYSTEM_TITLE)}</span>
+        <span class="v35-ft-dot v35-ft-hide-md">•</span>
+        <span class="v35-ft-item">${window.NP.icon('copyright', 'ico-sm')}<span>Bản quyền: <strong>${window.NP.esc(c.owner)}</strong></span></span>
+        <span class="v35-ft-dot v35-ft-hide-sm">•</span>
+        <a href="mailto:${c.email}" class="v35-ft-item v35-ft-hide-sm" title="Gửi email">${window.NP.icon('mail', 'ico-sm')}<span>${c.email}</span></a>
+        <span class="v35-ft-dot v35-ft-hide-sm">•</span>
+        <a href="tel:${c.phone}" class="v35-ft-item v35-ft-hide-sm" title="Gọi / Zalo">${window.NP.icon('phone', 'ico-sm')}<span>${c.phoneDisplay}</span></a>
+        <span class="v35-ft-dot">•</span>
+        <button type="button" class="v35-ft-info-btn" id="gf-btn-info" title="Xem chi tiết bản quyền">${window.NP.icon('info', 'ico-sm')}<span>Bản quyền</span></button>
+      `;
+      const bInfo = document.getElementById('gf-btn-info');
+      if (bInfo) bInfo.onclick = window.NP.openCopyrightModal;
     };
 
     window.NP.renderGlobalCopyrightFooter();
   </script>
 
-  <!-- Các mô-đun chức năng (gắn ?v=3.4 phá cache sạch) -->
-  <script src="theme-switcher.js?v=3.4"></script>
-  <script src="app-core.js?v=3.4" onerror="window.__NP_ERRORS__.push('Không tải được tệp app-core.js trên GitHub (lỗi 404).')"></script>
-  <script src="docx-parser.js?v=3.4" onerror="this.dataset.pending='1'"></script>
-  <script src="module-exams.js?v=3.4" onerror="this.dataset.pending='1'"></script>
-  <script src="module-take-exam.js?v=3.4" onerror="this.dataset.pending='1'"></script>
-  <script src="module-monitor.js?v=3.4" onerror="this.dataset.pending='1'"></script>
-  <script src="omr-sheet-cv1239.js?v=3.4" onerror="this.dataset.pending='1'"></script>
-  <script src="module-shuffler.js?v=3.4" onerror="this.dataset.pending='1'"></script>
-  <script src="omr-engine.js?v=3.4" onerror="this.dataset.pending='1'"></script>
-  <script src="module-omr.js?v=3.4" onerror="this.dataset.pending='1'"></script>
-  <script src="v35-ui.js?v=3.5"></script>
-  <script src="v35-exam-patch.js?v=3.5"></script>
-  <script src="v35-export-work.js?v=3.5"></script>
-  <script src="v35-docx-exam.js?v=3.5"></script>
-  <script src="v35-docx-key.js?v=3.5"></script>
-  <script src="v35-omr-pro.js?v=3.5"></script>
-  <script src="v35-excel-analytics.js?v=3.5"></script>
+  <!-- ĐỒNG BỘ TOÀN BỘ MÔ-ĐUN LÊN ?v=3.5 ĐỂ PHÁ SẠCH CACHE CŨ -->
+  <script src="theme-switcher.js?v=3.5"></script>
+  <script src="app-core.js?v=3.5" onerror="window.__NP_ERRORS__.push('Không tải được tệp app-core.js trên GitHub (lỗi 404).')"></script>
+  <script src="docx-parser.js?v=3.5" onerror="this.dataset.pending='1'"></script>
+  <script src="module-exams.js?v=3.5" onerror="this.dataset.pending='1'"></script>
+  <script src="module-take-exam.js?v=3.5" onerror="this.dataset.pending='1'"></script>
+  <script src="module-monitor.js?v=3.5" onerror="this.dataset.pending='1'"></script>
+  <script src="omr-sheet-cv1239.js?v=3.5" onerror="this.dataset.pending='1'"></script>
+  <script src="module-shuffler.js?v=3.5" onerror="this.dataset.pending='1'"></script>
+  <script src="omr-engine.js?v=3.5" onerror="this.dataset.pending='1'"></script>
+  <script src="module-omr.js?v=3.5" onerror="this.dataset.pending='1'"></script>
+
+  <!-- Bộ nâng cấp v3.5 -->
+  <script src="v35-ui.js?v=3.5.1"></script>
+  <script src="v35-exam-patch.js?v=3.5.1"></script>
+  <script src="v35-export-work.js?v=3.5.1"></script>
+  <script src="v35-docx-exam.js?v=3.5.1"></script>
+  <script src="v35-docx-key.js?v=3.5.1"></script>
+  <script src="v35-omr-pro.js?v=3.5.1"></script>
+  <script src="v35-excel-analytics.js?v=3.5.1"></script>
 </body>
 </html>
