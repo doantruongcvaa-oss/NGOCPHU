@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>THẦY PHÚ VẬT LÝ — Hệ Sinh Thái Khảo Thí Thông Minh</title>
+  <title>THẦY PHÚ VẬT LÝ — Hệ Thống Quản Trị Học Tập Trực Tuyến (v3.2)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,400&display=swap" rel="stylesheet" />
 
-  <!-- KaTeX (Công thức Toán - Lý - Hóa siêu nhanh + mhchem) -->
+  <!-- KaTeX (Công thức Toán - Lý - Hóa + mhchem) -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/mhchem.min.js"></script>
@@ -17,46 +17,91 @@
   <!-- Supabase JS v2 -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
-  <!-- SheetJS (Đọc & Xuất Excel .xls / .xlsx chuẩn vnEdu) -->
+  <!-- SheetJS, JSZip & QRCode -->
   <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-
-  <!-- JSZip (Đọc/Tạo file Word .docx & gói ZIP đảo đề) -->
   <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-
-  <!-- QRCode (Sinh mã QR đề thi ngay trên trình duyệt) -->
   <script defer src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=3.2" />
 </head>
 <body>
   <div id="app" class="app-root">
     <div class="initial-loader">
       <div class="spinner-ring"></div>
-      <p style="font-weight:700; color:#18223A;">Đang khởi động <span style="color:#07A4B5;">THẦY PHÚ VẬT LÝ</span>...</p>
+      <p style="font-weight:700; color:#18223A;">Đang khởi động <span style="color:#07A4B5;">THẦY PHÚ VẬT LÝ</span> <span style="font-size:12px; color:#7688A1;">v3.2</span>...</p>
     </div>
   </div>
+
+  <!-- Chân trang bản quyền cố định — hiển thị ở mọi màn hình & mọi tài khoản -->
+  <footer id="global-copyright-footer" class="global-footer no-print" aria-label="Bản quyền hệ thống"></footer>
 
   <!-- Thanh điều hướng nổi ảo 2 giây (bên trái & chân trang) -->
   <div id="ghost-left-dock" class="ghost-left-dock no-print" aria-label="Điều hướng nhanh"></div>
   <div id="ghost-bottom-dock" class="ghost-bottom-dock no-print" data-has-content="0"></div>
 
-  <!-- Vùng in PDF hàng loạt (ẩn trên màn hình, chỉ hiện khi xuất PDF) -->
+  <!-- Vùng in PDF hàng loạt -->
   <div id="print-root" class="print-only-root"></div>
 
   <!-- Thông báo nổi & Hộp thoại -->
   <div id="toast-container" class="toast-container no-print" aria-live="polite"></div>
   <div id="modal-root" class="no-print"></div>
 
-  <!-- Lõi hệ thống V3 -->
-  <script src="config.js"></script>
-  <script src="app-core.js"></script>
+  <!-- Bộ giám sát chống treo khởi động -->
+  <script>
+    (function () {
+      window.__NP_ERRORS__ = [];
+      window.addEventListener('error', function (e) {
+        if (e && e.message) window.__NP_ERRORS__.push(e.message);
+      });
+      window.addEventListener('unhandledrejection', function (e) {
+        if (e && e.reason) window.__NP_ERRORS__.push(String(e.reason.message || e.reason));
+      });
 
-  <!-- Các mô-đun chức năng (tự nạp an toàn theo từng đợt) -->
-  <script src="docx-parser.js" onerror="this.dataset.pending='1'"></script>
-  <script src="module-exams.js" onerror="this.dataset.pending='1'"></script>
-  <script src="module-take-exam.js" onerror="this.dataset.pending='1'"></script>
-  <script src="module-monitor.js" onerror="this.dataset.pending='1'"></script>
-  <script src="module-shuffler.js" onerror="this.dataset.pending='1'"></script>
-  <script src="module-omr.js" onerror="this.dataset.pending='1'"></script>
+      setTimeout(function () {
+        var loader = document.querySelector('#app .initial-loader');
+        if (!loader) return;
+        if (window.NP && typeof window.NP.init === 'function' && !window.__NP_RETRY_INIT__) {
+          window.__NP_RETRY_INIT__ = true;
+          try { window.NP.init(); } catch (err) { window.__NP_ERRORS__.push(err.message); }
+        }
+        setTimeout(function () {
+          var still = document.querySelector('#app .initial-loader');
+          if (!still) return;
+          var errMsg = window.__NP_BOOT_ERR__ || (window.__NP_ERRORS__ && window.__NP_ERRORS__[0]) || 'Kết nối máy chủ Supabase quá lâu hoặc trình duyệt còn giữ bộ nhớ đệm cũ.';
+          still.innerHTML =
+            '<div class="card" style="max-width:480px; width:100%; text-align:left;">' +
+              '<div class="card-header"><strong style="color:var(--danger);">Hệ thống khởi động chậm hoặc gặp lỗi</strong></div>' +
+              '<div class="card-body">' +
+                '<div class="info-banner danger" style="margin-bottom:12px;"><div><strong>Chi tiết:</strong> ' + errMsg.replace(/</g, '&lt;') + '</div></div>' +
+                '<p style="font-size:13px; color:var(--text-sub); margin-bottom:14px;">Nếu dự án Supabase miễn phí nghỉ quá 7 ngày, hãy mở Supabase bấm <strong>Restore project</strong>. Nếu vừa cập nhật mã, bấm nút dưới để xóa phiên cũ và tải lại sạch.</p>' +
+                '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
+                  '<button type="button" class="btn btn-primary btn-sm" id="btn-boot-recover">Xóa phiên cũ &amp; Tải lại ngay</button>' +
+                  '<button type="button" class="btn btn-outline btn-sm" onclick="location.reload()">Thử lại</button>' +
+                '</div>' +
+              '</div>' +
+            '</div>';
+          var rb = document.getElementById('btn-boot-recover');
+          if (rb) rb.onclick = function () {
+            try { localStorage.removeItem('np_exam_session_v1'); } catch (e) {}
+            location.href = location.pathname + '?r=' + Date.now();
+          };
+        }, 3500);
+      }, 4500);
+    })();
+  </script>
+
+  <!-- Lõi hệ thống v3.2 (gắn ?v=3.2 để phá cache cũ hoàn toàn) -->
+  <script src="config.js?v=3.2"></script>
+  <script src="app-core.js?v=3.2"></script>
+
+  <!-- Các mô-đun chức năng -->
+  <script src="docx-parser.js?v=3.2" onerror="this.dataset.pending='1'"></script>
+  <script src="module-exams.js?v=3.2" onerror="this.dataset.pending='1'"></script>
+  <script src="module-take-exam.js?v=3.2" onerror="this.dataset.pending='1'"></script>
+  <script src="module-monitor.js?v=3.2" onerror="this.dataset.pending='1'"></script>
+  <script src="omr-sheet-cv1239.js?v=3.2" onerror="this.dataset.pending='1'"></script>
+  <script src="module-shuffler.js?v=3.2" onerror="this.dataset.pending='1'"></script>
+  <script src="omr-engine.js?v=3.2" onerror="this.dataset.pending='1'"></script>
+  <script src="module-omr.js?v=3.2" onerror="this.dataset.pending='1'"></script>
 </body>
 </html>
