@@ -1,10 +1,9 @@
 // =====================================================================
-// HỆ THỐNG KIỂM TRA TRỰC TUYẾN NGỌC PHÚ — BƯỚC 2B.1 (docx-parser.js)
-// Bộ đọc file Word (.docx) trực tiếp trên trình duyệt:
+// HỆ THỐNG KIỂM TRA TRỰC TUYẾN NGỌC PHÚ — docx-parser.js (BẢN NÂNG CẤP)
+// - Tự động bung bảng đáp án A. B. C. D. & bảng 2 cột chứa Câu + Hình vẽ
 // - Chuyển công thức Word Equation (OMML) -> LaTeX chuẩn KaTeX
-// - Trích xuất & tải ảnh lên Supabase Storage (exam-images)
+// - Tự nhận dòng HẾT (có hoặc không có ---) & lọc bỏ ghi chú coi thi
 // - Nhận đáp án 2 cách: Gạch chân/dấu * tại chỗ HOẶC Bảng đáp án riêng
-// - Giữ nguyên bảng trong đề, chống tách nhóm ảo khi file đánh nhầm số câu
 // =====================================================================
 
 (function () {
@@ -33,7 +32,6 @@
     return out;
   }
 
-  // Chuyển đổi cây XML công thức Word OMML sang LaTeX
   function ommlNodeToLatex(node) {
     if (!node) return '';
     if (node.nodeType === 3) return mapMathChars(node.nodeValue || '');
@@ -83,7 +81,6 @@
     }
   }
 
-  // Tải ảnh lên Supabase Storage (fallback sang DataURL nếu cần)
   async function uploadImage(blob, ext) {
     const safeExt = (ext || 'png').replace(/[^a-z0-9]/gi, '').toLowerCase();
     const path = `exams/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
@@ -104,7 +101,17 @@
     });
   }
 
-  // Đọc trực tiếp file .docx
+  // Kiểm tra bảng có phải bảng bố cục (chứa đáp án A-D, a-d, Câu hỏi hoặc ảnh) không
+  function isLayoutTable(rows) {
+    const flat = rows.flat().map((c) => c.trim()).filter(Boolean);
+    if (!flat.length) return true;
+    const hasOpt = flat.some((c) => /^(\*?)(#?)([A-D]\.|[a-d]\))\s*/.test(c));
+    const hasQuestion = flat.some((c) => /^Câu\s+\d+\s*[:.]/i.test(c));
+    const hasHeader = flat.some((c) => /SỞ GIÁO DỤC|ĐỀ KIỂM TRA|TRƯỜNG THPT/i.test(c));
+    const hasImg = flat.some((c) => c.includes('<img'));
+    return hasOpt || hasQuestion || hasHeader || hasImg;
+  }
+
   async function parseDocxFile(file, onProgress) {
     if (typeof window.JSZip === 'undefined') {
       throw new Error('Thư viện đọc Word (JSZip) đang tải, thầy thử lại sau 2 giây.');
@@ -144,7 +151,7 @@
       urlMap[rid] = await uploadImage(await entry.async('blob'), ext);
     }
 
-    if (onProgress) onProgress('Đang bóc tách câu hỏi, công thức và đáp án...');
+    if (onProgress) onProgress('Đang bóc tách câu hỏi, bảng đáp án, công thức và hình vẽ...');
     const xmlDoc = new DOMParser().parseFromString(docXml, 'application/xml');
     const body = xmlDoc.getElementsByTagNameNS('*', 'body')[0];
     if (!body) throw new Error('Không đọc được nội dung trong file Word.');
@@ -227,7 +234,7 @@
           const ps = Array.from(tc.childNodes || [])
             .filter((x) => (x.localName || '').toLowerCase() === 'p')
             .map(extractParagraph).map((x) => x.trim()).filter(Boolean);
-          cells.push(ps.join(' '));
+          cells.push(ps.join('\n'));
         }
         if (cells.length) rows.push(cells);
       }
@@ -241,14 +248,24 @@
       if (ln === 'p') {
         const text = extractParagraph(child).trim();
         if (text) {
-          if (/^-{3,}\s*HẾT\s*-{3,}$/i.test(text) || /^BẢNG\s+ĐÁP\s+ÁN/i.test(text)) afterEnd = true;
-          lines.push(text);
+          if (/^[-–—\s]*HẾT[-–—\s]*$/i.test(text) || /^BẢNG\s+ĐÁP\s+ÁN/i.test(text)) {
+            afterEnd = true;
+            lines.push('---HẾT---');
+            if (/^BẢNG\s+ĐÁP\s+ÁN/i.test(text)) lines.push(text);
+          } else {
+            lines.push(text);
+          }
         }
       } else if (ln === 'tbl') {
         const rows = extractTable(child);
         if (!rows.length) continue;
         if (afterEnd) {
-          lines.push(rows.map((r) => r.join(' | ')).join('\n'));
+          lines.push(rows.map((r) => r.map((c) => c.replace(/\n+/g, ' ')).join(' | ')).join('\n'));
+        } else if (isLayoutTable(rows)) {
+          // Tự động bung bảng chứa đáp án A-D hoặc bảng 2 cột Câu hỏi + Hình vẽ thành từng dòng
+          rows.forEach((r) => r.forEach((cell) => {
+            if (cell && cell.trim()) lines.push(cell.trim());
+          }));
         } else {
           lines.push(`<table>${rows.map((r) => `<tr>${r.map((c) => `<td>${NP.esc(c)}</td>`).join('')}</tr>`).join('')}</table>`);
         }
@@ -295,11 +312,10 @@
     return map;
   }
 
-  // Phân tích toàn bộ văn bản đề thi chuẩn 2018
   function parseExamText(fullRawText) {
     const warnings = [];
     const text = sanitizeText(fullRawText);
-    const endSplit = text.split(/^-{3,}\s*HẾT\s*-{3,}$/im);
+    const endSplit = text.split(/^[-–—\s]*HẾT[-–—\s]*$/im);
     const bodyText = endSplit[0] || '';
     const tailKeys = extractAnswerKeyBlock(endSplit.slice(1).join('\n'));
 
@@ -315,6 +331,8 @@
     for (const rawLine of lines) {
       const line = rawLine.trim();
       if (!line) continue;
+      // Bỏ qua các dòng ghi chú coi thi ở cuối đề nếu lọt vào
+      if (/^[-–—•]\s*(Thí sinh không được sử dụng tài liệu|Cán bộ coi thi không giải thích)/i.test(line)) continue;
 
       const mSec = line.match(/^PHẦN\s+(IV|III|II|I|1|2|3|4)[\.\:\s]*(.*)$/i);
       if (mSec && line.length < 220) {
@@ -410,7 +428,7 @@
         if (Object.keys(tfCorrect).length === 0 && tailVal) {
           const chars = tailVal.toUpperCase().replace(/[^ĐSDTF]/g, '');
           ['a', 'b', 'c', 'd'].forEach((k, idx) => {
-            if (chars[idx]) tfCorrect[k] = (chars[idx] === 'Đ' || chars[idx] === 'D' || chars[idx] === 'T');
+            if (chars[idx]) tfCorrect[k] = ['Đ', 'D', 'T'].includes(chars[idx]);
           });
         }
         if (Object.keys(tfCorrect).length > 0) {
@@ -470,7 +488,7 @@
         continue;
       }
 
-      // Dạng 3: Trả lời ngắn (tối đa 4 ký tự) hoặc Tự luận
+      // Dạng 3: Trả lời ngắn hoặc Tự luận
       const shortVal = inlineShortAns || tailVal || '';
       const accepted = shortVal ? shortVal.split('|').map((x) => x.trim()).filter(Boolean) : [];
       const isShort = blk.section_number === 3 || accepted.length > 0 || /trả lời ngắn|điền/i.test(blk.section_title);
@@ -486,7 +504,6 @@
     return { questions, warnings };
   }
 
-  // Áp dụng bảng đáp án nhanh (Khỏi cần gạch chân trong Word)
   function applyQuickKeys(questions, p1Raw, p2Raw, p3Raw) {
     let updated = 0;
     if (p1Raw) {
