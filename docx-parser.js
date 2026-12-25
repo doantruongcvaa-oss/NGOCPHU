@@ -1,9 +1,10 @@
 // =====================================================================
-// HỆ THỐNG KIỂM TRA TRỰC TUYẾN NGỌC PHÚ — docx-parser.js (BẢN NÂNG CẤP)
-// - Tự động bung bảng đáp án A. B. C. D. & bảng 2 cột chứa Câu + Hình vẽ
-// - Chuyển công thức Word Equation (OMML) -> LaTeX chuẩn KaTeX
-// - Tự nhận dòng HẾT (có hoặc không có ---) & lọc bỏ ghi chú coi thi
-// - Nhận đáp án 2 cách: Gạch chân/dấu * tại chỗ HOẶC Bảng đáp án riêng
+// THẦY PHÚ VẬT LÝ — ĐỢT 3.1: docx-parser.js (V3)
+// - Đọc .docx chuẩn CV 7991 (4 phần I, II, III, IV linh hoạt)
+// - Tự bung bảng đáp án A-D & bảng 2 cột Câu hỏi + Hình vẽ
+// - Chuyển công thức Word Equation (OMML) -> LaTeX sắc nét
+// - Tự nhận đáp án + hướng dẫn giải chi tiết từ Bảng 3 cột cuối file
+// - Sinh file Word mẫu (.docx thật) 3 phần x 2 câu + bảng đáp án & giải thích
 // =====================================================================
 
 (function () {
@@ -91,7 +92,7 @@
       });
       if (!error) {
         const { data } = NP.sb.storage.from(NP.CONFIG.STORAGE_BUCKET).getPublicUrl(path);
-        if (data && data.publicUrl) return data.publicUrl;
+        if (data?.publicUrl) return data.publicUrl;
       }
     } catch (e) {}
     return await new Promise((resolve) => {
@@ -101,15 +102,14 @@
     });
   }
 
-  // Kiểm tra bảng có phải bảng bố cục (chứa đáp án A-D, a-d, Câu hỏi hoặc ảnh) không
   function isLayoutTable(rows) {
     const flat = rows.flat().map((c) => c.trim()).filter(Boolean);
     if (!flat.length) return true;
     const hasOpt = flat.some((c) => /^(\*?)(#?)([A-D]\.|[a-d]\))\s*/.test(c));
-    const hasQuestion = flat.some((c) => /^Câu\s+\d+\s*[:.]/i.test(c));
-    const hasHeader = flat.some((c) => /SỞ GIÁO DỤC|ĐỀ KIỂM TRA|TRƯỜNG THPT/i.test(c));
+    const hasQ = flat.some((c) => /^Câu\s+\d+\s*[:.(]/i.test(c));
+    const hasHdr = flat.some((c) => /SỞ\s+G|ĐỀ\s+KIỂM\s+TRA|TRƯỜNG\s+THPT/i.test(c));
     const hasImg = flat.some((c) => c.includes('<img'));
-    return hasOpt || hasQuestion || hasHeader || hasImg;
+    return hasOpt || hasQ || hasHdr || hasImg;
   }
 
   async function parseDocxFile(file, onProgress) {
@@ -133,8 +133,7 @@
 
     const webExts = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg']);
     const urlMap = {};
-    let wmfCount = 0;
-    let imgDone = 0;
+    let wmfCount = 0, imgDone = 0;
 
     for (const rid of Object.keys(relsMap)) {
       const target = String(relsMap[rid] || '');
@@ -147,11 +146,11 @@
       const entry = zip.file(fullPath);
       if (!entry) continue;
       imgDone++;
-      if (onProgress) onProgress(`Đang tải hình ảnh đề thi lên máy chủ (${imgDone})...`);
+      if (onProgress) onProgress(`Đang xử lý hình ảnh đề thi (${imgDone})...`);
       urlMap[rid] = await uploadImage(await entry.async('blob'), ext);
     }
 
-    if (onProgress) onProgress('Đang bóc tách câu hỏi, bảng đáp án, công thức và hình vẽ...');
+    if (onProgress) onProgress('Đang bóc tách 4 phần CV 7991, công thức & bảng đáp án...');
     const xmlDoc = new DOMParser().parseFromString(docXml, 'application/xml');
     const body = xmlDoc.getElementsByTagNameNS('*', 'body')[0];
     if (!body) throw new Error('Không đọc được nội dung trong file Word.');
@@ -182,7 +181,6 @@
               }
             });
           }
-
           let runText = '', runImg = '';
           const walk = (n) => {
             for (const sub of Array.from(n.childNodes || [])) {
@@ -248,10 +246,10 @@
       if (ln === 'p') {
         const text = extractParagraph(child).trim();
         if (text) {
-          if (/^[-–—\s]*HẾT[-–—\s]*$/i.test(text) || /^BẢNG\s+ĐÁP\s+ÁN/i.test(text)) {
+          if (/^[-–—\s]*HẾT[-–—\s]*$/i.test(text) || /^BẢNG\s+ĐÁP\s+ÁN/i.test(text) || /^ĐÁP\s+ÁN\s+VÀ\s+HƯỚNG\s+DẪN/i.test(text)) {
             afterEnd = true;
             lines.push('---HẾT---');
-            if (/^BẢNG\s+ĐÁP\s+ÁN/i.test(text)) lines.push(text);
+            if (!/^[-–—\s]*HẾT[-–—\s]*$/i.test(text)) lines.push(text);
           } else {
             lines.push(text);
           }
@@ -262,10 +260,7 @@
         if (afterEnd) {
           lines.push(rows.map((r) => r.map((c) => c.replace(/\n+/g, ' ')).join(' | ')).join('\n'));
         } else if (isLayoutTable(rows)) {
-          // Tự động bung bảng chứa đáp án A-D hoặc bảng 2 cột Câu hỏi + Hình vẽ thành từng dòng
-          rows.forEach((r) => r.forEach((cell) => {
-            if (cell && cell.trim()) lines.push(cell.trim());
-          }));
+          rows.forEach((r) => r.forEach((cell) => { if (cell && cell.trim()) lines.push(cell.trim()); }));
         } else {
           lines.push(`<table>${rows.map((r) => `<tr>${r.map((c) => `<td>${NP.esc(c)}</td>`).join('')}</tr>`).join('')}</table>`);
         }
@@ -283,33 +278,70 @@
     return 'nhan_biet';
   }
 
-  function extractAnswerKeyBlock(keyText) {
-    const map = {};
-    if (!keyText) return map;
+  function detectSectionHeading(line) {
+    if (line.length > 240) return null;
+    if (/^PHẦN\s+(IV|4)\b/i.test(line) || /^PHẦN\s+[A-Z0-9\s.:-]*TỰ\s+LUẬN/i.test(line) || /^IV\.\s*(\(|Câu|Phần|Tự luận)/i.test(line)) {
+      return { num: 4, title: line };
+    }
+    if (/^PHẦN\s+(III|3)\b/i.test(line) || /^III\.\s*(\(|Câu|Phần|Trắc nghiệm)/i.test(line)) {
+      return { num: 3, title: line };
+    }
+    if (/^PHẦN\s+(II|2)\b/i.test(line) || /^II\.\s*(\(|Câu|Phần|Trắc nghiệm)/i.test(line)) {
+      if (/TỰ\s+LUẬN/i.test(line)) return { num: 4, title: line };
+      return { num: 2, title: line };
+    }
+    if (/^PHẦN\s+(I|1)\b/i.test(line) || /^I\.\s*(\(|Câu|Phần|Trắc nghiệm)/i.test(line)) {
+      if (/PHẦN\s+TRẮC\s+NGHIỆM\s*\(/i.test(line) && !/nhiều phương án/i.test(line)) return null;
+      return { num: 1, title: line };
+    }
+    return null;
+  }
+
+  function extractAnswerAndExplBlock(keyText) {
+    const keyMap = {};
+    const explMap = {};
+    if (!keyText) return { keyMap, explMap };
+
     const lines = keyText.split('\n').map((l) => l.trim()).filter(Boolean);
     let curSec = 1;
 
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
-      if (/^PHẦN\s+(I|1)\b/i.test(line)) { curSec = 1; continue; }
-      if (/^PHẦN\s+(II|2)\b/i.test(line)) { curSec = 2; continue; }
-      if (/^PHẦN\s+(III|3)\b/i.test(line)) { curSec = 3; continue; }
-      if (/^PHẦN\s+(IV|4)\b/i.test(line)) { curSec = 4; continue; }
+      const sec = detectSectionHeading(line);
+      if (sec) { curSec = sec.num; continue; }
+      if (/^Câu\s*\|\s*(Đáp án|Chọn)/i.test(line)) continue;
 
-      if (/^Câu\s*\|/i.test(line) && i + 1 < lines.length && /^(Chọn|Đáp án)\s*\|/i.test(lines[i + 1])) {
+      if (/^(Câu|Mã đề)\s*\|/i.test(line) && i + 1 < lines.length && /^(Chọn|Đáp án|\d{3,4})\s*\|/i.test(lines[i + 1])) {
         const nums = line.split('|').slice(1).map((x) => parseInt(x.trim(), 10));
         const vals = lines[i + 1].split('|').slice(1).map((x) => x.trim());
-        nums.forEach((n, idx) => { if (!isNaN(n) && vals[idx]) map[`${curSec}-${n}`] = vals[idx]; });
+        nums.forEach((n, idx) => { if (!isNaN(n) && vals[idx]) keyMap[`${curSec}-${n}`] = vals[idx]; });
         i++;
         continue;
       }
+
+      if (line.includes('|')) {
+        const parts = line.split('|').map((p) => p.trim());
+        const mPref = parts[0].match(/^(?:(IV|III|II|I)\s*[.\-]\s*)?(?:Câu\s*)?(\d+)$/i);
+        if (mPref && parts.length >= 2) {
+          let secN = curSec;
+          if (mPref[1]) {
+            const r = mPref[1].toUpperCase();
+            secN = r === 'I' ? 1 : r === 'II' ? 2 : r === 'III' ? 3 : 4;
+          }
+          const qn = parseInt(mPref[2], 10);
+          if (parts[1]) keyMap[`${secN}-${qn}`] = parts[1];
+          if (parts.length >= 3 && parts[2]) explMap[`${secN}-${qn}`] = parts.slice(2).join(' | ').trim();
+          continue;
+        }
+      }
+
       const mLine = line.match(/^(?:Câu\s*)?(\d+)\s*[:.)\-]\s*(.+)$/i);
-      if (mLine) { map[`${curSec}-${parseInt(mLine[1], 10)}`] = mLine[2].trim(); continue; }
+      if (mLine) { keyMap[`${curSec}-${parseInt(mLine[1], 10)}`] = mLine[2].trim(); continue; }
 
       const pairs = [...line.matchAll(/\b(\d{1,2})\s*[:.\-]?\s*([A-D])\b/g)];
-      if (pairs.length >= 2) pairs.forEach((p) => { map[`${curSec}-${parseInt(p[1], 10)}`] = p[2].toUpperCase(); });
+      if (pairs.length >= 2) pairs.forEach((p) => { keyMap[`${curSec}-${parseInt(p[1], 10)}`] = p[2].toUpperCase(); });
     }
-    return map;
+    return { keyMap, explMap };
   }
 
   function parseExamText(fullRawText) {
@@ -317,7 +349,7 @@
     const text = sanitizeText(fullRawText);
     const endSplit = text.split(/^[-–—\s]*HẾT[-–—\s]*$/im);
     const bodyText = endSplit[0] || '';
-    const tailKeys = extractAnswerKeyBlock(endSplit.slice(1).join('\n'));
+    const { keyMap: tailKeys, explMap: tailExpls } = extractAnswerAndExplBlock(endSplit.slice(1).join('\n'));
 
     const lines = bodyText.split('\n');
     let curSecNum = 1;
@@ -331,25 +363,23 @@
     for (const rawLine of lines) {
       const line = rawLine.trim();
       if (!line) continue;
-      // Bỏ qua các dòng ghi chú coi thi ở cuối đề nếu lọt vào
       if (/^[-–—•]\s*(Thí sinh không được sử dụng tài liệu|Cán bộ coi thi không giải thích)/i.test(line)) continue;
 
-      const mSec = line.match(/^PHẦN\s+(IV|III|II|I|1|2|3|4)[\.\:\s]*(.*)$/i);
-      if (mSec && line.length < 220) {
+      const sec = detectSectionHeading(line);
+      if (sec) {
         flush();
-        const r = mSec[1].toUpperCase();
-        curSecNum = (r === 'I' || r === '1') ? 1 : (r === 'II' || r === '2') ? 2 : (r === 'III' || r === '3') ? 3 : 4;
-        curSecTitle = line;
+        curSecNum = sec.num;
+        curSecTitle = sec.title;
         continue;
       }
 
-      const mQ = line.match(/^Câu\s+(\d+)\s*[:.]\s*(.*)$/i);
+      const mQ = line.match(/^Câu\s+(\d+)\s*(?:\([^)]*\))?\s*[:.]\s*(.*)$/i);
       if (mQ) {
         flush();
         const origNum = parseInt(mQ[1], 10);
         secCounter[curSecNum] = (secCounter[curSecNum] || 0) + 1;
         if (origNum !== secCounter[curSecNum]) {
-          warnings.push(`Phần ${curSecNum}: File gốc ghi "Câu ${origNum}" tại vị trí câu ${secCounter[curSecNum]} — đã tự giữ nguyên đúng Phần ${curSecNum}.`);
+          warnings.push(`Phần ${curSecNum}: File gốc ghi "Câu ${origNum}" tại vị trí ${secCounter[curSecNum]} — đã giữ nguyên đúng phần.`);
         }
         curBlock = {
           section_number: curSecNum,
@@ -378,6 +408,10 @@
         explPart = blockText.slice(explMatch.index + explMatch[0].length).replace(/^(Lời giải\s*[:.]?\s*)+/i, '').trim();
       }
 
+      const k1 = `${blk.section_number}-${blk.seq_in_sec}`;
+      const k2 = `${blk.section_number}-${blk.orig_num}`;
+      if (!explPart) explPart = tailExpls[k1] || tailExpls[k2] || '';
+
       let cognitiveLevel = 'nhan_biet', topic = '';
       const mTag = mainPart.match(/^\[([^\]]+)\]\s*/);
       if (mTag) {
@@ -395,9 +429,20 @@
         explPart = explPart.replace(/(?:^|\n)\s*Đáp án\s*[:.]\s*[^\n]+/i, '').replace(/^Giải thích\s*[:.]?\s*/i, '').trim();
       }
 
-      const tailVal = tailKeys[`${blk.section_number}-${blk.seq_in_sec}`] || tailKeys[`${blk.section_number}-${blk.orig_num}`] || '';
+      const tailVal = tailKeys[k1] || tailKeys[k2] || '';
 
-      // Dạng 1: Đúng / Sai (a) b) c) d))
+      // Phần IV: Tự luận
+      if (blk.section_number === 4) {
+        questions.push({
+          id: null, section_number: 4, section_title: blk.section_title,
+          display_order: order, points: 1.5, is_pinned: false, is_voided: false,
+          q_type: 'essay', cognitive_level: cognitiveLevel, topic,
+          content_md: mainPart, options: [], correct_answer: {}, explanation_md: explPart || tailVal
+        });
+        continue;
+      }
+
+      // Dạng Đúng / Sai (a) b) c) d))
       const tfMatches = [...mainPart.matchAll(/(?:^|\n)\s*(\*?)(#?)([a-d])\)\s*/g)];
       if (tfMatches.length >= 2) {
         const stem = mainPart.slice(0, tfMatches[0].index).trim();
@@ -421,7 +466,7 @@
         }
 
         if (Object.keys(tfCorrect).length === 0 && explPart) {
-          [...explPart.matchAll(/(?:^|\n)\s*([a-d])\)\s*(đúng|sai)\b/gi)].forEach((em) => {
+          [...explPart.matchAll(/(?:^|\n|\s)([a-d])\)\s*(đúng|sai)\b/gi)].forEach((em) => {
             tfCorrect[em[1].toLowerCase()] = em[2].toLowerCase() === 'đúng';
           });
         }
@@ -444,7 +489,7 @@
         continue;
       }
 
-      // Dạng 2: Trắc nghiệm A. B. C. D.
+      // Dạng Trắc nghiệm A. B. C. D.
       const mcqRaw = [...mainPart.matchAll(/(?:^|\n|\t|\s{2,})(\*?)(#?)([A-D])\.\s*/g)];
       const validMcq = [];
       const seen = new Set();
@@ -488,7 +533,7 @@
         continue;
       }
 
-      // Dạng 3: Trả lời ngắn hoặc Tự luận
+      // Dạng Trả lời ngắn hoặc Tự luận
       const shortVal = inlineShortAns || tailVal || '';
       const accepted = shortVal ? shortVal.split('|').map((x) => x.trim()).filter(Boolean) : [];
       const isShort = blk.section_number === 3 || accepted.length > 0 || /trả lời ngắn|điền/i.test(blk.section_title);
@@ -573,6 +618,143 @@
     return s.replace(/@@HTMLTOK_(\d+)@@/g, (_, i) => tokens[Number(i)] || '');
   }
 
+  // ===================================================================
+  // BỘ TẠO FILE WORD (.DOCX THẬT) — ĐỀ MẪU CHUẨN 3 PHẦN x 2 CÂU + BẢNG 3 CỘT
+  // ===================================================================
+  function xmlEsc(s) {
+    return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function xTag(name, attrs, inner) {
+    const a = Object.keys(attrs || {}).map((k) => ` ${k}="${attrs[k]}"`).join('');
+    return inner ? `<${name}${a}>${inner}</${name}>` : `<${name}${a}/>`;
+  }
+
+  function makeWordPara(text, opts = {}) {
+    const sz = String(opts.size || 24);
+    const rPrInner = xTag('w:rFonts', { 'w:ascii': 'Times New Roman', 'w:hAnsi': 'Times New Roman' })
+      + xTag('w:sz', { 'w:val': sz })
+      + (opts.bold ? xTag('w:b') : '')
+      + (opts.italic ? xTag('w:i') : '')
+      + (opts.color ? xTag('w:color', { 'w:val': opts.color }) : '');
+    const pPrInner = xTag('w:spacing', { 'w:before': String(opts.before || 40), 'w:after': String(opts.after || 80) })
+      + (opts.align ? xTag('w:jc', { 'w:val': opts.align }) : '');
+    const run = xTag('w:r', {}, xTag('w:rPr', {}, rPrInner) + xTag('w:t', { 'xml:space': 'preserve' }, xmlEsc(text)));
+    return xTag('w:p', {}, xTag('w:pPr', {}, pPrInner) + run);
+  }
+
+  function makeWordTable(rows, colWidths) {
+    const sides = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'];
+    const borders = sides.map((sd) => xTag('w:' + sd, { 'w:val': 'single', 'w:sz': '4', 'w:space': '0', 'w:color': '94A3B8' })).join('');
+    const tblPr = xTag('w:tblPr', {}, xTag('w:tblW', { 'w:w': '9600', 'w:type': 'dxa' }) + xTag('w:tblBorders', {}, borders));
+    const trs = rows.map((row, ri) => {
+      const tcs = row.map((cell, ci) => {
+        const w = (colWidths && colWidths[ci]) ? xTag('w:tcW', { 'w:w': String(colWidths[ci]), 'w:type': 'dxa' }) : '';
+        const shd = ri === 0 ? xTag('w:shd', { 'w:val': 'clear', 'w:color': 'auto', 'w:fill': 'E8F8FC' }) : '';
+        return xTag('w:tc', {}, xTag('w:tcPr', {}, w + shd) + makeWordPara(cell, { bold: ri === 0, size: 22, before: 30, after: 30 }));
+      }).join('');
+      return xTag('w:tr', {}, tcs);
+    }).join('');
+    return xTag('w:tbl', {}, tblPr + trs);
+  }
+
+  async function buildDocxBlob(bodyInnerXml) {
+    if (typeof window.JSZip === 'undefined') {
+      throw new Error('Thư viện tạo file Word (JSZip) đang tải, thầy thử lại sau 2 giây.');
+    }
+    const hdr = '<' + '?xml version="1.0" encoding="UTF-8" standalone="yes"?' + '>';
+    const ooxml = 'http://schemas.' + 'openxmlformats.org/';
+    const relMime = 'application/vnd.openxmlformats-package.relationships+xml';
+    const docMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml';
+
+    const zip = new window.JSZip();
+    zip.file('[Content_Types].xml', hdr + xTag('Types', { xmlns: ooxml + 'package/2006/content-types' },
+      xTag('Default', { Extension: 'rels', ContentType: relMime }) +
+      xTag('Default', { Extension: 'xml', ContentType: 'application/xml' }) +
+      xTag('Override', { PartName: '/word/document.xml', ContentType: docMime })
+    ));
+    zip.file('_rels/.rels', hdr + xTag('Relationships', { xmlns: ooxml + 'package/2006/relationships' },
+      xTag('Relationship', { Id: 'rId1', Type: ooxml + 'officeDocument/2006/relationships/officeDocument', Target: 'word/document.xml' })
+    ));
+    zip.file('word/_rels/document.xml.rels', hdr + xTag('Relationships', { xmlns: ooxml + 'package/2006/relationships' }));
+    const sectPr = xTag('w:sectPr', {},
+      xTag('w:pgSz', { 'w:w': '11906', 'w:h': '16838' }) +
+      xTag('w:pgMar', { 'w:top': '1000', 'w:right': '1000', 'w:bottom': '1000', 'w:left': '1100' })
+    );
+    zip.file('word/document.xml', hdr + xTag('w:document', { 'xmlns:w': ooxml + 'wordprocessingml/2006/main' },
+      xTag('w:body', {}, bodyInnerXml + sectPr)
+    ));
+
+    return await zip.generateAsync({
+      type: 'blob',
+      mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    });
+  }
+
+  async function downloadSampleDocx() {
+    const parts = [
+      makeWordPara('ĐỀ KIỂM TRA MẪU CHUẨN — THẦY PHÚ VẬT LÝ', { bold: true, size: 28, align: 'center', color: '058391' }),
+      makeWordPara('Đề sạch không cần gạch chân — Soạn câu hỏi ở trên, điền Bảng Đáp án & Hướng dẫn giải ở dưới rồi kéo thả lên hệ thống', { italic: true, size: 21, align: 'center', color: '475871', after: 160 }),
+
+      makeWordPara('PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn.', { bold: true, size: 24, color: '18223A' }),
+      makeWordPara('Câu 1. [NB] Trong quá trình nóng chảy của một khối nước đá tinh khiết ở áp suất tiêu chuẩn, khi tiếp tục cung cấp nhiệt lượng thì nhiệt độ của nó'),
+      makeWordPara('A. tăng liên tục cho đến khi tan hết.'),
+      makeWordPara('B. giữ nguyên không đổi trong suốt quá trình nóng chảy.'),
+      makeWordPara('C. giảm dần do các liên kết tinh thể bị phá vỡ.'),
+      makeWordPara('D. tăng nhanh rồi hạ đột ngột xuống 0 °C.'),
+      makeWordPara('Câu 2. [NB] Với quy ước $T(\\text{K}) = t(^\\circ\\text{C}) + 273$, nhiệt độ $27^\\circ\\text{C}$ tương ứng trong thang Kelvin là'),
+      makeWordPara('A. 246 K.        B. 273 K.        C. 300 K.        D. 327 K.'),
+
+      makeWordPara('PHẦN II. Câu trắc nghiệm đúng sai.', { bold: true, size: 24, color: '18223A', before: 140 }),
+      makeWordPara('Câu 1. [TH] Một lượng khí lí tưởng trong xi-lanh nhận nhiệt lượng $Q = 500\\text{ J}$ và giãn nở đẩy pít-tông thực hiện công có độ lớn $200\\text{ J}$ khi nhiệt độ tăng từ $25^\\circ\\text{C}$ lên $45^\\circ\\text{C}$.'),
+      makeWordPara('a) Khí nhận nhiệt nên theo quy ước $Q = +500\\text{ J}$.'),
+      makeWordPara('b) Khí thực hiện công nên theo quy ước $A = -200\\text{ J}$.'),
+      makeWordPara('c) Độ tăng nhiệt độ của khối khí theo thang Kelvin là $293\\text{ K}$.'),
+      makeWordPara('d) Độ biến thiên nội năng của khối khí là $\\Delta U = 300\\text{ J}$.'),
+      makeWordPara('Câu 2. [TH] Nén đẳng nhiệt một khối khí lí tưởng xác định để thể tích giảm đi một nửa.'),
+      makeWordPara('a) Áp suất của khối khí tăng lên gấp đôi.'),
+      makeWordPara('b) Động năng tịnh tiến trung bình của mỗi phân tử khí tăng gấp đôi.'),
+      makeWordPara('c) Đường biểu diễn trên hệ tọa độ $(p, V)$ là một nhánh đường cong hyperbol.'),
+      makeWordPara('d) Mật độ phân tử khí trong bình tăng lên gấp đôi.'),
+
+      makeWordPara('PHẦN III. Câu trắc nghiệm trả lời ngắn.', { bold: true, size: 24, color: '18223A', before: 140 }),
+      makeWordPara('Câu 1. [VD] Khi đun nóng một vật từ $25^\\circ\\text{C}$ lên $65^\\circ\\text{C}$, độ tăng nhiệt độ của vật theo thang Kelvin bằng bao nhiêu K?'),
+      makeWordPara('Câu 2. [VD] Biết nhiệt dung riêng của nước là $c = 4200\\text{ J/(kg}\\cdot\\text{K)}$. Nhiệt lượng cần cung cấp để đun nóng $2\\text{ kg}$ nước tăng thêm $50^\\circ\\text{C}$ bằng bao nhiêu kJ?'),
+
+      makeWordPara('---HẾT---', { bold: true, align: 'center', before: 180, after: 120 }),
+      makeWordPara('BẢNG ĐÁP ÁN VÀ HƯỚNG DẪN GIẢI CHI TIẾT', { bold: true, size: 24, align: 'center', color: '058391' }),
+
+      makeWordPara('PHẦN I', { bold: true, before: 100 }),
+      makeWordTable([
+        ['Câu', 'Đáp án', 'Hướng dẫn giải chi tiết'],
+        ['1', 'B', 'Trong suốt quá trình nóng chảy của chất rắn kết tinh ở áp suất chuẩn, nhiệt lượng cung cấp dùng để phá vỡ liên kết tinh thể nên nhiệt độ không đổi.'],
+        ['2', 'C', 'Áp dụng công thức đổi thang nhiệt độ: $T = t + 273 = 27 + 273 = 300\\text{ K}$.']
+      ], [1100, 1400, 7100]),
+
+      makeWordPara('PHẦN II', { bold: true, before: 120 }),
+      makeWordTable([
+        ['Câu', 'Đáp án', 'Hướng dẫn giải chi tiết'],
+        ['1', 'ĐĐSĐ', 'a) Đúng ($Q > 0$). b) Đúng ($A < 0$). c) Sai vì độ tăng $\\Delta T = 45 - 25 = 20\\text{ K}$. d) Đúng: $\\Delta U = Q + A = 500 - 200 = 300\\text{ J}$.'],
+        ['2', 'ĐSĐĐ', 'a) Đúng theo định luật Boyle ($pV = \\text{const}$). b) Sai vì nhiệt độ không đổi nên động năng trung bình không đổi. c) Đúng. d) Đúng vì $\\mu = N/V$ tỉ lệ nghịch với $V$.']
+      ], [1100, 1400, 7100]),
+
+      makeWordPara('PHẦN III', { bold: true, before: 120 }),
+      makeWordTable([
+        ['Câu', 'Đáp án', 'Hướng dẫn giải chi tiết'],
+        ['1', '40', 'Độ tăng nhiệt độ theo thang Kelvin bằng độ tăng theo thang Celsius: $\\Delta T = 65 - 25 = 40\\text{ K}$.'],
+        ['2', '420', 'Nhiệt lượng cần cung cấp: $Q = m c \\Delta t = 2 \\cdot 4200 \\cdot 50 = 420\\,000\\text{ J} = 420\\text{ kJ}$.']
+      ], [1100, 1400, 7100])
+    ];
+
+    const blob = await buildDocxBlob(parts.join(''));
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'Mau_De_Thi_Chuan_ThayPhuVatLy.docx';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
   NP.renderContentHtml = renderContentHtml;
   NP.detectMcqCols = detectMcqCols;
   NP.DocxParser = {
@@ -583,6 +765,10 @@
     applyQuickKeys,
     hasValidKey,
     detectMcqCols,
-    renderContentHtml
+    renderContentHtml,
+    makeWordPara,
+    makeWordTable,
+    buildDocxBlob,
+    downloadSampleDocx
   };
 })();
