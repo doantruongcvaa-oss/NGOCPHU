@@ -1,8 +1,11 @@
 // =====================================================================
-// THẦY PHÚ VẬT LÝ — ĐỢT 5.1: omr-sheet-cv1239.js
+// THẦY PHÚ VẬT LÝ — GIAI ĐOẠN 4.2: omr-sheet-cv1239.js (v3.5)
 // Bộ sinh Phiếu Trả Lời Trắc Nghiệm chuẩn 100% mẫu "QM 2025 - CV 1239"
-// (Khổ A4 595 x 842 pt, mã đề 4 số, SBD 8 số, 4 mốc góc + 27 mốc định vị)
-// Dùng chung tọa độ chuẩn xác tuyệt đối cho cả In PDF & Chấm Camera OMR (Đợt 6)
+// (Khổ A4 595 x 842 pt, SBD 8 số cuối mã vnEdu, Mã đề 4 số, 4 mốc góc + 27 mốc)
+// Nâng cấp v3.5:
+// - Sinh trực tiếp file .pdf thật chuẩn khổ A4 (tỷ lệ 100%, không co trang)
+// - In trực tiếp Vector SVG qua iframe cô lập (0% dính giao diện màn hình)
+// - Cung cấp bộ đóng gói PDF đa trang (buildImagesPdfBlob) cho Giai đoạn 5.1
 // =====================================================================
 
 (function () {
@@ -32,7 +35,7 @@
     ],
     // Vùng cắt ảnh tên thí sinh viết tay (hiển thị trong danh sách bài đã chấm OMR)
     NAME_CROP: { x: 145, y: 128, w: 238, h: 66 },
-    // 7. Số báo danh: 8 cột x 10 hàng (0..9)
+    // 7. Số báo danh: 8 cột (8 số cuối mã vnEdu) x 10 hàng (0..9)
     SBD: {
       colsX: [410.9, 421.3, 431.9, 442.5, 452.9, 463.5, 473.9, 484.5],
       rowsY: [115.9, 130.7, 145.6, 160.5, 175.4, 190.3, 205.1, 220.0, 234.9, 249.8],
@@ -78,7 +81,6 @@
       ],
       rowsY: [625.7, 638.6, 651.3, 664.1, 677.0, 689.8, 702.7, 715.5, 728.3, 741.1, 753.9, 766.7],
       rowLabels: ['-', ',', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
-      // Cột 0: có '-', 0..9; Cột 1 & 2: có ',', 0..9; Cột 3: chỉ 0..9 (đúng 100% mẫu CV 1239)
       colValidRowIdx: [
         [0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
         [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
@@ -95,7 +97,19 @@
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
-  // Sinh SVG Vector chuẩn A4 cho Mặt 1 (Phiếu Trắc nghiệm CV 1239)
+  function sanitizeName(s) {
+    return String(s || 'Phieu_CV1239')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[đĐ]/g, (m) => (m === 'đ' ? 'd' : 'D'))
+      .replace(/[^a-zA-Z0-9._-]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 64) || 'Phieu_CV1239';
+  }
+
+  // ===================================================================
+  // 1. SINH SVG VECTOR CHUẨN A4 (MẶT 1 & MẶT 2)
+  // ===================================================================
   function buildFrontSvg(meta = {}) {
     const L = LAYOUT;
     const examTitle = meta.examTitle || '';
@@ -144,7 +158,7 @@
     const infoLines = [
       `1. Hội đồng thi: ${council || '......................................................'}`,
       `2. Điểm thi: ${school || '............................................................'}`,
-      `3. Phòng thi số: ......................................................`,
+      `3. Phòng thi / Lớp: .................................................`,
       `4. Họ và tên thí sinh: ............................................`,
       `.................................................................................`,
       `5. Ngày sinh: ......./......./20...... (Nam / Nữ)...........`,
@@ -153,9 +167,9 @@
     infoLines.forEach((txt, idx) => {
       add(`<text x="150" y="${111 + idx * 20.5}" font-family="Times New Roman, serif" font-size="8.7" fill="#000">${escSvg(txt)}</text>`);
     });
-    add(`<text x="42" y="263" font-family="Times New Roman, serif" font-size="8.3" font-style="italic" fill="#000">Chú ý: Thí sinh tô đậm, kín ô tròn bằng bút chì đen. Đọc kỹ hướng dẫn ở mặt sau.</text>`);
+    add(`<text x="42" y="263" font-family="Times New Roman, serif" font-size="8.1" font-style="italic" fill="#000">Chú ý: Ghi và tô đủ 8 số cuối mã HS vnEdu vào mục Số báo danh; tô đậm, kín ô tròn bằng bút chì đen.</text>`);
 
-    // 7. SỐ BÁO DANH (8 cột)
+    // 7. SỐ BÁO DANH (8 cột = 8 số cuối mã vnEdu)
     add(`<text x="447.7" y="79" text-anchor="middle" font-family="Times New Roman, serif" font-size="9" font-weight="bold" fill="#000">7. Số báo danh</text>`);
     add(`<rect x="404.8" y="84" width="85.8" height="18" fill="none" stroke="#111" stroke-width="0.7"/>`);
     add(`<rect x="404.8" y="106" width="85.8" height="153" fill="none" stroke="#111" stroke-width="0.7"/>`);
@@ -196,9 +210,7 @@
       });
     });
 
-    // =================================================================
     // PHẦN I: 40 CÂU TRẮC NGHIỆM NHIỀU LỰA CHỌN (4 CỘT x 10 CÂU)
-    // =================================================================
     add(`<text x="40" y="288" font-family="Times New Roman, serif" font-size="10.2" font-weight="bold" fill="#000">PHẦN I</text>`);
     const p1BoxX = [38.7, 170.4, 301.9, 433.6];
     const p1Letters = ['A', 'B', 'C', 'D'];
@@ -217,9 +229,7 @@
       });
     });
 
-    // =================================================================
     // PHẦN II: 8 CÂU ĐÚNG / SAI (4 CẶP x 2 CÂU)
-    // =================================================================
     add(`<text x="40" y="467" font-family="Times New Roman, serif" font-size="10.2" font-weight="bold" fill="#000">PHẦN II</text>`);
     const p2Sub = ['a)', 'b)', 'c)', 'd)'];
     for (let g = 0; g < 4; g++) {
@@ -247,9 +257,7 @@
       });
     }
 
-    // =================================================================
     // PHẦN III: 6 CÂU TRẢ LỜI NGẮN (MỖI CÂU 4 CỘT: '-', ',', 0..9)
-    // =================================================================
     add(`<text x="40" y="582" font-family="Times New Roman, serif" font-size="10.2" font-weight="bold" fill="#000">PHẦN III</text>`);
     const p3BoxX = [38.7, 124.6, 210.7, 296.6, 384.3, 472.1];
     L.P3.questionsX.forEach((cols, qIdx) => {
@@ -257,16 +265,13 @@
       const bw = 85.9;
       add(`<rect x="${bx}" y="589.9" width="${bw}" height="185.6" fill="none" stroke="#111" stroke-width="0.7"/>`);
       add(`<text x="${(bx + bw / 2).toFixed(1)}" y="599.5" text-anchor="middle" font-family="Times New Roman, serif" font-size="8.4" font-weight="bold" fill="#000">Câu ${qIdx + 1}</text>`);
-      // 4 ô vuông viết chữ số đáp án trên đầu mỗi câu
       cols.forEach((cx) => {
         add(`<rect x="${(cx - 5.6).toFixed(1)}" y="603.5" width="11.2" height="13.5" fill="none" stroke="#111" stroke-width="0.55"/>`);
       });
-      // Nhãn hàng bên trái (chỉ vẽ ở cột ngoài mỗi câu)
       L.P3.rowsY.forEach((cy, rIdx) => {
         const lb = L.P3.rowLabels[rIdx];
         add(`<text x="${(cols[0] - 10).toFixed(1)}" y="${(cy + 2.7).toFixed(1)}" text-anchor="end" font-family="Arial, sans-serif" font-size="7.4" font-weight="bold" fill="#000">${lb}</text>`);
       });
-      // Các ô tròn theo đúng vị trí hợp lệ của mẫu CV 1239
       cols.forEach((cx, ci) => {
         L.P3.colValidRowIdx[ci].forEach((rIdx) => {
           const cy = L.P3.rowsY[rIdx];
@@ -277,21 +282,20 @@
       });
     });
 
-    // Chân trang nhận diện chuẩn QM 2025 - CV 1239 & thương hiệu THẦY PHÚ VẬT LÝ
-    add(`<text x="42" y="806" font-family="Arial, sans-serif" font-size="7.8" font-weight="bold" fill="#000">QM 2025 - CV 1239 (Mã đề 4 số)</text>`);
+    // Chân trang chuẩn QM 2025 - CV 1239
+    add(`<text x="42" y="806" font-family="Arial, sans-serif" font-size="7.8" font-weight="bold" fill="#000">QM 2025 - CV 1239 (SBD 8 số • Mã đề 4 số)</text>`);
     add(`<text x="553" y="806" text-anchor="end" font-family="Arial, sans-serif" font-size="7.5" fill="#444">THẦY PHÚ VẬT LÝ • Chuẩn OMR</text>`);
 
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${L.W} ${L.H}" width="100%" style="display:block; background:#fff;">${parts.join('')}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${L.W} ${L.H}" width="${L.W}" height="${L.H}" style="display:block; width:100%; height:auto; background:#fff;">${parts.join('')}</svg>`;
   }
 
-  // Sinh SVG Vector chuẩn A4 cho Mặt 2 (PHẦN IV. Tự luận — Tùy chọn in 2 mặt)
   function buildEssayBackSvg(meta = {}) {
     const L = LAYOUT;
     const lines = [];
     for (let y = 96; y <= 786; y += 22.5) {
       lines.push(`<line x1="36" y1="${y}" x2="559" y2="${y}" stroke="#94A3B8" stroke-width="0.6" stroke-dasharray="2,2"/>`);
     }
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${L.W} ${L.H}" width="100%" style="display:block; background:#fff;">
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${L.W} ${L.H}" width="${L.W}" height="${L.H}" style="display:block; width:100%; height:auto; background:#fff;">
       <rect x="0" y="0" width="${L.W}" height="${L.H}" fill="#FFFFFF"/>
       <rect x="${L.BORDER.x}" y="${L.BORDER.y}" width="${L.BORDER.w}" height="${L.BORDER.h}" fill="none" stroke="#111" stroke-width="0.9"/>
       <text x="38" y="54" font-family="Times New Roman, serif" font-size="12" font-weight="bold" fill="#000">PHẦN IV. Tự luận</text>
@@ -302,41 +306,313 @@
     </svg>`;
   }
 
-  // In / Xuất PDF trực tiếp (hỗ trợ 1 mặt hoặc 2 mặt, hoặc in nhiều tờ kèm sẵn từng mã đề 0201..0204)
-  function printSheetPdf(meta = {}) {
-    const printRoot = document.getElementById('print-root');
-    if (!printRoot) return NP.toast('Không tìm thấy vùng in PDF.', 'error');
+  // ===================================================================
+  // 2. BỘ ĐÓNG GÓI FILE PDF 1.4 THUẦN JS CHUẨN KHỔ A4 (595 x 842 pt)
+  // ===================================================================
+  function asciiBytes(str) {
+    const arr = new Uint8Array(str.length);
+    for (let i = 0; i < str.length; i++) arr[i] = str.charCodeAt(i) & 0xff;
+    return arr;
+  }
 
+  function dataUrlToUint8Array(dataUrl) {
+    const base64 = String(dataUrl || '').split(',')[1] || '';
+    const bin = atob(base64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+
+  function readJpegDimensions(bytes) {
+    // Quét marker SOF0/SOF2 trong luồng JPEG để lấy chính xác width/height
+    let i = 2;
+    while (i + 9 < bytes.length) {
+      if (bytes[i] !== 0xff) { i++; continue; }
+      const marker = bytes[i + 1];
+      if (marker === 0xc0 || marker === 0xc1 || marker === 0xc2) {
+        const h = (bytes[i + 5] << 8) | bytes[i + 6];
+        const w = (bytes[i + 7] << 8) | bytes[i + 8];
+        return { width: w, height: h };
+      }
+      const len = (bytes[i + 2] << 8) | bytes[i + 3];
+      if (len < 2) break;
+      i += 2 + len;
+    }
+    return { width: 1190, height: 1684 };
+  }
+
+  // Đóng gói danh sách ảnh JPEG (dataURL hoặc { bytes, width, height }) thành Blob PDF A4 chuẩn 100%
+  function buildImagesPdfBlob(pagesInput) {
+    const pages = pagesInput.map((p) => {
+      if (typeof p === 'string') {
+        const bytes = dataUrlToUint8Array(p);
+        const dim = readJpegDimensions(bytes);
+        return { bytes, width: dim.width, height: dim.height };
+      }
+      return p;
+    });
+
+    const chunks = [];
+    let offset = 0;
+    const pushBytes = (u8) => { chunks.push(u8); offset += u8.length; };
+    const pushStr = (s) => pushBytes(asciiBytes(s));
+
+    // Header PDF 1.4 chuẩn nhị phân
+    pushBytes(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]));
+
+    const totalObjs = 2 + pages.length * 3;
+    const objOffsets = new Array(totalObjs + 1).fill(0);
+
+    // Obj 1: Catalog
+    objOffsets[1] = offset;
+    pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+
+    // Obj 2: Pages
+    const kids = pages.map((_, i) => `${3 + i * 3} 0 R`).join(' ');
+    objOffsets[2] = offset;
+    pushStr(`2 0 obj\n<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>\nendobj\n`);
+
+    // Các trang A4 (595 x 842 pt)
+    pages.forEach((pg, i) => {
+      const pageId = 3 + i * 3;
+      const imgId = 4 + i * 3;
+      const cntId = 5 + i * 3;
+
+      const streamCmd = `q\n595 0 0 842 0 0 cm\n/Im0 Do\nQ\n`;
+
+      objOffsets[pageId] = offset;
+      pushStr(
+        `${pageId} 0 obj\n` +
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] ` +
+        `/Resources << /XObject << /Im0 ${imgId} 0 R >> >> /Contents ${cntId} 0 R >>\n` +
+        `endobj\n`
+      );
+
+      objOffsets[imgId] = offset;
+      pushStr(
+        `${imgId} 0 obj\n` +
+        `<< /Type /XObject /Subtype /Image /Width ${pg.width} /Height ${pg.height} ` +
+        `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${pg.bytes.length} >>\n` +
+        `stream\n`
+      );
+      pushBytes(pg.bytes);
+      pushStr('\nendstream\nendobj\n');
+
+      objOffsets[cntId] = offset;
+      pushStr(
+        `${cntId} 0 obj\n<< /Length ${streamCmd.length} >>\nstream\n${streamCmd}endstream\nendobj\n`
+      );
+    });
+
+    // Bảng xref chuẩn 20 byte mỗi dòng
+    const xrefOffset = offset;
+    pushStr(`xref\n0 ${totalObjs + 1}\n0000000000 65535 f \n`);
+    for (let id = 1; id <= totalObjs; id++) {
+      pushStr(`${String(objOffsets[id]).padStart(10, '0')} 00000 n \n`);
+    }
+
+    pushStr(`trailer\n<< /Size ${totalObjs + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`);
+    return new Blob(chunks, { type: 'application/pdf' });
+  }
+
+  // Chuyển 1 trang SVG A4 sang ảnh JPEG sắc nét 216 DPI (1785 x 2526 px) để đóng gói PDF
+  function rasterizeSvgToJpeg(svgStr, dpiScale = 3) {
+    return new Promise((resolve, reject) => {
+      const W = Math.round(LAYOUT.W * dpiScale);
+      const H = Math.round(LAYOUT.H * dpiScale);
+      const sizedSvg = svgStr.replace(
+        /<svg([^>]*)>/,
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${LAYOUT.W} ${LAYOUT.H}" width="${W}" height="${H}">`
+      );
+
+      const blob = new Blob([sizedSvg], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = W;
+          canvas.height = H;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, W, H);
+          ctx.drawImage(img, 0, 0, W, H);
+          URL.revokeObjectURL(url);
+
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.94);
+          canvas.width = 1;
+          canvas.height = 1;
+          resolve({ bytes: dataUrlToUint8Array(dataUrl), width: W, height: H });
+        } catch (err) {
+          URL.revokeObjectURL(url);
+          reject(err);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('Không dựng được ảnh trang phiếu CV 1239.'));
+      };
+      img.src = url;
+    });
+  }
+
+  function buildSheetSvgList(meta = {}) {
     const includeBack = meta.includeBack !== false;
     const codes = (Array.isArray(meta.codes) && meta.codes.length) ? meta.codes : [''];
-    const pagesHtml = codes.map((code) => {
+    const svgs = [];
+    codes.forEach((code) => {
       const m = Object.assign({}, meta, { prefillCode: code });
-      const front = `<div class="pdf-student-page" style="padding:0; margin:0;">${buildFrontSvg(m)}</div>`;
-      const back = includeBack ? `<div class="pdf-student-page" style="padding:0; margin:0;">${buildEssayBackSvg(m)}</div>` : '';
-      return front + back;
-    }).join('');
+      svgs.push(buildFrontSvg(m));
+      if (includeBack) svgs.push(buildEssayBackSvg(m));
+    });
+    return svgs;
+  }
 
-    const styleId = 'np-cv1239-print-style';
-    let stEl = document.getElementById(styleId);
-    if (!stEl) {
-      stEl = document.createElement('style');
-      stEl.id = styleId;
-      document.head.appendChild(stEl);
+  // ===================================================================
+  // 3. TẢI FILE PDF CHUẨN A4 & IN TRỰC TIẾP VECTOR SVG QUA IFRAME SẠCH
+  // ===================================================================
+  async function downloadSheetPdf(meta = {}) {
+    try {
+      if (NP.toast) NP.toast('Đang xuất file PDF phiếu tô chuẩn A4 (tỷ lệ 100%)...', 'info');
+      const svgs = buildSheetSvgList(meta);
+      const pages = [];
+      for (const s of svgs) {
+        pages.push(await rasterizeSvgToJpeg(s, 3));
+      }
+      const pdfBlob = buildImagesPdfBlob(pages);
+      const fname = sanitizeName(meta.filename || (meta.examTitle ? `Phieu_CV1239_${meta.examTitle}` : 'Phieu_tra_loi_CV1239')) + '.pdf';
+
+      const url = URL.createObjectURL(pdfBlob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fname;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 2000);
+
+      if (NP.toast) NP.toast(`Đã tải xong ${fname} (${pages.length} trang A4 chuẩn 100%)!`, 'success');
+      return true;
+    } catch (err) {
+      if (NP.toast) NP.toast('Lỗi xuất PDF: ' + err.message, 'error');
+      return false;
     }
-    stEl.textContent = `@media print { @page { size: A4 portrait; margin: 0mm; } }`;
+  }
 
-    printRoot.innerHTML = pagesHtml;
-    setTimeout(() => { window.print(); }, 200);
-    window.addEventListener('afterprint', () => {
-      printRoot.innerHTML = '';
-      if (stEl) stEl.textContent = '';
-    }, { once: true });
+  function printSheetVectorClean(meta = {}) {
+    const svgs = buildSheetSvgList(meta);
+    const old = document.getElementById('v35-cv1239-print-frame');
+    if (old) old.remove();
+
+    const iframe = document.createElement('iframe');
+    iframe.id = 'v35-cv1239-print-frame';
+    iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+    document.body.appendChild(iframe);
+
+    const pagesHtml = svgs
+      .map((s) => `<div class="cv1239-page">${s}</div>`)
+      .join('');
+
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(`<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>Phiếu trả lời trắc nghiệm QM 2025 - CV 1239</title>
+  <style>
+    @page { size: A4 portrait; margin: 0mm; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 210mm; background: #fff; }
+    .cv1239-page {
+      width: 210mm;
+      height: 297mm;
+      overflow: hidden;
+      page-break-after: always;
+      break-after: page;
+    }
+    .cv1239-page:last-child { page-break-after: auto; break-after: auto; }
+    .cv1239-page svg { display: block; width: 210mm !important; height: 297mm !important; }
+  </style>
+</head>
+<body>${pagesHtml}</body>
+</html>`);
+    doc.close();
+
+    setTimeout(() => {
+      try {
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
+      } catch (e) {}
+      setTimeout(() => { try { iframe.remove(); } catch (e) {} }, 3000);
+    }, 260);
+  }
+
+  // Điểm gọi thống nhất cho mọi nút "In phiếu chấm" trên toàn hệ thống
+  function printSheetPdf(meta = {}) {
+    if (meta.directAction === 'download') return downloadSheetPdf(meta);
+    if (meta.directAction === 'print') return printSheetVectorClean(meta);
+
+    if (NP && typeof NP.openModal === 'function') {
+      const defaultBack = meta.includeBack !== false;
+      NP.openModal({
+        title: 'Xuất / In Phiếu tô trắc nghiệm (Chuẩn CV 1239)',
+        icon: 'printer',
+        bodyHtml: `
+          <div style="font-size:13.5px; line-height:1.55; color:var(--text-sub,#475569); margin-bottom:12px;">
+            Khổ <strong>A4 chuẩn 100% tỷ lệ</strong> (4 mốc Bullseye góc + 27 ô vuông định vị, SBD 8 số cuối mã vnEdu, Mã đề 4 số). Hoàn toàn sạch, không dính giao diện màn hình.
+          </div>
+          <label style="display:flex; align-items:center; gap:9px; padding:10px 12px; border-radius:10px; background:var(--bg-main,#f4fafc); border:1px solid var(--border,#dcebf0); margin-bottom:14px; cursor:pointer; font-size:13.5px; font-weight:600;">
+            <input type="checkbox" id="v35-cv-inc-back" ${defaultBack ? 'checked' : ''} style="width:17px; height:17px;" />
+            <span>Kèm Mặt sau — <strong>PHẦN IV. Tự luận</strong> (In 2 mặt)</span>
+          </label>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:10px;">
+            <button type="button" id="v35-cv-dl-pdf" class="btn btn-primary" style="height:auto; padding:14px 12px; flex-direction:column; gap:5px; border-radius:14px;">
+              <strong style="font-size:14.5px;">Tải file PDF chuẩn A4 (.pdf)</strong>
+              <span style="font-size:12px; opacity:0.9; font-weight:400;">Khuyên dùng — Gửi Zalo / In tiệm photo đúng 100%</span>
+            </button>
+            <button type="button" id="v35-cv-print-vec" class="btn btn-soft" style="height:auto; padding:14px 12px; flex-direction:column; gap:5px; border-radius:14px;">
+              <strong style="font-size:14.5px;">In trực tiếp Vector SVG</strong>
+              <span style="font-size:12px; opacity:0.85; font-weight:400;">Gửi thẳng tới máy in (chọn tỷ lệ 100% / Actual Size)</span>
+            </button>
+          </div>
+        `,
+        footerHtml: `<button type="button" class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Đóng</button>`
+      });
+
+      const getMeta = () => Object.assign({}, meta, {
+        includeBack: !!document.getElementById('v35-cv-inc-back')?.checked
+      });
+
+      const dlBtn = document.getElementById('v35-cv-dl-pdf');
+      if (dlBtn) {
+        dlBtn.onclick = async () => {
+          dlBtn.disabled = true;
+          dlBtn.innerHTML = '<strong>Đang tạo file PDF A4...</strong>';
+          await downloadSheetPdf(getMeta());
+          NP.closeModal();
+        };
+      }
+      const prBtn = document.getElementById('v35-cv-print-vec');
+      if (prBtn) {
+        prBtn.onclick = () => {
+          const m = getMeta();
+          NP.closeModal();
+          printSheetVectorClean(m);
+        };
+      }
+    } else {
+      downloadSheetPdf(meta);
+    }
   }
 
   NP.CV1239 = {
+    version: '3.5',
     LAYOUT,
     buildFrontSvg,
     buildEssayBackSvg,
+    buildImagesPdfBlob,
+    downloadSheetPdf,
+    printSheetVectorClean,
     printSheetPdf
   };
 })();
