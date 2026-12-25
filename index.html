@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Hệ Thống Kiểm Tra Trực Tuyến Ngọc Phú</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet" />
+
+  <!-- KaTeX (Công thức Toán - Lý - Hóa siêu nhanh + mhchem cho hóa/hạt nhân) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/mhchem.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- Supabase JS v2 -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <!-- SheetJS (Đọc & Xuất Excel .xls / .xlsx chuẩn vnEdu) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <!-- JSZip (Đọc file Word .docx & xuất file nén ở Bước 2B/2D) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+
+  <!-- QRCode (Sinh mã QR đề thi ngay trên trình duyệt) -->
+  <script defer src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app-root">
+    <div class="initial-loader">
+      <div class="spinner-ring"></div>
+      <p>Đang khởi động Hệ thống Kiểm tra Trực tuyến Ngọc Phú...</p>
+    </div>
+  </div>
+
+  <!-- Khu vực thông báo nổi (Toast) & Hộp thoại (Modal) -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+  <div id="modal-root"></div>
+
+  <!-- Tầng lõi (Bước 2A) -->
+  <script src="config.js"></script>
+  <script src="app-core.js"></script>
+
+  <!-- Các mô-đun mở rộng sẽ tự kết nối khi thầy tải lên ở Bước 2B, 2C, 2D -->
+  <script src="module-exams.js" onerror="this.dataset.pending='1'"></script>
+  <script src="module-take-exam.js" onerror="this.dataset.pending='1'"></script>
+  <script src="module-monitor.js" onerror="this.dataset.pending='1'"></script>
+</body>
+</html>
