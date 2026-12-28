@@ -397,9 +397,21 @@
             ten = cells[colMap.ho + 1];
           }
           if (!ten && full) {
-            const sp = full.split(/\s+/).filter(Boolean);
-            ten = sp.pop() || '';
-            ho = sp.join(' ');
+            const nextIdx = colMap.full + 1;
+            const nextCell = nextIdx < cells.length ? cells[nextIdx] : '';
+            const isSplitNameCol =
+              colMap.ho < 0 && colMap.ten < 0 &&
+              nextIdx !== colMap.dob && nextIdx !== colMap.sbd &&
+              nextIdx !== colMap.vnedu && nextIdx !== colMap.cls &&
+              nextCell && !/\d/.test(nextCell) && nextCell.length <= 24;
+            if (isSplitNameCol) {
+              ho = full;
+              ten = nextCell;
+            } else {
+              const sp = full.split(/\s+/).filter(Boolean);
+              ten = sp.pop() || '';
+              ho = sp.join(' ');
+            }
           }
           if (!ten && ho) {
             const sp = ho.split(/\s+/).filter(Boolean);
