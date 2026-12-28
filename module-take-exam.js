@@ -1,15 +1,22 @@
 // =====================================================================
-// THẦY PHÚ VẬT LÝ — ĐỢT 4.1: module-take-exam.js (V3)
-// - Đồng hồ ảo nhỏ gọn góc trên bên phải (Floating Timer Pill)
-// - Tối ưu 100% hiển thị dọc/ngang điện thoại & máy tính
-// - 2 chế độ thi: Toàn đề (có Gắn cờ & Lọc câu) | 1 câu/màn hình khóa tiến 1 chiều
-// - Ngưỡng vi phạm tự động thu bài + Giám sát 4 chỉ số + Watermark
-// - Bảng Hằng số Vật lí tra nhanh + Xem lại bài làm & Xuất PDF sắc nét
+// NGỌC PHÚ PHYSICS — v4.0: module-take-exam.js (BƯỚC 5.5 — Hoàn tất v4.0)
+// - Lá chắn chống báo gian lận oan trên Android/iPhone khi bật bàn phím ảo
+//   (không phạt exit_fullscreen / window_blur ảo lúc gõ Phần III & Phần IV)
+// - Thêm cụm phím bấm nhanh [-], [,], [⌫] cho Phần III (khắc phục bàn phím
+//   số iOS không có dấu âm) + cỡ chữ 16px chống tự phóng to màn hình
+// - Đồng hồ ảo góc trên phải (hỗ trợ ẩn số giây giảm áp lực, tự hiện khi <5p)
+// - 2 chế độ thi: Toàn đề (Gắn cờ & Lọc câu) | 1 câu/màn hình khóa tiến 1 chiều
+// - Bảng Hằng số Vật lí + Xem lại bài làm, Lưu PDF sạch & Xuất Word (.docx)
 // =====================================================================
 
 (function () {
   const NP = window.NP;
   if (!NP) return;
+
+  const isTouchDevice = () =>
+    (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+    'ontouchstart' in window ||
+    (navigator.maxTouchPoints || 0) > 0;
 
   const ROOM = {
     serverOffsetMs: 0,
@@ -31,7 +38,15 @@
     isSubmitting: false,
     hiddenAt: null,
     lastBlurAt: 0,
+    hideTimerDigits: false,
     proctorCounts: { fs: 0, tab: 0, blur: 0, ai: 0 },
+    kbShield: {
+      typingActive: false,
+      lastInputAt: 0,
+      lastViewportAt: 0,
+      baseHeight: window.visualViewport ? window.visualViewport.height : window.innerHeight,
+      kbOpen: false
+    },
     cleanupFns: []
   };
 
@@ -52,6 +67,48 @@
     const s = totalSec % 60;
     const pad = (n) => String(n).padStart(2, '0');
     return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+  }
+
+  function isInputEl(el) {
+    if (!el || !el.tagName) return false;
+    const tag = el.tagName.toUpperCase();
+    return tag === 'INPUT' || tag === 'TEXTAREA' || el.isContentEditable;
+  }
+
+  function isMobileKeyboardGraceActive() {
+    if (!isTouchDevice()) return false;
+    const now = Date.now();
+    return (
+      ROOM.kbShield.typingActive ||
+      ROOM.kbShield.kbOpen ||
+      isInputEl(document.activeElement) ||
+      (now - ROOM.kbShield.lastInputAt) < 2800 ||
+      (now - ROOM.kbShield.lastViewportAt) < 2800
+    );
+  }
+
+  function injectTakeExamStyles() {
+    if (document.getElementById('np-take-exam-v4-css')) return;
+    const st = document.createElement('style');
+    st.id = 'np-take-exam-v4-css';
+    st.textContent = `
+      .short-quick-keys { display:inline-flex; align-items:center; gap:5px; margin-top:7px; flex-wrap:wrap; }
+      .short-qkey {
+        min-width:36px; height:32px; padding:0 10px; border-radius:8px;
+        border:1.5px solid var(--border-strong, #CBD5E1); background:var(--surface, #fff);
+        color:var(--text-main, #18223A); font-weight:800; font-size:14px;
+        cursor:pointer; display:inline-flex; align-items:center; justify-content:center;
+        user-select:none; -webkit-user-select:none;
+      }
+      .short-qkey:active { transform:scale(0.94); background:var(--bg-soft-light); border-color:var(--primary); }
+      .short-answer-input { font-size:16px !important; }
+      .ft-eye-btn {
+        border:none; background:transparent; color:inherit; padding:0 2px;
+        display:inline-flex; align-items:center; cursor:pointer; opacity:0.75;
+      }
+      .ft-eye-btn:hover { opacity:1; }
+    `;
+    document.head.appendChild(st);
   }
 
   function renderHtml(md) {
@@ -201,6 +258,7 @@
   // 1. PHÒNG CHỜ ĐỀ THI (TỐI ƯU ĐIỆN THOẠI DỌC / NGANG)
   // ===================================================================
   async function openLobby(code) {
+    injectTakeExamStyles();
     clearRoomLifecycle();
     const app = document.getElementById('app');
     app.innerHTML = `<div class="initial-loader"><div class="spinner-ring"></div><p>Đang kết nối phòng thi mã <strong>${NP.esc(code)}</strong>...</p></div>`;
@@ -275,7 +333,7 @@
             </div>
 
             <div class="card-body">
-              <div class="stats-grid" style="margin-bottom:14px;">
+              <div class="stats-grid v4-stats-3" style="margin-bottom:14px;">
                 <div class="stat-card" style="padding:12px;"><div class="stat-ico teal">${NP.icon('fileText')}</div><div><div class="stat-num" style="font-size:18px;">${ex.question_count} câu</div><div class="stat-label">Tổng câu hỏi</div></div></div>
                 <div class="stat-card" style="padding:12px;"><div class="stat-ico warm">${NP.icon('clock')}</div><div><div class="stat-num" style="font-size:14.5px;">${NP.fmtDateTime(ex.starts_at)}</div><div class="stat-label">Giờ mở đề</div></div></div>
                 <div class="stat-card" style="padding:12px;"><div class="stat-ico danger">${NP.icon('lock')}</div><div><div class="stat-num" style="font-size:14.5px;">${NP.fmtDateTime(ex.ends_at)}</div><div class="stat-label">Giờ khóa đề</div></div></div>
@@ -389,9 +447,10 @@
   }
 
   // ===================================================================
-  // 2. PHÒNG THI THẾ HỆ MỚI (ĐỒNG HỒ ẢO GÓC PHẢI + 2 CHẾ ĐỘ THI)
+  // 2. PHÒNG THI THẾ HỆ MỚI (ĐỒNG HỒ ẢO + PHÍM NHANH [-][,] + 2 CHẾ ĐỘ)
   // ===================================================================
   function enterExamRoom(startData, shortCode, examMode, maxViol) {
+    injectTakeExamStyles();
     clearRoomLifecycle();
     syncServerClock(startData.server_now);
 
@@ -403,9 +462,17 @@
     ROOM.maxViolations = Number(startData.exam.max_violations_auto_submit ?? maxViol ?? cached?.max_violations_auto_submit ?? 0);
     ROOM.questions = startData.questions || [];
     ROOM.isSubmitting = false;
+    ROOM.hideTimerDigits = false;
     ROOM.dirtyQids = new Set();
     ROOM.flaggedQids = new Set();
     ROOM.paletteFilter = 'all';
+    ROOM.kbShield = {
+      typingActive: false,
+      lastInputAt: 0,
+      lastViewportAt: 0,
+      baseHeight: window.visualViewport ? window.visualViewport.height : window.innerHeight,
+      kbOpen: false
+    };
     ROOM.proctorCounts = {
       fs: Number(startData.attempt.exit_fullscreen_count || 0),
       tab: Number(startData.attempt.tab_switch_count || 0),
@@ -442,15 +509,27 @@
   function mountFloatingTimerPill() {
     let pill = document.getElementById('floating-exam-timer');
     if (pill) pill.remove();
-    pill = document.createElement('button');
+    pill = document.createElement('div');
     pill.id = 'floating-exam-timer';
-    pill.type = 'button';
     pill.className = 'floating-timer-pill no-print';
-    pill.title = 'Thời gian còn lại • Bấm để xem bảng câu hỏi';
-    pill.innerHTML = `${NP.icon('clock', 'ico-sm')}<span id="ft-digits">--:--</span><span class="ft-sep">|</span><span class="ft-prog" id="ft-prog">0/${ROOM.questions.length}</span>`;
-    pill.onclick = () => {
+    pill.innerHTML = `
+      <span id="ft-jump" style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;" title="Bấm để xem bảng câu hỏi">
+        ${NP.icon('clock', 'ico-sm')}<span id="ft-digits">--:--</span>
+      </span>
+      <button type="button" id="ft-eye" class="ft-eye-btn" title="Ẩn / Hiện số giây (tự bật lại khi còn dưới 5 phút)">${NP.icon('eyeOff', 'ico-sm')}</button>
+      <span class="ft-sep">|</span>
+      <span class="ft-prog" id="ft-prog">0/${ROOM.questions.length}</span>
+    `;
+    pill.querySelector('#ft-jump').onclick = () => {
       const nav = document.getElementById('exam-nav-aside');
       if (nav) nav.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+    pill.querySelector('#ft-eye').onclick = (e) => {
+      e.stopPropagation();
+      ROOM.hideTimerDigits = !ROOM.hideTimerDigits;
+      e.currentTarget.innerHTML = NP.icon(ROOM.hideTimerDigits ? 'eye' : 'eyeOff', 'ico-sm');
+      const d = document.getElementById('ft-digits');
+      if (d && ROOM.hideTimerDigits) d.textContent = 'Đang tính';
     };
     document.body.appendChild(pill);
   }
@@ -494,7 +573,12 @@
       bodyCtrl = `<div class="short-answer-wrap">
         <div>
           <label style="font-size:12px; font-weight:700; color:var(--text-sub); display:block; margin-bottom:5px;">Nhập đáp số (≤4 ký tự, nhận dấu <code>-</code> và <code>,</code> hoặc <code>.</code>):</label>
-          <input type="text" maxlength="4" inputmode="decimal" class="short-answer-input" data-short-qid="${q.question_id}" value="${NP.esc(curText)}" placeholder="____" autocomplete="off" />
+          <input type="text" maxlength="4" inputmode="text" class="short-answer-input" data-short-qid="${q.question_id}" value="${NP.esc(curText)}" placeholder="____" autocomplete="off" autocorrect="off" spellcheck="false" />
+          <div class="short-quick-keys">
+            <button type="button" class="short-qkey" data-sq-qid="${q.question_id}" data-sq-ch="-" title="Chèn dấu âm (-)">−</button>
+            <button type="button" class="short-qkey" data-sq-qid="${q.question_id}" data-sq-ch="," title="Chèn dấu phẩy thập phân (,)">,</button>
+            <button type="button" class="short-qkey" data-sq-qid="${q.question_id}" data-sq-ch="BS" title="Xóa 1 ký tự">⌫</button>
+          </div>
         </div>
         <div class="short-answer-boxes" id="short-boxes-${q.question_id}">
           ${[0, 1, 2, 3].map((ci) => `<div class="short-char-box ${chars[ci] ? 'filled' : ''}">${NP.esc(chars[ci] || '')}</div>`).join('')}
@@ -737,6 +821,19 @@
     if (btn) btn.onclick = () => { NP.closeModal(); backToStudentHome(); };
   }
 
+  function syncShortInputValue(inp, rawVal) {
+    const clean = String(rawVal || '').replace(/[^0-9,.\-]/g, '').slice(0, 4);
+    if (inp.value !== clean) inp.value = clean;
+    const qid = inp.dataset.shortQid;
+    ROOM.answers[qid] = { text: clean };
+    const bw = document.getElementById(`short-boxes-${qid}`);
+    if (bw) {
+      const chars = clean.split('');
+      bw.innerHTML = [0, 1, 2, 3].map((ci) => `<div class="short-char-box ${chars[ci] ? 'filled' : ''}">${NP.esc(chars[ci] || '')}</div>`).join('');
+    }
+    markAnswerChanged(qid);
+  }
+
   function bindExamAnswerControls() {
     const paper = document.getElementById('exam-room-paper');
     if (!paper) return;
@@ -771,17 +868,23 @@
     });
 
     paper.querySelectorAll('[data-short-qid]').forEach((inp) => {
-      inp.oninput = () => {
-        const clean = inp.value.replace(/[^0-9,.\-]/g, '').slice(0, 4);
-        if (inp.value !== clean) inp.value = clean;
-        const qid = inp.dataset.shortQid;
-        ROOM.answers[qid] = { text: clean };
-        const bw = document.getElementById(`short-boxes-${qid}`);
-        if (bw) {
-          const chars = clean.split('');
-          bw.innerHTML = [0, 1, 2, 3].map((ci) => `<div class="short-char-box ${chars[ci] ? 'filled' : ''}">${NP.esc(chars[ci] || '')}</div>`).join('');
-        }
-        markAnswerChanged(qid);
+      inp.oninput = () => syncShortInputValue(inp, inp.value);
+    });
+
+    // Cụm phím bấm nhanh [-], [,], [⌫] cho Phần III (tiện tuyệt đối trên iPhone/iPad)
+    paper.querySelectorAll('[data-sq-qid]').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.preventDefault();
+        const qid = btn.dataset.sqQid, ch = btn.dataset.sqCh;
+        const inp = paper.querySelector(`[data-short-qid="${qid}"]`);
+        if (!inp) return;
+        ROOM.kbShield.lastInputAt = Date.now();
+        let val = String(inp.value || '');
+        if (ch === 'BS') val = val.slice(0, -1);
+        else if (ch === '-') val = val.startsWith('-') ? val.slice(1) : ('-' + val).slice(0, 4);
+        else if (ch === ',') { if (!val.includes(',') && !val.includes('.') && val.length < 4) val += ','; }
+        syncShortInputValue(inp, val);
+        inp.focus();
       };
     });
 
@@ -862,8 +965,14 @@
       if (ROOM.attempt.expires_at) {
         const left = new Date(ROOM.attempt.expires_at).getTime() - serverNowMs();
         const txt = fmtCountdown(left);
+        // Tự động hiện lại số giây khi còn dưới 5 phút cuối
+        if (left <= 5 * 60 * 1000 && ROOM.hideTimerDigits) {
+          ROOM.hideTimerDigits = false;
+          const eye = document.getElementById('ft-eye');
+          if (eye) eye.innerHTML = NP.icon('eyeOff', 'ico-sm');
+        }
         if (digits) digits.textContent = txt;
-        if (ftDigits) ftDigits.textContent = txt;
+        if (ftDigits) ftDigits.textContent = ROOM.hideTimerDigits ? 'Đang tính' : txt;
         if (box) box.classList.toggle('urgent', left <= 5 * 60 * 1000);
         if (ftPill) {
           ftPill.classList.remove('warn', 'urgent');
@@ -877,7 +986,7 @@
       } else {
         const txt = fmtCountdown(serverNowMs() - startedMs);
         if (digits) digits.textContent = txt;
-        if (ftDigits) ftDigits.textContent = txt;
+        if (ftDigits) ftDigits.textContent = ROOM.hideTimerDigits ? 'Đang tính' : txt;
       }
     };
     tick();
@@ -886,7 +995,7 @@
   }
 
   // ===================================================================
-  // 3. GIÁM SÁT 4 CHỈ SỐ & NGƯỠNG TỰ ĐỘNG THU BÀI KHI VI PHẠM
+  // 3. GIÁM SÁT 4 CHỈ SỐ + LÁ CHẮN CHỐNG BÁO OAN BÀN PHÍM ẢO MOBILE
   // ===================================================================
   function logProctorEvent(eventType, durationMs = 0, meta = {}) {
     if (!ROOM.attempt || ROOM.isSubmitting) return;
@@ -916,11 +1025,33 @@
     const ac = ROOM.exam.anti_cheat_config || {};
     if (!ac.monitor_enabled) return;
 
+    const onFocusIn = (e) => {
+      if (isInputEl(e.target)) {
+        ROOM.kbShield.typingActive = true;
+        ROOM.kbShield.lastInputAt = Date.now();
+      }
+    };
+    const onFocusOut = (e) => {
+      if (isInputEl(e.target)) {
+        ROOM.kbShield.lastInputAt = Date.now();
+        setTimeout(() => { if (!isInputEl(document.activeElement)) ROOM.kbShield.typingActive = false; }, 900);
+      }
+    };
+    const onVpResize = () => {
+      if (!window.visualViewport) return;
+      const curH = window.visualViewport.height;
+      if (curH > ROOM.kbShield.baseHeight) ROOM.kbShield.baseHeight = curH;
+      ROOM.kbShield.kbOpen = (ROOM.kbShield.baseHeight - curH) > 100;
+      ROOM.kbShield.lastViewportAt = Date.now();
+    };
+
     const onFsChange = () => {
       const reFsBtn = document.getElementById('btn-re-fullscreen');
       if (!document.fullscreenElement) {
         if (reFsBtn) reFsBtn.style.display = 'inline-flex';
         if (ac.require_fullscreen) {
+          // Bỏ qua nếu Android/iOS tự thoát toàn màn hình do bàn phím ảo bật lên khi gõ đáp án!
+          if (isMobileKeyboardGraceActive() && !document.hidden) return;
           NP.toast('Cảnh báo: Em vừa thoát chế độ toàn màn hình!', 'warn');
           logProctorEvent('exit_fullscreen', 0, {});
         }
@@ -946,11 +1077,12 @@
     const onBlur = () => {
       setTimeout(() => {
         if (document.hidden) return;
+        if (isMobileKeyboardGraceActive()) return;
         const now = Date.now();
         if (now - ROOM.lastBlurAt < 2500) return;
         ROOM.lastBlurAt = now;
         logProctorEvent('window_blur', 0, {});
-      }, 150);
+      }, 160);
     };
 
     const onKeyDown = (e) => {
@@ -963,10 +1095,13 @@
       }
     };
 
-    const onContext = (e) => e.preventDefault();
-    const onCopy = (e) => { e.preventDefault(); NP.toast('Không được sao chép đề thi.', 'warn'); };
+    const onContext = (e) => { if (!isInputEl(e.target)) e.preventDefault(); };
+    const onCopy = (e) => { if (!isInputEl(e.target)) { e.preventDefault(); NP.toast('Không được sao chép đề thi.', 'warn'); } };
     const onOnline = () => { NP.toast('Đã có mạng lại — đang đồng bộ bài...', 'success'); flushDirtyAnswers(true); };
 
+    document.addEventListener('focusin', onFocusIn, true);
+    document.addEventListener('focusout', onFocusOut, true);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', onVpResize);
     document.addEventListener('fullscreenchange', onFsChange);
     document.addEventListener('visibilitychange', onVisChange);
     window.addEventListener('blur', onBlur);
@@ -976,6 +1111,9 @@
     window.addEventListener('online', onOnline);
 
     ROOM.cleanupFns.push(() => {
+      document.removeEventListener('focusin', onFocusIn, true);
+      document.removeEventListener('focusout', onFocusOut, true);
+      if (window.visualViewport) window.visualViewport.removeEventListener('resize', onVpResize);
       document.removeEventListener('fullscreenchange', onFsChange);
       document.removeEventListener('visibilitychange', onVisChange);
       window.removeEventListener('blur', onBlur);
@@ -987,7 +1125,7 @@
   }
 
   // ===================================================================
-  // 4. NỘP BÀI, XEM LẠI ĐÁP ÁN CHI TIẾT & XUẤT PDF BÀI LÀM
+  // 4. NỘP BÀI, XEM LẠI ĐÁP ÁN CHI TIẾT & XUẤT PDF SẠCH / WORD
   // ===================================================================
   function openConfirmSubmitModal() {
     let full = 0, partial = 0;
@@ -1122,14 +1260,13 @@
           </div>
           <div style="text-align:right;">
             <div style="font-weight:800; font-size:12pt;">${NP.esc(u.full_name)} — Lớp ${NP.esc(u.class_code)}</div>
-            <div style="font-size:10pt;">Mã vnEdu: ${NP.esc(u.vnedu_code)} • Điểm: <strong>${data.total_score ?? '—'}/10</strong></div>
+            <div style="font-size:10pt;">Mã vnEdu: ${NP.esc(u.vnedu_code)}${u.exam_sbd ? ` • SBD: ${NP.esc(u.exam_sbd)}` : ''} • Điểm: <strong>${data.total_score ?? '—'}/10</strong></div>
           </div>
         </div>
         ${paper.innerHTML}
       </div>`;
     NP.renderMath(printRoot);
     setTimeout(() => { window.print(); }, 250);
-    window.addEventListener('afterprint', () => { printRoot.innerHTML = ''; }, { once: true });
   }
 
   function renderReviewScreen(data, shortCode) {
