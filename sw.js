@@ -1,30 +1,30 @@
-// NGỌC PHÚ PHYSICS — v4.9 Pro: sw.js (PWA Offline-First + Cập nhật 1 chạm)
-const CACHE_NAME = 'np-physics-v49';
+// NGỌC PHÚ PHYSICS — v5.0 Pro: sw.js (PWA Offline-First + Cập nhật 1 chạm)
+const CACHE_NAME = 'np-physics-v50';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=4.9',
-  './v35-ui.css?v=4.9',
-  './logo.png?v=4.9',
-  './manifest.webmanifest?v=4.9',
-  './app-core.js?v=4.9',
-  './roster-hybrid.js?v=4.9',
-  './docx-parser.js?v=4.9',
-  './module-exams.js?v=4.9',
-  './module-take-exam.js?v=4.9',
-  './module-monitor.js?v=4.9',
-  './omr-sheet-cv1239.js?v=4.9',
-  './module-shuffler.js?v=4.9',
-  './omr-engine.js?v=4.9',
-  './omr-cam-export.js?v=4.9',
-  './module-omr.js?v=4.9',
-  './v35-ui.js?v=4.9',
-  './voice-assistant.js?v=4.9',
-  './v35-exam-patch.js?v=4.9',
-  './v35-export-work.js?v=4.9',
-  './v35-docx-exam.js?v=4.9',
-  './v35-docx-key.js?v=4.9',
-  './v35-excel-analytics.js?v=4.9'
+  './styles.css?v=5.0',
+  './v35-ui.css?v=5.0',
+  './logo.png?v=5.0',
+  './manifest.webmanifest?v=5.0',
+  './app-core.js?v=5.0',
+  './roster-hybrid.js?v=5.0',
+  './docx-parser.js?v=5.0',
+  './module-exams.js?v=5.0',
+  './module-take-exam.js?v=5.0',
+  './module-monitor.js?v=5.0',
+  './omr-sheet-cv1239.js?v=5.0',
+  './module-shuffler.js?v=5.0',
+  './omr-engine.js?v=5.0',
+  './omr-cam-export.js?v=5.0',
+  './module-omr.js?v=5.0',
+  './v35-ui.js?v=5.0',
+  './voice-assistant.js?v=5.0',
+  './v35-exam-patch.js?v=5.0',
+  './v35-export-work.js?v=5.0',
+  './v35-docx-exam.js?v=5.0',
+  './v35-docx-key.js?v=5.0',
+  './v35-excel-analytics.js?v=5.0'
 ];
 
 self.addEventListener('install', (event) => {

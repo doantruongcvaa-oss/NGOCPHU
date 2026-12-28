@@ -1,5 +1,5 @@
 // =====================================================================
-// NGỌC PHÚ PHYSICS — v35-ui.js (v4.9 Pro — Super-App Minimal-Tap Final)
+// NGỌC PHÚ PHYSICS — v35-ui.js (v5.0 Pro — Super-App Minimal-Tap Final)
 // 1. Màn hình Chọn 6 Phong cách Giao diện Xem thử Trực tiếp (lần đầu)
 // 2. Dải Trạng thái & 3 Nút tắt nhanh dưới Header:
 //    [• Trực tuyến | Giỏ chờ (n) | 1045 HS] ↔ [In phiếu | Dọn rác | Duyệt GV (n)]
@@ -83,7 +83,7 @@
 
 
   // ===================================================================
-  // 0. HỆ THỐNG TỰ PHÁT HIỆN & THÔNG BÁO CẬP NHẬT ỨNG DỤNG (v4.9 Pro)
+  // 0. HỆ THỐNG TỰ PHÁT HIỆN & THÔNG BÁO CẬP NHẬT ỨNG DỤNG (v5.0 Pro)
   //    - Tự kiểm tra khi mở App, khi quay lại App từ nền & mỗi 15 phút
   //    - Kết hợp Badge số "1" đỏ/cam kiểu iOS trên Cài đặt + Thanh nổi 1 chạm
   //    - Tuyệt đối KHÔNG tự reload làm gián đoạn lúc đang thi hoặc chấm Camera
@@ -107,7 +107,7 @@
   }
 
   async function applyAppUpdateNow() {
-    window.NP?.toast?.('Đang cập nhật phiên bản mới nhất...', 'info');
+    showGlobalLoader('Đang cập nhật ứng dụng...', 'Đang tải phiên bản mới nhất, không mất dữ liệu', true);
     try {
       if ('serviceWorker' in navigator) {
         const reg = await navigator.serviceWorker.getRegistration();
@@ -186,7 +186,7 @@
     UPD_STATE.lastCheckAt = now;
 
     try {
-      const localVerStr = window.NP?.CONFIG?.APP_VERSION || 'v4.9';
+      const localVerStr = window.NP?.CONFIG?.APP_VERSION || 'v5.0';
       const localNum = normVerNum(localVerStr);
 
       // Cách 1: Kiểm tra tệp version.json trực tiếp từ máy chủ (không qua cache)
@@ -220,6 +220,195 @@
     }
     return UPD_STATE.available;
   }
+
+
+  // ===================================================================
+  // 0B. KHUNG CHỜ TRUNG TÂM TỰ ĐỘNG (v5.0 Pro — XOAY NGƯỢC CHIỀU KIM ĐỒNG HỒ)
+  //     - Tự bật khi hệ thống đang tải / cập nhật / đồng bộ dữ liệu
+  //     - Tự phân biệt thao tác người dùng vs chạy ngầm (không gây phiền lúc
+  //       đang thi Online, đang bật Camera OMR hoặc tự làm mới 15s)
+  //     - Phối màu, bo góc, kiểu chữ tự khớp hoàn hảo cả 6 phong cách giao diện
+  // ===================================================================
+  const SVG_CCW = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M 19.05 9.43 A 7.5 7.5 0 0 0 4.76 10.06"/><path d="M 3.61 7.07 L 4.76 10.06 L 7.25 8.05"/><path d="M 4.95 14.57 A 7.5 7.5 0 0 0 19.24 13.94"/><path d="M 20.39 16.93 L 19.24 13.94 L 16.75 15.95"/></svg>`;
+  const LOADER = {
+    activeMap: new Map(),
+    manualCount: 0,
+    delayTimer: null,
+    hideTimer: null,
+    shownAt: 0,
+    visible: false,
+    lastUserActionAt: Date.now(),
+    title: 'Đang tải dữ liệu...',
+    sub: 'Vui lòng chờ trong giây lát'
+  };
+
+  ['pointerdown', 'keydown', 'change'].forEach((ev) => {
+    document.addEventListener(ev, () => { LOADER.lastUserActionAt = Date.now(); }, { passive: true, capture: true });
+  });
+
+  function describeRpcTask(fnName, params) {
+    const f = String(fnName || '').toLowerCase();
+    if (f === 'rpc_login') return ['Đang đăng nhập...', 'Đang xác thực tài khoản'];
+    if (f === 'rpc_register_teacher') return ['Đang gửi đăng ký...', 'Đang tạo hồ sơ giáo viên'];
+    if (f === 'rpc_logout') return ['Đang đăng xuất...', 'Đang đóng phiên an toàn'];
+    if (f === 'rpc_change_password') return ['Đang cập nhật mật khẩu...', 'Đang mã hóa và lưu lên máy chủ'];
+    if (f === 'rpc_school_roster_upsert_bulk' || f === 'rpc_teacher_bulk_import_students') return ['Đang nhập danh sách...', 'Đang cập nhật dữ liệu học sinh'];
+    if (f === 'rpc_teacher_sync_classes_from_roster' || f === 'rpc_school_roster_download') return ['Đang đồng bộ dữ liệu...', 'Đang tải danh bạ toàn trường'];
+    if (f === 'rpc_teacher_upsert_student' || f === 'rpc_teacher_manage_student_account') return ['Đang cập nhật học sinh...', 'Đang lưu thay đổi lên hệ thống'];
+    if (f === 'rpc_teacher_save_exam') return ['Đang lưu đề thi...', 'Đang đồng bộ câu hỏi & cấu hình'];
+    if (f === 'rpc_teacher_delete_exam' || f === 'rpc_omr_delete_result' || f === 'rpc_teacher_cleanup_data') return ['Đang dọn dẹp dữ liệu...', 'Đang cập nhật bộ nhớ máy chủ'];
+    if (f === 'rpc_teacher_regrade_exam') return ['Đang chấm lại bài thi...', 'Đang tính lại điểm toàn bộ lớp'];
+    if (f === 'rpc_teacher_publish_results') return ['Đang công bố kết quả...', 'Đang mở điểm & lời giải cho học sinh'];
+    if (f === 'rpc_teacher_proctor_action') return ['Đang cập nhật phòng thi...', 'Đang gửi lệnh giám thị'];
+    if (f === 'rpc_teacher_update_profile') return ['Đang cập nhật hồ sơ...', 'Đang lưu cấu hình giáo viên'];
+    if (f === 'rpc_admin_manage_teacher') return ['Đang cập nhật giáo viên...', 'Đang lưu trạng thái & quyền quản trị'];
+    if (f === 'rpc_omr_save_session') return ['Đang lưu kỳ chấm...', 'Đang đồng bộ cấu trúc & đáp án OMR'];
+    if (f === 'rpc_omr_save_result') return ['Đang lưu kết quả chấm...', 'Đang cập nhật bảng điểm OMR'];
+    if (f === 'rpc_student_start_exam') return ['Đang vào phòng thi...', 'Đang tải đề & khởi tạo đồng hồ'];
+    if (f === 'rpc_student_submit_exam') return ['Đang nộp bài thi...', 'Đang chấm điểm và lưu hồ sơ bài làm'];
+    if (f === 'rpc_teacher_get_bulk_attempts_pdf') return ['Đang tổng hợp bài làm...', 'Đang tải dữ liệu để xuất hồ sơ'];
+    if (f.includes('list') || f.includes('get') || f.includes('meta') || f.includes('stats') || f.includes('analysis')) {
+      return ['Đang tải dữ liệu...', 'Đang kết nối máy chủ Ngọc Phú Physics'];
+    }
+    return ['Đang cập nhật dữ liệu...', 'Vui lòng chờ trong giây lát'];
+  }
+
+  function shouldStaySilentRpc(fnName, params) {
+    const f = String(fnName || '').toLowerCase();
+    // 1. Luôn chạy ngầm: tự lưu đáp án HS, nhật ký giám sát, kiểm tra phiên lúc mới mở trang
+    if (f === 'rpc_student_save_answers' || f === 'rpc_student_log_proctoring' || f === 'rpc_get_session') return true;
+    // 2. Đang mở màn hình Camera toàn màn hình hoặc Chiếu TV phòng thi
+    if (document.getElementById('omr-fs-overlay') || document.body.classList.contains('v35-omr-fullscreen')) return true;
+    if (document.getElementById('v46-tv-projector') && f === 'rpc_teacher_list_exams') return true;
+    // 3. Đồng bộ nền danh bạ khi đã có phiên bản cục bộ (p_client_version > 0)
+    if (f === 'rpc_school_roster_download' && params && Number(params.p_client_version || 0) > 0) return true;
+    // 4. Kiểm tra badge duyệt GV chạy ngầm lúc chưa mở tab Quản lý giáo viên
+    if (f === 'rpc_admin_list_teachers' && window.NP?.state?.teacherTab !== 'admin') return true;
+    // 5. Cập nhật link ảnh nền sau khi đã lưu bài OMR
+    if (f === 'rpc_omr_save_result' && params?.p_payload?.image_url && !params?.p_payload?.answers_json) return true;
+    // 6. Tự động làm mới Giám thị mỗi 15 giây (không do người dùng vừa bấm)
+    if (f === 'rpc_teacher_get_exam_monitor_and_results' && document.getElementById('mon-table-body') && (Date.now() - LOADER.lastUserActionAt > 2500)) return true;
+    // 7. Nếu màn hình khởi động ban đầu vẫn đang hiện thì không chồng thêm khung thứ 2
+    if (document.querySelector('#app .initial-loader')) return true;
+    return false;
+  }
+
+  function ensureLoaderEl() {
+    let bd = document.getElementById('v50-global-loader');
+    if (!bd) {
+      bd = document.createElement('div');
+      bd.id = 'v50-global-loader';
+      bd.className = 'v50-loader-backdrop no-print';
+      bd.setAttribute('role', 'status');
+      bd.setAttribute('aria-live', 'polite');
+      bd.innerHTML = `
+        <div class="v50-loader-card">
+          <div class="v50-loader-orb-wrap">
+            <div class="v50-loader-ring"></div>
+            <div class="v50-loader-orb">${SVG_CCW}</div>
+          </div>
+          <div class="v50-loader-title" id="v50-ld-title">Đang tải dữ liệu...</div>
+          <div class="v50-loader-sub" id="v50-ld-sub">Vui lòng chờ trong giây lát</div>
+          <div class="v50-loader-track"><div class="v50-loader-bar"></div></div>
+        </div>`;
+      document.body.appendChild(bd);
+    }
+    return bd;
+  }
+
+  function paintLoaderNow() {
+    clearTimeout(LOADER.hideTimer);
+    const bd = ensureLoaderEl();
+    const tEl = bd.querySelector('#v50-ld-title');
+    const sEl = bd.querySelector('#v50-ld-sub');
+    if (tEl) tEl.textContent = LOADER.title || 'Đang tải dữ liệu...';
+    if (sEl) sEl.textContent = LOADER.sub || 'Vui lòng chờ trong giây lát';
+    if (!LOADER.visible) {
+      LOADER.visible = true;
+      LOADER.shownAt = Date.now();
+      requestAnimationFrame(() => bd.classList.add('is-visible'));
+    }
+  }
+
+  function scheduleLoaderHide() {
+    if (LOADER.activeMap.size > 0 || LOADER.manualCount > 0) return;
+    clearTimeout(LOADER.delayTimer);
+    LOADER.delayTimer = null;
+    if (!LOADER.visible) return;
+    const elapsed = Date.now() - LOADER.shownAt;
+    const wait = Math.max(0, 260 - elapsed);
+    clearTimeout(LOADER.hideTimer);
+    LOADER.hideTimer = setTimeout(() => {
+      if (LOADER.activeMap.size > 0 || LOADER.manualCount > 0) return;
+      LOADER.visible = false;
+      const bd = document.getElementById('v50-global-loader');
+      if (bd) bd.classList.remove('is-visible');
+    }, wait);
+  }
+
+  function showGlobalLoader(title = 'Đang tải dữ liệu...', sub = 'Vui lòng chờ trong giây lát', immediate = true) {
+    LOADER.manualCount++;
+    LOADER.title = title;
+    LOADER.sub = sub;
+    clearTimeout(LOADER.hideTimer);
+    if (immediate) {
+      clearTimeout(LOADER.delayTimer);
+      paintLoaderNow();
+    } else if (!LOADER.visible && !LOADER.delayTimer) {
+      LOADER.delayTimer = setTimeout(() => {
+        LOADER.delayTimer = null;
+        if (LOADER.manualCount > 0 || LOADER.activeMap.size > 0) paintLoaderNow();
+      }, 150);
+    }
+  }
+
+  function hideGlobalLoader(force = false) {
+    if (force) { LOADER.manualCount = 0; LOADER.activeMap.clear(); }
+    else LOADER.manualCount = Math.max(0, LOADER.manualCount - 1);
+    scheduleLoaderHide();
+  }
+
+  async function withGlobalLoader(fn, title = 'Đang xử lý dữ liệu...', sub = 'Vui lòng chờ trong giây lát') {
+    showGlobalLoader(title, sub, true);
+    try { return await fn(); }
+    finally { hideGlobalLoader(false); }
+  }
+
+  function attachRpcLoaderHooks() {
+    if (!window.NP) return;
+    window.NP._onRpcStart = function (reqId, fnName, params) {
+      if (shouldStaySilentRpc(fnName, params)) return;
+      const [t, s] = describeRpcTask(fnName, params);
+      LOADER.activeMap.set(reqId, { t, s });
+      if (LOADER.manualCount === 0) {
+        LOADER.title = t;
+        LOADER.sub = s;
+      }
+      clearTimeout(LOADER.hideTimer);
+      if (LOADER.visible) {
+        paintLoaderNow();
+      } else if (!LOADER.delayTimer) {
+        // Chống nhấp nháy với thao tác siêu nhanh (<140ms); lâu hơn là hiện khung tròn xoay mượt ngay
+        LOADER.delayTimer = setTimeout(() => {
+          LOADER.delayTimer = null;
+          if (LOADER.activeMap.size > 0 || LOADER.manualCount > 0) paintLoaderNow();
+        }, 140);
+      }
+    };
+    window.NP._onRpcEnd = function (reqId) {
+      if (!LOADER.activeMap.has(reqId)) return;
+      LOADER.activeMap.delete(reqId);
+      if (LOADER.activeMap.size > 0 && LOADER.manualCount === 0) {
+        const last = [...LOADER.activeMap.values()].pop();
+        if (last) { LOADER.title = last.t; LOADER.sub = last.s; if (LOADER.visible) paintLoaderNow(); }
+      }
+      scheduleLoaderHide();
+    };
+    window.NP.showLoader = showGlobalLoader;
+    window.NP.hideLoader = hideGlobalLoader;
+    window.NP.withLoader = withGlobalLoader;
+  }
+  attachRpcLoaderHooks();
 
   // ===================================================================
   // 1. DẢI TRẠNG THÁI & 3 NÚT TẮT NHANH DƯỚI HEADER (SUPER-APP RIBBON)
@@ -418,7 +607,7 @@
             <button type="button" class="v45-set-row" id="v45-s-prof"><span class="v45-set-ico">${SVG.settings}</span><span class="v45-set-txt"><strong>Hồ sơ, Google Drive &amp; Sheets</strong><span>Thông tin đầu đề &amp; đồng bộ điểm</span></span><span class="v45-set-arr">›</span></button>
             <button type="button" class="v45-set-row" id="v45-s-clean"><span class="v45-set-ico">${SVG.trash}</span><span class="v45-set-txt"><strong>Dọn dữ liệu &amp; Bộ nhớ tạm</strong><span>Giải phóng dung lượng máy</span></span><span class="v45-set-arr">›</span></button>` : ''}
           <button type="button" class="v45-set-row" id="v45-s-guide"><span class="v45-set-ico">${SVG.book}</span><span class="v45-set-txt"><strong>Hướng dẫn nhanh &amp; In phiếu</strong><span>Tóm tắt 3 bước thao tác</span></span><span class="v45-set-arr">›</span></button>
-          <button type="button" class="v45-set-row" id="v45-s-update" style="${UPD_STATE.available ? 'background:rgba(249,115,22,0.10);' : ''}"><span class="v45-set-ico" style="${UPD_STATE.available ? 'background:#F97316;color:#fff;' : ''}">${SVG.refresh}</span><span class="v45-set-txt"><strong>${UPD_STATE.available ? `Cập nhật ngay (${window.NP ? window.NP.esc(UPD_STATE.remoteVer) : 'Mới'})` : 'Kiểm tra cập nhật &amp; Cài App (v4.9)'}</strong><span>${UPD_STATE.available ? (window.NP ? window.NP.esc(UPD_STATE.notes) : 'Chạm để nâng cấp ngay trong 2 giây') : 'Kiểm tra bản mới / Thêm ra màn hình chính'}</span></span>${UPD_STATE.available ? '<span class="v48-set-upd-pill">Mới</span>' : ''}<span class="v45-set-arr">›</span></button>
+          <button type="button" class="v45-set-row" id="v45-s-update" style="${UPD_STATE.available ? 'background:rgba(249,115,22,0.10);' : ''}"><span class="v45-set-ico" style="${UPD_STATE.available ? 'background:#F97316;color:#fff;' : ''}">${SVG.refresh}</span><span class="v45-set-txt"><strong>${UPD_STATE.available ? `Cập nhật ngay (${window.NP ? window.NP.esc(UPD_STATE.remoteVer) : 'Mới'})` : 'Kiểm tra cập nhật &amp; Cài App (v5.0)'}</strong><span>${UPD_STATE.available ? (window.NP ? window.NP.esc(UPD_STATE.notes) : 'Chạm để nâng cấp ngay trong 2 giây') : 'Kiểm tra bản mới / Thêm ra màn hình chính'}</span></span>${UPD_STATE.available ? '<span class="v48-set-upd-pill">Mới</span>' : ''}<span class="v45-set-arr">›</span></button>
           <button type="button" class="v45-set-row" id="v45-s-info"><span class="v45-set-ico">${SVG.info}</span><span class="v45-set-txt"><strong>Thông tin Hệ thống &amp; Bản quyền</strong><span>Đặng Ngọc Phú • THPT Chu Văn An A</span></span><span class="v45-set-arr">›</span></button>
           <button type="button" class="v45-set-logout" id="v45-s-out">${SVG.logout}<span>Đăng xuất khỏi thiết bị</span></button>
         </div>
@@ -458,7 +647,7 @@
       const found = await checkForAppUpdate(true);
       if (found) applyAppUpdateNow();
       else {
-        window.NP?.toast?.('Bạn đang dùng phiên bản mới nhất (v4.9). Đang làm mới bộ đệm...', 'success');
+        window.NP?.toast?.('Bạn đang dùng phiên bản mới nhất (v5.0). Đang làm mới bộ đệm...', 'success');
         applyAppUpdateNow();
       }
     };
@@ -760,7 +949,7 @@
       ft.id = 'v47-inline-copyright';
       ft.className = 'v47-inline-copyright no-print';
       const c = window.NP?.CONFIG?.COPYRIGHT || { owner: 'Đặng Ngọc Phú', year: '2026' };
-      const ver = window.NP?.CONFIG?.APP_VERSION || 'v4.9';
+      const ver = window.NP?.CONFIG?.APP_VERSION || 'v5.0';
       const sch = window.NP?.CONFIG?.SCHOOL_NAME || 'THPT Chu Văn An A';
       ft.innerHTML = `${ver} Ngọc Phú Physics Pro • Hệ thống Khảo thí &amp; Chấm phiếu OMR ${window.NP ? window.NP.esc(sch) : sch} • © ${c.year} Thiết kế bởi <strong>${window.NP ? window.NP.esc(c.owner) : c.owner}</strong>`;
       ft.onclick = () => window.NP?.openCopyrightModal?.();
@@ -796,6 +985,7 @@
       window.NP.openThemePicker = () => openThemePickerOverlay(false);
       window.NP.checkForAppUpdate = checkForAppUpdate;
       window.NP.applyAppUpdateNow = applyAppUpdateNow;
+      attachRpcLoaderHooks();
     }
     applyAll();
 
@@ -811,14 +1001,14 @@
     const obs = new MutationObserver((mutations) => {
       for (const m of mutations) {
         const t = m.target;
-        if (t?.closest?.('#v4-thumb-dock, #v45-bottom-dock, #v46-quick-strip, #v47-inline-copyright, #v48-upd-banner, #v45-set-backdrop, #v45-theme-overlay, #v35-print-iframe, #global-copyright-footer, .toast-container')) return;
+        if (t?.closest?.('#v4-thumb-dock, #v45-bottom-dock, #v46-quick-strip, #v47-inline-copyright, #v48-upd-banner, #v50-global-loader, #v45-set-backdrop, #v45-theme-overlay, #v35-print-iframe, #global-copyright-footer, .toast-container')) return;
       }
       scheduleApply();
     });
     obs.observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
   }
 
-  window.NP_V35 = { __loaded: true, version: '4.9', applyAll, goBackSmart, openSettingsModal, openThemePickerOverlay, printHtmlClean, syncThemeUi: applyTheme, syncCustomDockHtml() {} };
+  window.NP_V35 = { __loaded: true, version: '5.0', applyAll, goBackSmart, openSettingsModal, openThemePickerOverlay, printHtmlClean, syncThemeUi: applyTheme, syncCustomDockHtml() {} };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();

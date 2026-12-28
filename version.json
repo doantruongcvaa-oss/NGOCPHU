@@ -1,6 +1,6 @@
 {
-  "version": "v4.9",
-  "build": 490,
+  "version": "v5.0",
+  "build": 500,
   "released_at": "2026-12-29",
-  "notes": "Quản lý GV có cột PIN + chấm tròn trạng thái + chuyển mượt không nhảy trang"
+  "notes": "Khung tải dữ liệu tự động xoay ngược chiều kim đồng hồ chuẩn 6 giao diện"
 }

@@ -1,5 +1,5 @@
 /* =====================================================================
-   NGỌC PHÚ PHYSICS — v35-ui.css (v4.9 Pro — Super-App Minimal-Tap Final)
+   NGỌC PHÚ PHYSICS — v35-ui.css (v5.0 Pro — Super-App Minimal-Tap Final)
    1. 6 Phong cách Giao diện xem thử trực tiếp (Ngọc Lam NP, Berry Pop,
       Titanium Blaze, Prism Harmony, Calm Sage, Cyber Arena Neon)
    2. Dải trạng thái & 3 nút tắt nhanh ngay dưới Header (Trực tuyến /
@@ -643,3 +643,162 @@ body.v35-omr-fullscreen .v48-upd-banner { display: none !important; }
 .v49-ico-btn.is-amber:hover { background: rgba(245, 158, 11, 0.18); border-color: #D97706; }
 .v49-ico-btn.is-red { color: #DC2626; border-color: rgba(220, 38, 38, 0.28); background: rgba(239, 68, 68, 0.06); }
 .v49-ico-btn.is-red:hover { background: rgba(239, 68, 68, 0.16); border-color: #DC2626; }
+
+/* =====================================================================
+   KHUNG ĐANG TẢI / CẬP NHẬT DỮ LIỆU CHÍNH GIỮA (v5.0 Pro — 6 GIAO DIỆN)
+   Nút tròn phía trên xoay ngược chiều kim đồng hồ chuẩn hiệu ứng App/OS
+   ===================================================================== */
+@keyframes v50SpinCCW {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(-360deg); }
+}
+@keyframes v50CardPop {
+  from { opacity: 0; transform: scale(0.93) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes v50BarSlide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(260%); }
+}
+
+.v50-loader-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 620;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.34);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+.v50-loader-backdrop.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+html[data-theme="cyber"] .v50-loader-backdrop,
+html[data-theme="dark"] .v50-loader-backdrop {
+  background: rgba(2, 6, 23, 0.64);
+}
+html[data-theme="berry"] .v50-loader-backdrop {
+  background: rgba(54, 19, 59, 0.34);
+}
+html[data-theme="sage"] .v50-loader-backdrop {
+  background: rgba(6, 78, 59, 0.30);
+}
+
+.v50-loader-card {
+  width: min(306px, calc(100vw - 40px));
+  padding: 24px 22px 20px;
+  border-radius: calc(var(--ui-radius, 14px) + 6px);
+  background: var(--surface, #FFFFFF);
+  color: var(--text-main, #152238);
+  border: 1.5px solid var(--border-strong, #B8DCE7);
+  box-shadow: 0 22px 54px rgba(15, 23, 42, 0.24), 0 4px 16px rgba(15, 23, 42, 0.08);
+  text-align: center;
+  font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: v50CardPop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+html[data-theme="cyber"] .v50-loader-card,
+html[data-theme="dark"] .v50-loader-card {
+  background: #131E34;
+  border-color: rgba(34, 211, 238, 0.42);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 28px rgba(34, 211, 238, 0.16);
+}
+html[data-theme="titanium"] .v50-loader-card {
+  border-color: #CBD5E1;
+  box-shadow: 0 20px 48px rgba(15, 23, 42, 0.22);
+}
+html[data-theme="berry"] .v50-loader-card {
+  border-color: #F0ABCF;
+  box-shadow: 0 22px 52px rgba(219, 39, 119, 0.20);
+}
+html[data-theme="prism"] .v50-loader-card {
+  border-color: #C7D2FE;
+  box-shadow: 0 22px 52px rgba(99, 102, 241, 0.20);
+}
+html[data-theme="sage"] .v50-loader-card {
+  border-color: #99E2CB;
+  box-shadow: 0 22px 50px rgba(13, 148, 136, 0.18);
+}
+
+/* Cụm nút tròn trung tâm phía trên + vòng quỹ đạo xoay NGƯỢC chiều kim đồng hồ */
+.v50-loader-orb-wrap {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.v50-loader-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 3.5px solid var(--bg-soft, #C9EFF9);
+  border-top-color: var(--primary, #07A4B5);
+  border-left-color: var(--primary, #07A4B5);
+  animation: v50SpinCCW 1.05s linear infinite;
+  box-sizing: border-box;
+}
+.v50-loader-orb {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--avatar-bg, var(--grad-btn, linear-gradient(135deg, #07A4B5, #0284C7)));
+  color: #FFFFFF;
+  border: 2.5px solid var(--surface, #FFFFFF);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.22);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+.v50-loader-orb svg {
+  width: 26px;
+  height: 26px;
+  display: block;
+  stroke: #FFFFFF;
+  fill: none;
+  animation: v50SpinCCW 1.55s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.v50-loader-title {
+  font-size: 15.2px;
+  font-weight: 800;
+  color: var(--text-main, #152238);
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+.v50-loader-sub {
+  font-size: 12.2px;
+  font-weight: 500;
+  color: var(--text-sub, #475871);
+  margin-top: 4px;
+  line-height: 1.4;
+}
+
+.v50-loader-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--bg-soft, #C9EFF9);
+  overflow: hidden;
+  margin-top: 15px;
+}
+.v50-loader-bar {
+  width: 44%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--grad-btn, linear-gradient(135deg, #07A4B5, #0284C7));
+  animation: v50BarSlide 1.3s ease-in-out infinite;
+}
