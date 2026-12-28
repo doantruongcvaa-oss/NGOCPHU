@@ -1,9 +1,13 @@
 // =====================================================================
-// THẦY PHÚ VẬT LÝ — ĐỢT 6.2: module-omr.js (V3)
-// Giao diện Chấm Phiếu Camera OMR Chuẩn QM 2025 - CV 1239 (6 Khu Vực)
-// - Camera 4 khung ngắm xanh + Tự động bắt góc + Đèn Flash + Chấm từ ảnh chụp
-// - Cắt ảnh tên viết tay + Gán tên HS 1 chạm + Sửa tay câu hỏi & cộng điểm Tự luận
-// - Chia sẻ / Xuất: Ảnh lẻ, Gói .ZIP, PDF nhiều trang A4, Excel 100% STT vnEdu & Google Sheets
+// NGỌC PHÚ PHYSICS — v4.0: module-omr.js (BƯỚC 4.2 — Hoàn tất Giai đoạn 4)
+// Giao diện Chấm Phiếu Camera OMR Chuẩn QM 2025 - CV 1239:
+// 1. Tự nạp omr-sheet-cv1239.js, omr-engine.js & omr-cam-export.js (v4.0)
+// 2. Tạo/Cấu hình kỳ chấm phân cấp 3 khối màu (Phần I -> II -> III),
+//    đủ 17 môn GDPT 2018 & công tắc định danh (Tự động / SBD 8 số / vnEdu)
+// 3. Hub 6 mục 2x3 vừa trọn 1 màn hình điện thoại; Camera 4 khóa + giữ 3s
+// 4. Danh sách Bài đã chấm gọn 7-8 em/màn hình + Nhấn giữ chọn hàng loạt
+//    -> Chia sẻ 1 file PDF gộp lên Zalo/Drive, ZIP hoặc Ảnh
+// 5. Sửa tay đủ 4 phần (gồm Phần II Đúng/Sai) + Đồ thị Phổ điểm SVG
 // =====================================================================
 
 (function () {
@@ -21,8 +25,9 @@
     });
   }
 
-  const ensureSheet = () => loadScriptOnce('omr-sheet-cv1239.js', () => !!NP.CV1239);
-  const ensureEngine = () => loadScriptOnce('omr-engine.js', () => !!NP.OMR);
+  const ensureSheet = () => loadScriptOnce('omr-sheet-cv1239.js?v=4.0', () => !!NP.CV1239);
+  const ensureEngine = () => loadScriptOnce('omr-engine.js?v=4.0', () => !!NP.OMR);
+  const ensureCamExp = () => loadScriptOnce('omr-cam-export.js?v=4.0', () => !!NP.OMR_CAM);
 
   const OMR_UI = {
     view: 'list', // 'list' | 'hub' | 'keys' | 'camera' | 'results' | 'stats' | 'config'
@@ -30,47 +35,89 @@
     curSession: null,
     results: [],
     selectedIds: new Set(),
+    selectMode: false,
     activeKeyCode: '',
     filterMode: 'all',
     sortMode: 'newest',
-    scanIntervalSec: 1.0,
-    previewAfterScan: true,
     forcedExamCode: '',
-    autoScanOn: true,
-    torchOn: false,
-    stream: null,
-    scanLoopTimer: null,
-    isProcessingFrame: false,
-    lastScanAt: 0,
+    camCfg: null,
     container: null
   };
 
-  function beepOk() {
-    try {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (!Ctx) return;
-      const ctx = new Ctx();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = 1046;
-      gain.gain.value = 0.12;
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      setTimeout(() => { osc.stop(); ctx.close(); }, 120);
-    } catch (e) {}
-    try { if (navigator.vibrate) navigator.vibrate(70); } catch (e) {}
-  }
+  function injectOmrStyles() {
+    if (document.getElementById('omr-v4-style')) return;
+    const st = document.createElement('style');
+    st.id = 'omr-v4-style';
+    st.textContent = `
+      /* Phân cấp 3 khối màu Tạo & Cấu hình kỳ chấm */
+      .omr-hier-wrap { display:flex; flex-direction:column; gap:8px; margin:8px 0 10px; }
+      .omr-hier-card { border:1px solid var(--border); border-left:4px solid var(--primary); border-radius:11px; background:var(--bg-soft-light); padding:9px 11px; }
+      .omr-hier-card.p2 { border-left-color:#6366F1; background:rgba(99,102,241,0.06); }
+      .omr-hier-card.p3 { border-left-color:#D97706; background:rgba(245,158,11,0.08); }
+      .omr-hier-head { display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:7px; flex-wrap:wrap; }
+      .omr-hier-title { font-size:12.5px; font-weight:800; color:var(--text-main); }
+      .omr-hier-pts { font-size:11.5px; font-weight:800; padding:2px 8px; border-radius:999px; background:var(--surface); border:1px solid var(--border); color:var(--primary-hover); }
+      .omr-hier-sub { padding-left:11px; border-left:2px dashed var(--border-strong); margin-left:3px; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px 8px; }
+      .omr-hier-sub.cols-4 { grid-template-columns:repeat(4,minmax(0,1fr)); margin-top:7px; }
+      .omr-hier-field label { display:block; font-size:11px; font-weight:700; color:var(--text-sub); margin-bottom:2px; }
+      .omr-hier-field input { height:34px !important; padding:4px 8px !important; font-size:13px !important; font-weight:700; text-align:center; }
+      .omr-hier-total { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; padding:8px 11px; border-radius:10px; background:var(--bg-main); border:1px solid var(--border-strong); font-size:12.5px; font-weight:700; }
 
-  function stopCamera() {
-    if (OMR_UI.scanLoopTimer) { clearInterval(OMR_UI.scanLoopTimer); OMR_UI.scanLoopTimer = null; }
-    if (OMR_UI.stream) {
-      OMR_UI.stream.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} });
-      OMR_UI.stream = null;
-    }
-    OMR_UI.torchOn = false;
-    OMR_UI.isProcessingFrame = false;
+      /* 3 Thẻ tác vụ Camera Vector SVG gọn */
+      .omr-act-list { display:flex; flex-direction:column; gap:8px; margin-bottom:12px; }
+      .omr-act-card { display:flex; align-items:center; gap:12px; width:100%; padding:12px 13px; border-radius:14px; border:1.5px solid var(--border); background:var(--surface); cursor:pointer; text-align:left; transition:transform .14s, border-color .14s; }
+      .omr-act-card.hero { border-color:var(--primary); background:linear-gradient(135deg, var(--surface) 0%, var(--bg-soft-light) 100%); }
+      .omr-act-card:active { transform:scale(0.99); }
+      .omr-act-ico { width:44px; height:44px; border-radius:12px; display:inline-flex; align-items:center; justify-content:center; color:#fff; flex-shrink:0; }
+      .omr-act-ico.c1 { background:linear-gradient(135deg, #07A4B5, #0284C7); }
+      .omr-act-ico.c2 { background:linear-gradient(135deg, #6366F1, #8B5CF6); }
+      .omr-act-ico.c3 { background:linear-gradient(135deg, #059669, #10B981); }
+
+      /* Danh sách Bài đã chấm mật độ cao chuẩn App (7-8 em/màn hình) */
+      .omr-sel-bar { position:sticky; top:52px; z-index:95; display:flex; align-items:center; justify-content:space-between; gap:6px; padding:8px 10px; border-radius:11px; background:#0F172A; color:#fff; margin-bottom:8px; box-shadow:0 6px 18px rgba(15,23,42,0.28); }
+      .omr-sel-bar button { border:none; background:rgba(255,255,255,0.12); color:#fff; padding:6px 10px; border-radius:8px; font-size:12px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:5px; }
+      .omr-sel-bar button.primary { background:var(--primary); }
+      .omr-res-toolbar { display:flex; align-items:center; gap:6px; margin-bottom:8px; flex-wrap:nowrap; }
+      .omr-res-toolbar select { padding:6px 8px !important; font-size:12.5px !important; height:36px; flex:1; min-width:0; }
+      .omr-res-list { border:1px solid var(--border); border-radius:12px; overflow:hidden; background:var(--surface); }
+      .omr-res-row { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:7px 10px; border-bottom:1px solid var(--border); cursor:pointer; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; transition:background .14s; }
+      .omr-res-row:last-child { border-bottom:none; }
+      .omr-res-row.selected { background:rgba(7,164,181,0.22) !important; }
+      .omr-res-left { display:flex; flex-direction:column; gap:2px; flex:1; min-width:0; }
+      .omr-res-crop { height:42px; width:100%; max-width:210px; object-fit:cover; object-position:left center; border-radius:5px; border:1px solid var(--border); background:#f8fafc; pointer-events:none; display:block; }
+      .omr-res-name { font-size:12.2px; font-weight:800; color:var(--text-main); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      .omr-res-name.warn { color:var(--accent-warm-text); }
+      .omr-res-right { text-align:right; flex-shrink:0; min-width:108px; line-height:1.25; }
+      .omr-res-sbd { font-size:11.5px; color:var(--text-sub); font-family:ui-monospace,monospace; font-weight:700; }
+      .omr-res-code { font-size:11.5px; color:var(--text-sub); }
+      .omr-res-score { font-size:16px; font-weight:900; color:var(--primary-hover); }
+
+      /* Camera toàn màn hình 100dvh & Thẻ giữ kết quả chép điểm */
+      .omr-fs-ov { position:fixed; inset:0; z-index:420; background:#030712; display:flex; flex-direction:column; overflow:hidden; user-select:none; -webkit-user-select:none; }
+      .omr-fs-vid { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; background:#000; }
+      .omr-fs-hud { position:relative; z-index:10; padding:max(10px, env(safe-area-inset-top)) 12px 8px; background:linear-gradient(180deg, rgba(3,7,18,0.88) 0%, rgba(3,7,18,0) 100%); display:flex; flex-direction:column; gap:6px; }
+      .omr-fs-top { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; }
+      .omr-fs-pill { display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:999px; background:rgba(15,23,42,0.82); border:1px solid rgba(255,255,255,0.22); color:#fff; font-size:11.8px; font-weight:800; }
+      .omr-fs-pill.ok { background:rgba(22,163,74,0.92); border-color:#86EFAC; }
+      .omr-fs-pill.warn { background:rgba(217,119,6,0.94); border-color:#FDE68A; }
+      .omr-fs-stage { position:relative; z-index:5; flex:1; display:flex; align-items:center; justify-content:center; padding:4px 12px 78px; pointer-events:none; }
+      .omr-fs-guide { position:relative; height:min(73vh, calc(92vw * 1.410)); width:min(92vw, calc(73vh / 1.410)); border:1.5px dashed rgba(255,255,255,0.5); border-radius:10px; box-shadow:0 0 0 2000px rgba(3,7,18,0.45); }
+      .omr-fs-c { position:absolute; width:22%; height:16%; border:3px solid rgba(248,250,252,0.88); border-radius:9px; transition:border-color .14s, background .14s; }
+      .omr-fs-c.tl { top:1.5%; left:1.5%; } .omr-fs-c.tr { top:1.5%; right:1.5%; }
+      .omr-fs-c.bl { bottom:1.5%; left:1.5%; } .omr-fs-c.br { bottom:1.5%; right:1.5%; }
+      .omr-fs-c.hit { border-color:#22C55E; background:rgba(34,197,94,0.22); box-shadow:0 0 12px rgba(34,197,94,0.6); }
+      .omr-fs-bar { position:absolute; left:50%; bottom:max(12px, env(safe-area-inset-bottom)); transform:translateX(-50%); width:min(480px, calc(100vw - 20px)); height:60px; border-radius:999px; background:rgba(15,23,42,0.94); border:1px solid rgba(255,255,255,0.18); display:grid; grid-template-columns:1fr 1fr 70px 1fr 1fr; align-items:center; padding:0 8px; z-index:20; }
+      .omr-fs-btn { border:none; background:transparent; color:rgba(255,255,255,0.86); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font-size:10.5px; font-weight:700; cursor:pointer; }
+      .omr-fs-btn.on { color:#FDE047; }
+      .omr-fs-snap { width:58px; height:58px; border-radius:50%; border:3.5px solid #fff; background:linear-gradient(135deg, #07A4B5, #4F46E5); color:#fff; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; transform:translateY(-10px); box-shadow:0 8px 22px rgba(7,164,181,0.5); margin:0 auto; }
+      .omr-hold-card { position:absolute; inset:0; z-index:35; background:rgba(3,7,18,0.78); backdrop-filter:blur(6px); display:flex; align-items:center; justify-content:center; padding:16px; }
+      .omr-hold-box { width:100%; max-width:390px; background:#fff; color:#18223A; border-radius:20px; padding:18px 18px 14px; box-shadow:0 20px 50px rgba(0,0,0,0.5); text-align:center; }
+      .omr-hold-score { font-size:46px; font-weight:900; line-height:1.05; color:#DC2626; margin:4px 0; }
+      .omr-hold-name { font-size:18px; font-weight:900; color:#0F172A; margin-top:6px; }
+      .omr-hold-prog { height:6px; border-radius:99px; background:#E2E8F0; overflow:hidden; margin:12px 0; }
+      .omr-hold-fill { height:100%; background:linear-gradient(90deg, #07A4B5, #10B981); width:100%; transform-origin:left; }
+    `;
+    document.head.appendChild(st);
   }
 
   function defaultStructure() {
@@ -79,25 +126,20 @@
       p1_count: 12, p1_pts: 0.25,
       p2_count: 2, p2_scale: [0.1, 0.25, 0.5, 1.0],
       p3_count: 4, p3_pts: 0.5,
-      p4_max: 3.0, scan_sbd: true
+      p4_max: 3.0, scan_sbd: true, id_mode: 'auto'
     };
   }
 
   function getStruct(sess) {
-    return Object.assign(defaultStructure(), (sess && sess.structure_config) || {});
+    const s = Object.assign(defaultStructure(), (sess && sess.structure_config) || {});
+    if (sess && sess.id_mode) s.id_mode = sess.id_mode;
+    return s;
   }
 
-  function downloadBlob(blob, filename) {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
-  }
-
-  function dataUrlToBase64(dataUrl) {
-    return String(dataUrl || '').split(',')[1] || '';
+  function getIdModeLabel(mode) {
+    if (mode === 'sbd') return 'SBD 8 số riêng (Giữa kỳ / Cuối kỳ)';
+    if (mode === 'vnedu') return '8 số cuối mã vnEdu (Thường xuyên)';
+    return 'Tự động (SBD 8 số & 8 số cuối vnEdu)';
   }
 
   async function loadSessions() {
@@ -111,19 +153,23 @@
       p_session_id: sessionId
     });
     OMR_UI.results = res.results || [];
+    return OMR_UI.results;
   }
 
   // ===================================================================
   // 1. ĐIỂM VÀO CHÍNH & DANH SÁCH KỲ CHẤM PHIẾU
   // ===================================================================
   async function render(container) {
+    injectOmrStyles();
     OMR_UI.container = container;
-    stopCamera();
+    if (NP.OMR_CAM) NP.OMR_CAM.closeFullscreenCamera();
     NP.setGhostFooterActions('');
-    container.innerHTML = `<div class="card"><div class="empty-state"><div class="spinner-ring" style="margin:0 auto 12px;"></div><p>Đang khởi động hệ thống Chấm phiếu Camera OMR...</p></div></div>`;
+    container.innerHTML = `<div class="card"><div class="empty-state"><div class="spinner-ring" style="margin:0 auto 10px;"></div><p>Đang khởi động Chấm phiếu Camera OMR v4.0...</p></div></div>`;
 
     try {
-      await Promise.all([ensureSheet(), ensureEngine(), loadSessions()]);
+      await Promise.all([ensureSheet(), ensureEngine(), ensureCamExp(), loadSessions()]);
+      OMR_UI.camCfg = NP.OMR_CAM.loadCamCfg();
+      if (NP.Roster?.syncFromCloud) NP.Roster.syncFromCloud(false).catch(() => {});
       if (OMR_UI.curSession) {
         const fresh = OMR_UI.sessions.find((s) => s.id === OMR_UI.curSession.id);
         if (fresh) OMR_UI.curSession = fresh;
@@ -137,13 +183,13 @@
   }
 
   function renderCurrentView() {
-    stopCamera();
+    if (NP.OMR_CAM) NP.OMR_CAM.closeFullscreenCamera();
     const el = OMR_UI.container;
     if (!el) return;
     if (!OMR_UI.curSession || OMR_UI.view === 'list') return renderSessionList(el);
     if (OMR_UI.view === 'hub') return renderSessionHub(el);
     if (OMR_UI.view === 'keys') return renderKeysView(el);
-    if (OMR_UI.view === 'camera') return renderCameraView(el);
+    if (OMR_UI.view === 'camera') return renderCameraHubView(el);
     if (OMR_UI.view === 'results') return renderResultsView(el);
     if (OMR_UI.view === 'stats') return renderStatsView(el);
     if (OMR_UI.view === 'config') return renderConfigView(el);
@@ -154,48 +200,43 @@
     container.innerHTML = `
       <div class="page-header">
         <div>
-          <h1 class="page-title">Chấm Phiếu Camera OMR (Chuẩn CV 1239)</h1>
-          <p class="page-sub">Quét chấm siêu tốc bằng Camera điện thoại hoặc ảnh chụp sẵn, tô màu Xanh/Đỏ/Vàng, xuất PDF &amp; Excel đúng 100% STT vnEdu.</p>
+          <h1 class="page-title">Chấm Phiếu Camera OMR (CV 1239)</h1>
+          <p class="page-sub">Quét siêu tốc 4 khóa chống điểm ảo • Hỗ trợ cả SBD 8 số riêng &amp; Mã vnEdu • Xuất PDF Zalo &amp; Excel.</p>
         </div>
         <div class="toolbar-right">
           <button class="btn btn-soft btn-sm" id="btn-omr-print-blank">${NP.icon('printer', 'ico-sm')} In Phiếu CV 1239</button>
-          <button class="btn btn-primary btn-sm" id="btn-omr-new-sess">${NP.icon('plus', 'ico-sm')} Tạo kỳ chấm mới</button>
+          <button class="btn btn-primary btn-sm" id="btn-omr-new-sess">${NP.icon('plus', 'ico-sm')} Tạo kỳ chấm</button>
         </div>
       </div>
 
-      <div class="stats-grid">
+      <div class="stats-grid v4-stats-3">
         <div class="stat-card"><div class="stat-ico teal">${NP.icon('camera', 'ico-lg')}</div><div><div class="stat-num">${OMR_UI.sessions.length}</div><div class="stat-label">Kỳ chấm phiếu</div></div></div>
-        <div class="stat-card"><div class="stat-ico success">${NP.icon('check', 'ico-lg')}</div><div><div class="stat-num">${totalSheets}</div><div class="stat-label">Tổng phiếu đã chấm</div></div></div>
-        <div class="stat-card"><div class="stat-ico warm">${NP.icon('shield', 'ico-lg')}</div><div><div class="stat-num">CV 1239</div><div class="stat-label">Mẫu mã đề 4 số (0201–0204)</div></div></div>
+        <div class="stat-card"><div class="stat-ico success">${NP.icon('check', 'ico-lg')}</div><div><div class="stat-num">${totalSheets}</div><div class="stat-label">Phiếu đã chấm</div></div></div>
+        <div class="stat-card"><div class="stat-ico warm">${NP.icon('shield', 'ico-lg')}</div><div><div class="stat-num">CV 1239</div><div class="stat-label">Mã đề 4 số</div></div></div>
       </div>
 
       ${!OMR_UI.sessions.length ? `
         <div class="card"><div class="empty-state">
           <div class="empty-ico">${NP.icon('camera', 'ico-lg')}</div>
           <h3>Chưa có kỳ chấm phiếu nào</h3>
-          <p>Bấm <strong>Tạo kỳ chấm mới</strong> để cài cấu trúc đề &amp; nhập đáp án, hoặc dùng nút <strong>Đẩy sang Chấm Camera</strong> ngay trong mục Đảo đề trực tuyến!</p>
-          <button class="btn btn-primary" id="btn-omr-empty-new">${NP.icon('plus', 'ico-sm')} Tạo kỳ chấm mới</button>
+          <p>Bấm <strong>Tạo kỳ chấm</strong> để cấu hình Phần I–II–III và nhập đáp án, hoặc đẩy 1 chạm từ mục Đảo đề trực tuyến.</p>
+          <button class="btn btn-primary btn-sm" id="btn-omr-empty-new">${NP.icon('plus', 'ico-sm')} Tạo kỳ chấm mới</button>
         </div></div>
       ` : `
         <div class="exam-card-grid">
           ${OMR_UI.sessions.map((s) => {
-            const st = getStruct(s);
-            const codeCount = Object.keys(s.answer_keys || {}).length;
+            const st = getStruct(s), codeCount = Object.keys(s.answer_keys || {}).length;
             return `
               <div class="exam-card" style="cursor:pointer;" data-open-sess="${s.id}">
-                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
-                  <span class="badge badge-teal">QM 2025 - CV 1239</span>
-                  <span class="badge ${codeCount ? 'badge-success' : 'badge-warm'}">${codeCount} mã đề</span>
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                  <span class="badge badge-teal">${NP.esc(s.subject)} • K${s.grade}</span>
+                  <span class="badge ${codeCount ? 'badge-success' : 'badge-warm'}">${codeCount} mã đề • ${s.scanned_count || 0} phiếu</span>
                 </div>
-                <div>
-                  <h3 style="font-size:16px; font-weight:900; margin-bottom:4px;">${NP.esc(s.title)}</h3>
-                  <div style="font-size:12.5px; color:var(--text-sub);">${NP.esc(s.subject)} • Khối ${s.grade} • ${NP.fmtDateTime(s.created_at)}</div>
+                <div style="font-size:15.5px; font-weight:900;">${NP.esc(s.title)}</div>
+                <div style="font-size:12px; color:var(--text-sub); background:var(--bg-main); padding:7px 9px; border-radius:8px; border:1px solid var(--border);">
+                  Cấu trúc: <strong>P1:${st.p1_count} • P2:${st.p2_count} • P3:${st.p3_count}</strong> • Đọc tên: <strong>${st.id_mode === 'sbd' ? 'SBD 8 số' : st.id_mode === 'vnedu' ? 'vnEdu' : 'Tự động'}</strong>
                 </div>
-                <div style="font-size:12.5px; color:var(--text-sub); background:var(--bg-main); padding:8px 10px; border-radius:9px; border:1px solid var(--border);">
-                  <div>Số câu (P1; P2; P3): <strong>${st.p1_count}; ${st.p2_count}; ${st.p3_count}</strong></div>
-                  <div>Quét SBD: <strong>${st.scan_sbd ? 'Có' : 'Không'}</strong> • Đã chấm: <strong style="color:var(--primary-hover);">${s.scanned_count || 0} phiếu</strong></div>
-                </div>
-                <div style="display:flex; gap:6px; margin-top:auto; padding-top:4px;">
+                <div style="display:flex; gap:6px; margin-top:auto;">
                   <button type="button" class="btn btn-primary btn-sm" data-fast-cam="${s.id}">${NP.icon('camera', 'ico-sm')} Chấm ngay</button>
                   <button type="button" class="btn btn-soft btn-sm" data-open-sess="${s.id}">Mở kỳ chấm</button>
                   <button type="button" class="btn-icon danger" style="margin-left:auto;" data-del-sess="${s.id}" title="Xóa kỳ chấm">${NP.icon('trash', 'ico-sm')}</button>
@@ -206,137 +247,231 @@
       `}
     `;
 
-    document.getElementById('btn-omr-print-blank').onclick = () => {
-      NP.CV1239.printSheetPdf({ includeBack: true });
-    };
-    const openCreate = () => openCreateSessionModal();
-    document.getElementById('btn-omr-new-sess').onclick = openCreate;
+    document.getElementById('btn-omr-print-blank').onclick = () => NP.CV1239.printSheetPdf({ includeBack: true });
+    document.getElementById('btn-omr-new-sess').onclick = openCreateSessionModal;
     const empNew = document.getElementById('btn-omr-empty-new');
-    if (empNew) empNew.onclick = openCreate;
+    if (empNew) empNew.onclick = openCreateSessionModal;
 
     container.querySelectorAll('[data-open-sess]').forEach((el) => {
       el.onclick = async (e) => {
         if (e.target.closest('[data-del-sess]') || e.target.closest('[data-fast-cam]')) return;
         const s = OMR_UI.sessions.find((x) => x.id === el.dataset.openSess);
         if (!s) return;
-        OMR_UI.curSession = s;
-        await loadResults(s.id);
-        OMR_UI.view = 'hub';
-        renderCurrentView();
+        OMR_UI.curSession = s; await loadResults(s.id); OMR_UI.view = 'hub'; renderCurrentView();
       };
     });
-
     container.querySelectorAll('[data-fast-cam]').forEach((b) => {
       b.onclick = async (e) => {
         e.stopPropagation();
         const s = OMR_UI.sessions.find((x) => x.id === b.dataset.fastCam);
         if (!s) return;
-        OMR_UI.curSession = s;
-        await loadResults(s.id);
-        OMR_UI.view = 'camera';
-        renderCurrentView();
+        OMR_UI.curSession = s; await loadResults(s.id); OMR_UI.view = 'camera'; renderCurrentView();
       };
     });
-
     container.querySelectorAll('[data-del-sess]').forEach((b) => {
       b.onclick = async (e) => {
         e.stopPropagation();
         if (!confirm('Xóa vĩnh viễn kỳ chấm phiếu này cùng toàn bộ điểm đã quét?')) return;
         try {
-          await NP.rpc('rpc_teacher_cleanup_data', {
-            p_token: NP.state.session.token,
-            p_action: 'clean_omr_session',
-            p_target_id: b.dataset.delSess
-          });
+          await NP.rpc('rpc_teacher_cleanup_data', { p_token: NP.state.session.token, p_action: 'clean_omr_session', p_target_id: b.dataset.delSess });
           NP.toast('Đã xóa kỳ chấm phiếu.', 'success');
-          await loadSessions();
-          renderSessionList(container);
+          await loadSessions(); renderSessionList(container);
         } catch (err) { NP.toast(err.message, 'error'); }
       };
     });
   }
 
+  // ===================================================================
+  // 2. BIỂU MẪU PHÂN CẤP 3 KHỐI MÀU (TẠO MỚI & CẤU HÌNH KỲ CHẤM)
+  // ===================================================================
+  function buildSubjectSelectHtml(id, currentVal) {
+    const list = NP.PRESETS?.SUBJECTS || ['Vật lí', 'Toán học', 'Hóa học', 'Sinh học', 'Tiếng Anh'];
+    const cur = currentVal || 'Vật lí', hasCur = list.includes(cur);
+    return `<select id="${id}" class="form-control">
+      ${list.map((s) => `<option value="${NP.esc(s)}" ${s === cur ? 'selected' : ''}>${NP.esc(s)}</option>`).join('')}
+      ${!hasCur ? `<option value="${NP.esc(cur)}" selected>${NP.esc(cur)}</option>` : ''}
+      <option value="__other__">Môn khác (tự gõ)...</option>
+    </select>`;
+  }
+
+  function buildHierarchyFormHtml(pref, st) {
+    return `
+      <div class="omr-hier-wrap">
+        <div class="omr-hier-card">
+          <div class="omr-hier-head">
+            <span class="omr-hier-title">PHẦN I. Trắc nghiệm nhiều phương án lựa chọn</span>
+            <span class="omr-hier-pts" id="${pref}-sum-p1">0,00 đ</span>
+          </div>
+          <div class="omr-hier-sub">
+            <div class="omr-hier-field"><label>Số câu (tối đa 40)</label><input id="${pref}-p1c" class="form-control" type="number" min="0" max="40" value="${st.p1_count}" /></div>
+            <div class="omr-hier-field"><label>Điểm / câu</label><input id="${pref}-p1p" class="form-control" type="number" step="0.05" min="0" value="${st.p1_pts}" /></div>
+          </div>
+        </div>
+
+        <div class="omr-hier-card p2">
+          <div class="omr-hier-head">
+            <span class="omr-hier-title">PHẦN II. Trắc nghiệm Đúng – Sai</span>
+            <span class="omr-hier-pts" id="${pref}-sum-p2">0,00 đ</span>
+          </div>
+          <div class="omr-hier-sub">
+            <div class="omr-hier-field"><label>Số câu Đ/S (tối đa 8)</label><input id="${pref}-p2c" class="form-control" type="number" min="0" max="8" value="${st.p2_count}" /></div>
+            <div class="omr-hier-field">
+              <label>Thang điểm nhanh</label>
+              <div style="display:flex; gap:4px;">
+                <button type="button" class="btn btn-soft btn-sm" id="${pref}-tf-2018" style="flex:1; padding:5px 4px; font-size:11px;">GDPT 2018</button>
+                <button type="button" class="btn btn-outline btn-sm" id="${pref}-tf-eq" style="flex:1; padding:5px 4px; font-size:11px;">Chia đều</button>
+              </div>
+            </div>
+          </div>
+          <div class="omr-hier-sub cols-4">
+            <div class="omr-hier-field"><label>Đúng 1 ý</label><input id="${pref}-tf1" class="form-control" type="number" step="0.05" min="0" value="${st.p2_scale[0]}" /></div>
+            <div class="omr-hier-field"><label>Đúng 2 ý</label><input id="${pref}-tf2" class="form-control" type="number" step="0.05" min="0" value="${st.p2_scale[1]}" /></div>
+            <div class="omr-hier-field"><label>Đúng 3 ý</label><input id="${pref}-tf3" class="form-control" type="number" step="0.05" min="0" value="${st.p2_scale[2]}" /></div>
+            <div class="omr-hier-field"><label>Đúng 4 ý</label><input id="${pref}-tf4" class="form-control" type="number" step="0.05" min="0" value="${st.p2_scale[3]}" /></div>
+          </div>
+        </div>
+
+        <div class="omr-hier-card p3">
+          <div class="omr-hier-head">
+            <span class="omr-hier-title">PHẦN III. Trắc nghiệm Trả lời ngắn</span>
+            <span class="omr-hier-pts" id="${pref}-sum-p3">0,00 đ</span>
+          </div>
+          <div class="omr-hier-sub">
+            <div class="omr-hier-field"><label>Số câu TLN (tối đa 6)</label><input id="${pref}-p3c" class="form-control" type="number" min="0" max="6" value="${st.p3_count}" /></div>
+            <div class="omr-hier-field"><label>Điểm / câu</label><input id="${pref}-p3p" class="form-control" type="number" step="0.05" min="0" value="${st.p3_pts}" /></div>
+          </div>
+        </div>
+
+        <div class="omr-hier-total">
+          <span>Tổng Trắc nghiệm: <strong id="${pref}-tot-tn">0,00 đ</strong></span>
+          <span id="${pref}-tot-note"></span>
+        </div>
+      </div>`;
+  }
+
+  function bindHierarchyLiveCalc(pref) {
+    const val = (id) => { const n = parseFloat(String(document.getElementById(`${pref}-${id}`)?.value || '0').replace(',', '.')); return isNaN(n) ? 0 : n; };
+    const fmt = (n) => n.toFixed(2).replace('.', ',') + ' đ';
+    const recalc = () => {
+      const p1 = val('p1c') * val('p1p'), p2 = val('p2c') * val('tf4'), p3 = val('p3c') * val('p3p');
+      const tot = Math.round((p1 + p2 + p3) * 100) / 100;
+      const e1 = document.getElementById(`${pref}-sum-p1`); if (e1) e1.textContent = fmt(p1);
+      const e2 = document.getElementById(`${pref}-sum-p2`); if (e2) e2.textContent = fmt(p2);
+      const e3 = document.getElementById(`${pref}-sum-p3`); if (e3) e3.textContent = fmt(p3);
+      const et = document.getElementById(`${pref}-tot-tn`); if (et) et.textContent = fmt(tot);
+      const en = document.getElementById(`${pref}-tot-note`);
+      if (en) {
+        if (Math.abs(tot - 10) < 0.01) { en.textContent = '✓ Tròn 10,00 đ'; en.style.color = '#15803D'; }
+        else if (tot < 10) { en.textContent = `Phần IV Tự luận: ${fmt(10 - tot)}`; en.style.color = '#0369A1'; }
+        else { en.textContent = `⚠ Vượt 10đ (+${fmt(tot - 10)})`; en.style.color = '#DC2626'; }
+      }
+    };
+    ['p1c', 'p1p', 'p2c', 'tf1', 'tf2', 'tf3', 'tf4', 'p3c', 'p3p'].forEach((id) => {
+      const el = document.getElementById(`${pref}-${id}`);
+      if (el) { el.addEventListener('input', recalc); el.addEventListener('change', recalc); }
+    });
+    const b2018 = document.getElementById(`${pref}-tf-2018`);
+    if (b2018) b2018.onclick = () => {
+      document.getElementById(`${pref}-tf1`).value = 0.1; document.getElementById(`${pref}-tf2`).value = 0.25;
+      document.getElementById(`${pref}-tf3`).value = 0.5; document.getElementById(`${pref}-tf4`).value = 1.0;
+      recalc();
+    };
+    const bEq = document.getElementById(`${pref}-tf-eq`);
+    if (bEq) bEq.onclick = () => {
+      document.getElementById(`${pref}-tf1`).value = 0.25; document.getElementById(`${pref}-tf2`).value = 0.5;
+      document.getElementById(`${pref}-tf3`).value = 0.75; document.getElementById(`${pref}-tf4`).value = 1.0;
+      recalc();
+    };
+    recalc();
+    return recalc;
+  }
+
+  function bindSubjectOtherPrompt(selId) {
+    const sel = document.getElementById(selId);
+    if (!sel) return;
+    sel.addEventListener('change', () => {
+      if (sel.value === '__other__') {
+        const custom = prompt('Nhập tên môn thi:', '');
+        if (custom && custom.trim()) {
+          const opt = document.createElement('option');
+          opt.value = custom.trim(); opt.textContent = custom.trim();
+          sel.insertBefore(opt, sel.lastElementChild); sel.value = custom.trim();
+        } else sel.selectedIndex = 0;
+      }
+    });
+  }
+
   function openCreateSessionModal() {
-    const u = NP.state?.session?.user || {};
+    const u = NP.state?.session?.user || {}, st = defaultStructure();
     NP.openModal({
-      title: 'Tạo kỳ chấm phiếu mới (Chuẩn CV 1239)',
-      icon: 'camera',
-      size: 'lg',
+      title: 'Tạo kỳ chấm phiếu mới (Chuẩn CV 1239)', icon: 'camera', size: 'lg',
       bodyHtml: `
-        <div class="form-group"><label class="form-label">Tên kỳ chấm *</label><input id="ns-title" class="form-control" placeholder="VD: 5_CK1_12 hoặc Vật lí 12 — GK1" /></div>
+        <div class="form-group"><label class="form-label">Tên kỳ chấm *</label><input id="ns-title" class="form-control" placeholder="VD: Cuối HKI — Vật lí 12" /></div>
         <div class="form-grid-3">
-          <div class="form-group"><label class="form-label">Môn học</label><input id="ns-sub" class="form-control" list="ns-sub-l" value="${NP.esc(u.subject_specialty || 'Vật lí')}" /><datalist id="ns-sub-l">${NP.PRESETS.SUBJECTS.map((s) => `<option value="${NP.esc(s)}"></option>`).join('')}</datalist></div>
+          <div class="form-group"><label class="form-label">Môn thi</label>${buildSubjectSelectHtml('ns-sub', u.subject_specialty || 'Vật lí')}</div>
           <div class="form-group"><label class="form-label">Khối</label><select id="ns-grade" class="form-control"><option value="12">Khối 12</option><option value="11">Khối 11</option><option value="10">Khối 10</option></select></div>
           <div class="form-group"><label class="form-label">Mẫu nhanh</label>
             <select id="ns-preset" class="form-control">
-              <option value="7991">CV 7991 (12; 2; 4 + Tự luận)</option>
+              <option value="7991">CV 7991 (12; 2; 4 + TL)</option>
               <option value="tn">TN THPT (18; 4; 6)</option>
-              <option value="custom">Tùy chỉnh</option>
+              <option value="mcq40">40 câu ABCD (0,25đ)</option>
             </select>
           </div>
         </div>
-        <div class="form-grid-4">
-          <div class="form-group"><label class="form-label">P1: Số câu</label><input id="ns-p1c" class="form-control" type="number" min="0" max="40" value="12" /></div>
-          <div class="form-group"><label class="form-label">P1: Điểm/câu</label><input id="ns-p1p" class="form-control" type="number" step="0.05" value="0.25" /></div>
-          <div class="form-group"><label class="form-label">P2: Số câu Đ/S</label><input id="ns-p2c" class="form-control" type="number" min="0" max="8" value="2" /></div>
-          <div class="form-group"><label class="form-label">P3: Số câu TLN</label><input id="ns-p3c" class="form-control" type="number" min="0" max="6" value="4" /></div>
-        </div>
-        <div class="form-grid-4">
-          <div class="form-group"><label class="form-label">P2: Đúng 1 ý</label><input id="ns-tf1" class="form-control" type="number" step="0.05" value="0.1" /></div>
-          <div class="form-group"><label class="form-label">P2: Đúng 2 ý</label><input id="ns-tf2" class="form-control" type="number" step="0.05" value="0.25" /></div>
-          <div class="form-group"><label class="form-label">P2: Đúng 3 ý</label><input id="ns-tf3" class="form-control" type="number" step="0.05" value="0.5" /></div>
-          <div class="form-group"><label class="form-label">P2: Đúng 4 ý</label><input id="ns-tf4" class="form-control" type="number" step="0.05" value="1.0" /></div>
-        </div>
+        ${buildHierarchyFormHtml('ns', st)}
         <div class="form-grid-2">
-          <div class="form-group"><label class="form-label">P3: Điểm/câu TLN</label><input id="ns-p3p" class="form-control" type="number" step="0.05" value="0.5" /></div>
-          <div class="form-group"><label class="form-label">Mã đề ban đầu (4 số)</label><input id="ns-codes" class="form-control code-mono" value="0201, 0202, 0203, 0204" /></div>
-        </div>
-        <label class="switch-row"><span><strong>Quét Số báo danh (tự ghép tên học sinh vnEdu)</strong></span><input type="checkbox" id="ns-sbd" checked /></label>
-      `,
-      footerHtml: `<button class="btn btn-outline" onclick="window.NP.closeModal()">Hủy</button><button class="btn btn-primary" id="ns-save">${NP.icon('check', 'ico-sm')} Tạo kỳ chấm</button>`
+          <div class="form-group"><label class="form-label">Chế độ đọc tên học sinh</label>
+            <select id="ns-idmode" class="form-control">
+              <option value="auto" selected>Tự động (SBD 8 số &amp; vnEdu)</option>
+              <option value="sbd">SBD 8 chữ số riêng (GK / CK)</option>
+              <option value="vnedu">8 số cuối mã vnEdu (Thường xuyên)</option>
+            </select>
+          </div>
+          <div class="form-group"><label class="form-label">Mã đề 4 số ban đầu</label><input id="ns-codes" class="form-control code-mono" value="0201, 0202, 0203, 0204" /></div>
+        </div>`,
+      footerHtml: `<button class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Hủy</button><button class="btn btn-primary btn-sm" id="ns-save">${NP.icon('check', 'ico-sm')} Tạo kỳ chấm</button>`
     });
 
+    bindSubjectOtherPrompt('ns-sub');
+    const recalc = bindHierarchyLiveCalc('ns');
     document.getElementById('ns-preset').onchange = (e) => {
-      if (e.target.value === '7991') {
+      const v = e.target.value;
+      if (v === '7991') {
         document.getElementById('ns-p1c').value = 12; document.getElementById('ns-p1p').value = 0.25;
         document.getElementById('ns-p2c').value = 2; document.getElementById('ns-p3c').value = 4; document.getElementById('ns-p3p').value = 0.5;
-      } else if (e.target.value === 'tn') {
+      } else if (v === 'tn') {
         document.getElementById('ns-p1c').value = 18; document.getElementById('ns-p1p').value = 0.25;
         document.getElementById('ns-p2c').value = 4; document.getElementById('ns-p3c').value = 6; document.getElementById('ns-p3p').value = 0.25;
+      } else if (v === 'mcq40') {
+        document.getElementById('ns-p1c').value = 40; document.getElementById('ns-p1p').value = 0.25;
+        document.getElementById('ns-p2c').value = 0; document.getElementById('ns-p3c').value = 0;
       }
+      recalc();
     };
 
     document.getElementById('ns-save').onclick = async () => {
       const title = document.getElementById('ns-title').value.trim();
       if (!title) return NP.toast('Vui lòng nhập tên kỳ chấm.', 'warn');
       const codes = document.getElementById('ns-codes').value.split(/[\s,;|]+/).map((x) => x.trim()).filter(Boolean);
-      const answerKeys = {};
-      codes.forEach((c) => { answerKeys[c] = { p1: {}, p2: {}, p3: {} }; });
+      const answerKeys = {}; codes.forEach((c) => { answerKeys[c] = { p1: {}, p2: {}, p3: {} }; });
+      const idMode = document.getElementById('ns-idmode').value;
+      const p1c = Number(document.getElementById('ns-p1c').value) || 0, p1p = Number(document.getElementById('ns-p1p').value) || 0.25;
+      const p2c = Number(document.getElementById('ns-p2c').value) || 0, p3c = Number(document.getElementById('ns-p3c').value) || 0;
+      const p3p = Number(document.getElementById('ns-p3p').value) || 0.5, tf4 = Number(document.getElementById('ns-tf4').value) || 1.0;
 
       try {
         const res = await NP.rpc('rpc_omr_save_session', {
           p_token: NP.state.session.token,
           p_payload: {
-            title,
-            subject: document.getElementById('ns-sub').value.trim() || 'Vật lí',
+            title, subject: document.getElementById('ns-sub').value || 'Vật lí',
             grade: Number(document.getElementById('ns-grade').value) || 12,
-            sheet_template: 'QM2025_CV1239',
+            sheet_template: 'QM2025_CV1239', id_mode: idMode,
             target_class_ids: (NP.state.classes || []).map((c) => c.id),
             structure_config: {
-              parts: ['I', 'II', 'III', 'IV'],
-              p1_count: Number(document.getElementById('ns-p1c').value) || 0,
-              p1_pts: Number(document.getElementById('ns-p1p').value) || 0.25,
-              p2_count: Number(document.getElementById('ns-p2c').value) || 0,
-              p2_scale: [
-                Number(document.getElementById('ns-tf1').value) || 0.1,
-                Number(document.getElementById('ns-tf2').value) || 0.25,
-                Number(document.getElementById('ns-tf3').value) || 0.5,
-                Number(document.getElementById('ns-tf4').value) || 1.0
-              ],
-              p3_count: Number(document.getElementById('ns-p3c').value) || 0,
-              p3_pts: Number(document.getElementById('ns-p3p').value) || 0.5,
-              p4_max: 3.0,
-              scan_sbd: document.getElementById('ns-sbd').checked
+              parts: ['I', 'II', 'III', 'IV'], p1_count: p1c, p1_pts: p1p, p2_count: p2c,
+              p2_scale: [Number(document.getElementById('ns-tf1').value) || 0.1, Number(document.getElementById('ns-tf2').value) || 0.25, Number(document.getElementById('ns-tf3').value) || 0.5, tf4],
+              p3_count: p3c, p3_pts: p3p, p4_max: Math.max(0, Math.round((10 - (p1c * p1p + p2c * tf4 + p3c * p3p)) * 100) / 100),
+              scan_sbd: true, id_mode: idMode
             },
             answer_keys: answerKeys
           }
@@ -344,85 +479,64 @@
         NP.closeModal();
         await loadSessions();
         OMR_UI.curSession = OMR_UI.sessions.find((x) => x.id === res.id) || OMR_UI.sessions[0];
-        OMR_UI.results = [];
-        OMR_UI.view = 'hub';
-        NP.toast('Đã tạo kỳ chấm phiếu mới!', 'success');
-        renderCurrentView();
+        OMR_UI.results = []; OMR_UI.view = 'hub';
+        NP.toast('Đã tạo kỳ chấm phiếu mới!', 'success'); renderCurrentView();
       } catch (err) { NP.toast(err.message, 'error'); }
     };
   }
 
   // ===================================================================
-  // 2. BẢNG ĐIỀU KHIỂN 6 KHU VỰC TRONG KỲ CHẤM (SESSION HUB)
+  // 3. HUB 6 CHỨC NĂNG (LƯỚI 2x3 TRỌN 1 MÀN HÌNH) & MỤC 1: ĐÁP ÁN
   // ===================================================================
   function renderHubHeader(title, showBackToHub = true) {
     const s = OMR_UI.curSession;
-    return `
-      <div class="page-header">
-        <div>
-          <button class="btn btn-outline btn-sm" id="btn-omr-nav-back" style="margin-bottom:8px;">
-            ${NP.icon('arrowLeft', 'ico-sm')} ${showBackToHub ? `Về bảng điều khiển (${NP.esc(s.title)})` : 'Danh sách kỳ chấm'}
-          </button>
-          <h1 class="page-title">${NP.esc(title)}</h1>
-        </div>
-      </div>`;
+    return `<div class="page-header"><div>
+      <button class="btn btn-outline btn-sm" id="btn-omr-nav-back" style="margin-bottom:6px;">
+        ${NP.icon('arrowLeft', 'ico-sm')} ${showBackToHub ? `Về bảng điều khiển (${NP.esc(s.title)})` : 'Danh sách kỳ chấm'}
+      </button>
+      <h1 class="page-title">${NP.esc(title)}</h1>
+    </div></div>`;
   }
 
   function renderSessionHub(container) {
-    const s = OMR_UI.curSession;
-    const st = getStruct(s);
-    const codeCnt = Object.keys(s.answer_keys || {}).length;
+    const s = OMR_UI.curSession, st = getStruct(s), codeCnt = Object.keys(s.answer_keys || {}).length;
     const menus = [
-      { id: 'keys', ico: 'key', title: '1. Đáp án & Mã đề', desc: `${codeCnt} mã đề đã tạo • Nhập nhanh hoặc sửa trực tiếp từng câu`, tone: 'teal' },
-      { id: 'camera', ico: 'camera', title: '2. Chấm bài (Camera & Ảnh chụp)', desc: 'Quét 4 khung ngắm xanh tốc độ cao + Đèn Flash + Chấm hàng loạt từ ảnh', tone: 'success' },
-      { id: 'results', ico: 'fileText', title: `3. Bài đã chấm (${OMR_UI.results.length} phiếu)`, desc: 'Xem ảnh tên viết tay, tô Xanh/Đỏ/Vàng, sửa tay & Chia sẻ Ảnh / ZIP / PDF', tone: 'warm' },
-      { id: 'export', ico: 'download', title: '4. Xuất kết quả (Excel vnEdu / Sheets / PDF)', desc: 'Xuất bảng điểm đúng 100% STT sổ điểm vnEdu, đẩy Google Sheets hoặc gói ZIP', tone: 'teal' },
-      { id: 'stats', ico: 'chart', title: '5. Thống kê phổ điểm & Câu sai', desc: 'Phân bố Giỏi–Khá–Đạt–Chưa đạt và thống kê kết quả kỳ chấm', tone: 'success' },
-      { id: 'config', ico: 'settings', title: '6. Cấu hình đề & Chọn lớp học', desc: `Phiếu CV 1239 • Số câu (${st.p1_count}; ${st.p2_count}; ${st.p3_count}) • Thang điểm & Drive`, tone: 'warm' }
+      { id: 'keys', ico: 'key', title: '1. Đáp án & Mã đề', desc: `${codeCnt} mã đề • Nhập nhanh / sửa câu`, tone: 'teal' },
+      { id: 'camera', ico: 'camera', title: '2. Chấm bài Camera', desc: 'Quét 4 khóa chống ảo + Ảnh chụp', tone: 'success' },
+      { id: 'results', ico: 'fileText', title: `3. Bài đã chấm (${OMR_UI.results.length})`, desc: 'Nhấn giữ chọn & Chia sẻ PDF Zalo', tone: 'warm' },
+      { id: 'export', ico: 'download', title: '4. Xuất & Chia sẻ', desc: 'Excel vnEdu, Google Sheets, PDF', tone: 'teal' },
+      { id: 'stats', ico: 'chart', title: '5. Phổ điểm & Đồ thị', desc: 'Đồ thị cột 10 khoảng & xếp loại', tone: 'success' },
+      { id: 'config', ico: 'settings', title: '6. Cấu hình kỳ chấm', desc: `P1:${st.p1_count} P2:${st.p2_count} P3:${st.p3_count} • ${st.id_mode === 'sbd' ? 'SBD 8 số' : st.id_mode === 'vnedu' ? 'vnEdu' : 'Tự động'}`, tone: 'warm' }
     ];
 
     container.innerHTML = `
       ${renderHubHeader(s.title, false)}
-      <div class="info-banner teal" style="margin-bottom:16px;">
-        ${NP.icon('shield', 'ico-sm')}
-        <div><strong>${NP.esc(s.subject)} – Khối ${s.grade}</strong> • Phiếu chuẩn <strong>QM 2025 - CV 1239</strong> • Cấu trúc: <strong>P1: ${st.p1_count}c (${st.p1_pts}đ) | P2: ${st.p2_count}c | P3: ${st.p3_count}c (${st.p3_pts}đ)</strong></div>
+      <div class="info-banner teal">${NP.icon('shield', 'ico-sm')}
+        <div><strong>${NP.esc(s.subject)} – Khối ${s.grade}</strong> • <strong>P1:${st.p1_count} | P2:${st.p2_count} | P3:${st.p3_count}</strong> • Định danh: <strong>${NP.esc(getIdModeLabel(st.id_mode))}</strong></div>
       </div>
-
-      <div class="exam-card-grid">
+      <div class="exam-card-grid v4-hub-grid">
         ${menus.map((m) => `
-          <button type="button" class="exam-card" data-hub-go="${m.id}" style="text-align:left; cursor:pointer; flex-direction:row; align-items:center; gap:14px;">
-            <div class="stat-ico ${m.tone}" style="width:52px; height:52px;">${NP.icon(m.ico, 'ico-lg')}</div>
+          <button type="button" class="exam-card" data-hub-go="${m.id}" style="text-align:left; cursor:pointer; flex-direction:row; align-items:center; gap:12px;">
+            <div class="stat-ico ${m.tone}">${NP.icon(m.ico, 'ico-lg')}</div>
             <div style="flex:1; min-width:0;">
-              <div style="font-size:15.5px; font-weight:900; color:var(--text-main); margin-bottom:3px;">${m.title}</div>
-              <div style="font-size:12.5px; color:var(--text-sub); line-height:1.45;">${m.desc}</div>
+              <div class="v4-hub-title" style="font-size:14.5px; font-weight:900; color:var(--text-main); margin-bottom:2px;">${m.title}</div>
+              <div class="v4-hub-desc" style="font-size:12px; color:var(--text-sub); line-height:1.35;">${m.desc}</div>
             </div>
-            <span style="color:var(--text-muted);">${NP.icon('arrowRight', 'ico-sm')}</span>
-          </button>
-        `).join('')}
-      </div>
-    `;
+            <span class="v4-hub-arrow" style="color:var(--text-muted);">${NP.icon('arrowRight', 'ico-sm')}</span>
+          </button>`).join('')}
+      </div>`;
 
     document.getElementById('btn-omr-nav-back').onclick = () => { OMR_UI.view = 'list'; renderCurrentView(); };
     container.querySelectorAll('[data-hub-go]').forEach((b) => {
-      b.onclick = () => {
-        if (b.dataset.hubGo === 'export') return openExportHubModal();
-        OMR_UI.view = b.dataset.hubGo;
-        renderCurrentView();
-      };
+      b.onclick = () => { if (b.dataset.hubGo === 'export') return openExportHubModal(); OMR_UI.view = b.dataset.hubGo; renderCurrentView(); };
     });
   }
 
-  // ===================================================================
-  // 3. MỤC 1: QUẢN LÝ ĐÁP ÁN & MÃ ĐỀ 4 SỐ
-  // ===================================================================
   function renderKeysView(container) {
-    const s = OMR_UI.curSession;
-    const st = getStruct(s);
+    const s = OMR_UI.curSession, st = getStruct(s);
     s.answer_keys = s.answer_keys || {};
     const codes = Object.keys(s.answer_keys).sort();
-    if (!OMR_UI.activeKeyCode || !s.answer_keys[OMR_UI.activeKeyCode]) {
-      OMR_UI.activeKeyCode = codes[0] || '';
-    }
+    if (!OMR_UI.activeKeyCode || !s.answer_keys[OMR_UI.activeKeyCode]) OMR_UI.activeKeyCode = codes[0] || '';
     const curCode = OMR_UI.activeKeyCode;
     const kObj = curCode ? (s.answer_keys[curCode] = Object.assign({ p1: {}, p2: {}, p3: {} }, s.answer_keys[curCode])) : null;
 
@@ -431,71 +545,56 @@
       <div class="toolbar">
         <div class="class-pills" style="margin-bottom:0;">
           ${codes.map((c) => `<button class="class-pill ${c === curCode ? 'active' : ''}" data-kcode="${NP.esc(c)}">Mã ${NP.esc(c)}</button>`).join('')}
-          <button class="btn btn-soft btn-sm" id="btn-add-kcode">${NP.icon('plus', 'ico-sm')} Thêm mã đề</button>
+          <button class="btn btn-soft btn-sm" id="btn-add-kcode">${NP.icon('plus', 'ico-sm')} Thêm mã</button>
         </div>
         <div class="toolbar-right">
-          ${curCode ? `<button class="btn btn-danger-soft btn-sm" id="btn-del-kcode">Xóa mã ${NP.esc(curCode)}</button>` : ''}
-          <button class="btn btn-primary btn-sm" id="btn-save-keys">${NP.icon('check', 'ico-sm')} Lưu toàn bộ đáp án</button>
+          ${curCode ? `<button class="btn btn-danger-soft btn-sm" id="btn-del-kcode">Xóa ${NP.esc(curCode)}</button>` : ''}
+          <button class="btn btn-primary btn-sm" id="btn-save-keys">${NP.icon('check', 'ico-sm')} Lưu đáp án</button>
         </div>
       </div>
-
-      ${!curCode ? `<div class="card"><div class="empty-state"><h3>Chưa có mã đề nào</h3><p>Bấm <strong>Thêm mã đề</strong> (VD: 0201) để nhập đáp án.</p></div></div>` : `
-        <div class="card" style="margin-bottom:14px;">
-          <div class="card-header"><strong>Nhập nhanh đáp án cho Mã đề ${NP.esc(curCode)}</strong><button class="btn btn-soft btn-sm" id="btn-apply-omr-qk">${NP.icon('check', 'ico-sm')} Áp dụng vào lưới bên dưới</button></div>
-          <div class="card-body">
-            <div class="form-grid-3">
-              <div><label class="form-label">Phần I (VD: 1B 2D 3A... hoặc BDAC...)</label><input id="omr-qk-1" class="form-control code-mono" placeholder="BDAC..." /></div>
-              <div><label class="form-label">Phần II (VD: 1:ĐSĐĐ 2:ĐĐĐS)</label><input id="omr-qk-2" class="form-control code-mono" placeholder="1:ĐSĐĐ 2:ĐĐĐS" /></div>
-              <div><label class="form-label">Phần III (VD: 48 | 2,2 | 105 | 3,75)</label><input id="omr-qk-3" class="form-control code-mono" placeholder="48 | 2,2 | 105 | 3,75" /></div>
-            </div>
-          </div>
+      ${!curCode ? `<div class="card"><div class="empty-state"><h3>Chưa có mã đề nào</h3><p>Bấm <strong>Thêm mã</strong> (VD: 0201) để nhập đáp án.</p></div></div>` : `
+        <div class="card" style="margin-bottom:10px;">
+          <div class="card-header"><strong style="font-size:13.5px;">Nhập nhanh Mã ${NP.esc(curCode)}</strong><button class="btn btn-soft btn-sm" id="btn-apply-omr-qk">${NP.icon('check', 'ico-sm')} Áp dụng</button></div>
+          <div class="card-body"><div class="form-grid-3">
+            <div class="form-group" style="margin-bottom:0;"><label class="form-label">P1 (VD: BDAC... hoặc 1B 2D)</label><input id="omr-qk-1" class="form-control code-mono" placeholder="BDAC..." /></div>
+            <div class="form-group" style="margin-bottom:0;"><label class="form-label">P2 (VD: 1:ĐSĐĐ 2:ĐĐĐS)</label><input id="omr-qk-2" class="form-control code-mono" placeholder="1:ĐSĐĐ 2:ĐĐĐS" /></div>
+            <div class="form-group" style="margin-bottom:0;"><label class="form-label">P3 (VD: 48 | 2,2 | 105)</label><input id="omr-qk-3" class="form-control code-mono" placeholder="48 | 2,2 | 105" /></div>
+          </div></div>
         </div>
-
-        <div class="card">
-          <div class="card-body">
-            ${st.p1_count > 0 ? `
-              <h3 style="font-size:14.5px; font-weight:900; margin-bottom:10px; color:var(--primary-hover);">PHẦN I — Trắc nghiệm ABCD (${st.p1_count} câu)</h3>
-              <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(175px, 1fr)); gap:8px; margin-bottom:18px;">
-                ${Array.from({ length: st.p1_count }, (_, i) => {
-                  const q = String(i + 1), cur = kObj.p1[q] || '';
-                  return `<div style="display:flex; align-items:center; justify-content:space-between; padding:6px 9px; border:1px solid var(--border); border-radius:9px; background:var(--bg-main);">
-                    <strong style="width:28px;">${q}.</strong>
-                    <div style="display:flex; gap:4px;">${['A', 'B', 'C', 'D'].map((l) => `<button type="button" class="q-dot ${cur === l ? 'answered' : ''}" style="width:28px; height:28px; font-size:12px;" data-kp1="${q}" data-val="${l}">${l}</button>`).join('')}</div>
-                  </div>`;
-                }).join('')}
-              </div>
-            ` : ''}
-
-            ${st.p2_count > 0 ? `
-              <h3 style="font-size:14.5px; font-weight:900; margin-bottom:10px; color:var(--primary-hover);">PHẦN II — Đúng / Sai (${st.p2_count} câu)</h3>
-              <div class="form-grid-2" style="margin-bottom:18px;">
-                ${Array.from({ length: st.p2_count }, (_, i) => {
-                  const q = String(i + 1), o = kObj.p2[q] || {};
-                  return `<div style="padding:10px 12px; border:1px solid var(--border); border-radius:10px; background:var(--bg-main);">
-                    <strong style="display:block; margin-bottom:6px;">Câu ${q}</strong>
-                    <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:6px;">
-                      ${['a', 'b', 'c', 'd'].map((sub) => {
-                        const v = o[sub];
-                        return `<button type="button" class="btn btn-sm ${v === true ? 'btn-primary' : v === false ? 'btn-warm' : 'btn-outline'}" data-kp2="${q}" data-sub="${sub}">${sub}) ${v === true ? 'Đ' : v === false ? 'S' : '?'}</button>`;
-                      }).join('')}
-                    </div>
-                  </div>`;
-                }).join('')}
-              </div>
-            ` : ''}
-
-            ${st.p3_count > 0 ? `
-              <h3 style="font-size:14.5px; font-weight:900; margin-bottom:10px; color:var(--primary-hover);">PHẦN III — Trả lời ngắn (${st.p3_count} câu, ≤4 ký tự)</h3>
-              <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px;">
-                ${Array.from({ length: st.p3_count }, (_, i) => {
-                  const q = String(i + 1);
-                  return `<div><label class="form-label">Câu ${q}</label><input class="form-control code-mono" data-kp3="${q}" value="${NP.esc(kObj.p3[q] || '')}" placeholder="VD: 43,3" /></div>`;
-                }).join('')}
-              </div>
-            ` : ''}
-          </div>
-        </div>
-      `}
+        <div class="card"><div class="card-body">
+          ${st.p1_count > 0 ? `<h3 style="font-size:13.5px; font-weight:900; margin-bottom:8px; color:var(--primary-hover);">PHẦN I — Trắc nghiệm ABCD (${st.p1_count} câu)</h3>
+            <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(156px, 1fr)); gap:6px; margin-bottom:14px;">
+              ${Array.from({ length: st.p1_count }, (_, i) => {
+                const q = String(i + 1), cur = kObj.p1[q] || '';
+                return `<div style="display:flex; align-items:center; justify-content:space-between; padding:5px 7px; border:1px solid var(--border); border-radius:8px; background:var(--bg-main);">
+                  <strong style="width:24px; font-size:12.5px;">${q}.</strong>
+                  <div style="display:flex; gap:3px;">${['A', 'B', 'C', 'D'].map((l) => `<button type="button" class="q-dot ${cur === l ? 'answered' : ''}" style="width:27px; height:27px; font-size:12px;" data-kp1="${q}" data-val="${l}">${l}</button>`).join('')}</div>
+                </div>`;
+              }).join('')}
+            </div>` : ''}
+          ${st.p2_count > 0 ? `<h3 style="font-size:13.5px; font-weight:900; margin-bottom:8px; color:var(--primary-hover);">PHẦN II — Đúng / Sai (${st.p2_count} câu)</h3>
+            <div class="form-grid-2" style="margin-bottom:14px;">
+              ${Array.from({ length: st.p2_count }, (_, i) => {
+                const q = String(i + 1), o = kObj.p2[q] || {};
+                return `<div style="padding:8px 9px; border:1px solid var(--border); border-radius:9px; background:var(--bg-main);">
+                  <strong style="display:block; font-size:12.5px; margin-bottom:5px;">Câu ${q}</strong>
+                  <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:4px;">
+                    ${['a', 'b', 'c', 'd'].map((sub) => {
+                      const v = o[sub];
+                      return `<button type="button" class="btn btn-sm ${v === true ? 'btn-primary' : v === false ? 'btn-warm' : 'btn-outline'}" style="padding:5px 2px; font-size:11.5px;" data-kp2="${q}" data-sub="${sub}">${sub})${v === true ? 'Đ' : v === false ? 'S' : '?'}</button>`;
+                    }).join('')}
+                  </div>
+                </div>`;
+              }).join('')}
+            </div>` : ''}
+          ${st.p3_count > 0 ? `<h3 style="font-size:13.5px; font-weight:900; margin-bottom:8px; color:var(--primary-hover);">PHẦN III — Trả lời ngắn (${st.p3_count} câu, ≤4 ký tự)</h3>
+            <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:8px;">
+              ${Array.from({ length: st.p3_count }, (_, i) => {
+                const q = String(i + 1);
+                return `<div><label class="form-label">Câu ${q}</label><input class="form-control code-mono" data-kp3="${q}" value="${NP.esc(kObj.p3[q] || '')}" placeholder="VD: 43,3" /></div>`;
+              }).join('')}
+            </div>` : ''}
+        </div></div>`}
     `;
 
     document.getElementById('btn-omr-nav-back').onclick = () => { OMR_UI.view = 'hub'; renderCurrentView(); };
@@ -505,22 +604,14 @@
       if (!nc || !nc.trim()) return;
       const clean = nc.trim();
       if (!s.answer_keys[clean]) s.answer_keys[clean] = { p1: {}, p2: {}, p3: {} };
-      OMR_UI.activeKeyCode = clean;
-      renderCurrentView();
+      OMR_UI.activeKeyCode = clean; renderCurrentView();
     };
     const delBtn = document.getElementById('btn-del-kcode');
-    if (delBtn) delBtn.onclick = () => {
-      if (!confirm(`Xóa đáp án mã đề ${curCode}?`)) return;
-      delete s.answer_keys[curCode];
-      OMR_UI.activeKeyCode = '';
-      renderCurrentView();
-    };
+    if (delBtn) delBtn.onclick = () => { if (!confirm(`Xóa đáp án mã đề ${curCode}?`)) return; delete s.answer_keys[curCode]; OMR_UI.activeKeyCode = ''; renderCurrentView(); };
 
     if (curCode) {
       document.getElementById('btn-apply-omr-qk').onclick = () => {
-        const p1 = document.getElementById('omr-qk-1').value.trim();
-        const p2 = document.getElementById('omr-qk-2').value.trim();
-        const p3 = document.getElementById('omr-qk-3').value.trim();
+        const p1 = document.getElementById('omr-qk-1').value.trim(), p2 = document.getElementById('omr-qk-2').value.trim(), p3 = document.getElementById('omr-qk-3').value.trim();
         if (p1) {
           const pairs = [...p1.toUpperCase().matchAll(/(\d+)\s*[:.\-]?\s*([A-D])/g)];
           if (pairs.length) pairs.forEach((m) => { kObj.p1[String(parseInt(m[1], 10))] = m[2]; });
@@ -528,10 +619,8 @@
         }
         if (p2) {
           p2.toUpperCase().split(/[\s,;|]+/).filter(Boolean).forEach((g, gi) => {
-            const m = g.match(/^(?:(\d+)\s*[:.\-]?\s*)?([ĐSDTF]{4})$/);
-            if (!m) return;
-            const q = String(m[1] ? parseInt(m[1], 10) : (gi + 1));
-            kObj.p2[q] = {};
+            const m = g.match(/^(?:(\d+)\s*[:.\-]?\s*)?([ĐSDTF]{4})$/); if (!m) return;
+            const q = String(m[1] ? parseInt(m[1], 10) : (gi + 1)); kObj.p2[q] = {};
             ['a', 'b', 'c', 'd'].forEach((sub, i) => { kObj.p2[q][sub] = ['Đ', 'D', 'T'].includes(m[2][i]); });
           });
         }
@@ -541,842 +630,583 @@
             kObj.p3[String(m ? parseInt(m[1], 10) : (idx + 1))] = (m ? m[2] : v).trim();
           });
         }
-        NP.toast(`Đã nạp đáp án nhanh cho mã đề ${curCode}! Bấm Lưu để ghi lên máy chủ.`, 'success');
-        renderCurrentView();
+        NP.toast(`Đã nạp đáp án mã ${curCode}! Bấm Lưu để ghi lên máy chủ.`, 'success'); renderCurrentView();
       };
-
-      container.querySelectorAll('[data-kp1]').forEach((b) => {
-        b.onclick = () => { kObj.p1[b.dataset.kp1] = b.dataset.val; renderCurrentView(); };
-      });
-      container.querySelectorAll('[data-kp2]').forEach((b) => {
-        b.onclick = () => {
-          const q = b.dataset.kp2, sub = b.dataset.sub;
-          kObj.p2[q] = kObj.p2[q] || {};
-          kObj.p2[q][sub] = kObj.p2[q][sub] === true ? false : true;
-          renderCurrentView();
-        };
-      });
-      container.querySelectorAll('[data-kp3]').forEach((inp) => {
-        inp.onchange = () => { kObj.p3[inp.dataset.kp3] = inp.value.trim(); };
-      });
+      container.querySelectorAll('[data-kp1]').forEach((b) => { b.onclick = () => { kObj.p1[b.dataset.kp1] = b.dataset.val; renderCurrentView(); }; });
+      container.querySelectorAll('[data-kp2]').forEach((b) => { b.onclick = () => { const q = b.dataset.kp2, sub = b.dataset.sub; kObj.p2[q] = kObj.p2[q] || {}; kObj.p2[q][sub] = kObj.p2[q][sub] === true ? false : true; renderCurrentView(); }; });
+      container.querySelectorAll('[data-kp3]').forEach((inp) => { inp.onchange = () => { kObj.p3[inp.dataset.kp3] = inp.value.trim(); }; });
     }
-
     document.getElementById('btn-save-keys').onclick = async () => {
       try {
-        await NP.rpc('rpc_omr_save_session', {
-          p_token: NP.state.session.token,
-          p_payload: { id: s.id, title: s.title, answer_keys: s.answer_keys }
-        });
-        NP.toast('Đã lưu toàn bộ bảng đáp án lên máy chủ!', 'success');
+        await NP.rpc('rpc_omr_save_session', { p_token: NP.state.session.token, p_payload: { id: s.id, title: s.title, answer_keys: s.answer_keys } });
+        NP.toast('Đã lưu bảng đáp án lên máy chủ!', 'success');
       } catch (err) { NP.toast(err.message, 'error'); }
     };
   }
 
   // ===================================================================
-  // 4. MỤC 2: CAMERA CHẤM PHIẾU (4 KHUNG NGẮM XANH + FLASH + CHẤM TỪ ẢNH)
+  // 4. MỤC 2: CHẤM BÀI CAMERA (3 THẺ TÁC VỤ + CẤU HÌNH NHANH)
   // ===================================================================
-  function renderCameraView(container) {
+  function makeCamCtx() {
     const s = OMR_UI.curSession;
+    return {
+      session: s,
+      struct: getStruct(s),
+      camCfg: OMR_UI.camCfg,
+      forcedExamCode: OMR_UI.forcedExamCode,
+      getCount: () => OMR_UI.results.length,
+      reloadResults: () => loadResults(s.id),
+      onExit: () => renderCurrentView(),
+      onGoResults: () => { OMR_UI.view = 'results'; renderCurrentView(); },
+      onAfterBatch: () => {
+        const b = document.getElementById('btn-cam-to-results');
+        if (b) b.textContent = `Bài đã chấm (${OMR_UI.results.length})`;
+      }
+    };
+  }
+
+  function renderCameraHubView(container) {
+    const s = OMR_UI.curSession, st = getStruct(s), c = OMR_UI.camCfg;
     const codes = Object.keys(s.answer_keys || {}).sort();
 
     container.innerHTML = `
-      ${renderHubHeader(`Camera Chấm Phiếu — ${s.title}`, true)}
-      <div class="form-grid-2" style="align-items:start;">
-        <div class="card" style="overflow:hidden;">
-          <div style="background:#18223A; color:#fff; padding:10px 14px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-            <strong id="cam-guide-msg" style="color:#FED8A7; font-size:13.5px;">Duỗi thật phẳng tờ phiếu! Canh 4 chấm góc vào 4 ô xanh</strong>
-            <span id="cam-corner-badge" class="badge badge-warm">0/4 góc</span>
-          </div>
+      ${renderHubHeader(`Chấm bài Camera — ${s.title}`, true)}
+      ${!codes.length ? `<div class="info-banner danger">${NP.icon('alert', 'ico-sm')}<div>Chưa có bảng đáp án nào! Vào mục <strong>1. Đáp án &amp; Mã đề</strong> nhập đáp án trước khi quét chấm.</div></div>` : ''}
 
-          <div style="position:relative; width:100%; background:#000; aspect-ratio:3/4; max-height:68vh; overflow:hidden;" id="cam-stage">
-            <video id="omr-video" playsinline autoplay muted style="width:100%; height:100%; object-fit:cover; display:block;"></video>
-            <div id="box-tl" style="position:absolute; top:3%; left:3%; width:20%; height:16%; border:3px solid #22C55E; border-radius:6px; pointer-events:none; box-shadow:0 0 0 1px rgba(0,0,0,0.4);"></div>
-            <div id="box-tr" style="position:absolute; top:3%; right:3%; width:20%; height:16%; border:3px solid #22C55E; border-radius:6px; pointer-events:none; box-shadow:0 0 0 1px rgba(0,0,0,0.4);"></div>
-            <div id="box-bl" style="position:absolute; bottom:3%; left:3%; width:20%; height:16%; border:3px solid #22C55E; border-radius:6px; pointer-events:none; box-shadow:0 0 0 1px rgba(0,0,0,0.4);"></div>
-            <div id="box-br" style="position:absolute; bottom:3%; right:3%; width:20%; height:16%; border:3px solid #22C55E; border-radius:6px; pointer-events:none; box-shadow:0 0 0 1px rgba(0,0,0,0.4);"></div>
-            <div id="cam-flash-fx" style="position:absolute; inset:0; background:#fff; opacity:0; pointer-events:none; transition:opacity 0.25s;"></div>
+      <div class="omr-act-list">
+        <button type="button" class="omr-act-card hero" id="btn-open-fs-cam">
+          <div class="omr-act-ico c1">${NP.icon('camera', 'ico-lg')}</div>
+          <div style="flex:1; min-width:0;">
+            <div style="font-size:15px; font-weight:900; color:var(--text-main);">Quét phiếu tự động (Toàn màn hình)</div>
+            <div style="font-size:12px; color:var(--text-sub);">4 khóa chống điểm ảo • Giữ điểm ${c.holdSec ? c.holdSec + ' giây' : 'tới khi chạm'} để chép lên giấy • Đèn Flash</div>
           </div>
+          <span style="color:var(--primary);">${NP.icon('arrowRight', 'ico-sm')}</span>
+        </button>
 
-          <div style="padding:12px 14px; background:var(--bg-main); border-top:1px solid var(--border); display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between;">
-            <div style="display:flex; gap:7px; flex-wrap:wrap;">
-              <button class="btn btn-primary btn-sm" id="btn-cam-capture">${NP.icon('camera', 'ico-sm')} Chụp &amp; Chấm ngay</button>
-              <button class="btn btn-outline btn-sm" id="btn-cam-torch">Đèn Flash</button>
-              <label class="btn btn-soft btn-sm" style="cursor:pointer;">
-                ${NP.icon('upload', 'ico-sm')} Chấm từ ảnh chụp sẵn
-                <input type="file" id="inp-omr-photos" accept="image/*" multiple style="display:none;" />
-              </label>
-            </div>
-            <span style="font-size:12px; color:var(--text-muted);">Không nên bật đèn huỳnh quang chiếu bóng thẳng lên giấy</span>
+        <button type="button" class="omr-act-card" id="btn-native-cam">
+          <div class="omr-act-ico c2">${NP.icon('qr', 'ico-lg')}</div>
+          <div style="flex:1; min-width:0;">
+            <div style="font-size:14.5px; font-weight:800; color:var(--text-main);">Chụp bằng Camera gốc điện thoại</div>
+            <div style="font-size:12px; color:var(--text-sub);">Lấy nét pha + HDR sắc nét (tốt khi phòng thiếu sáng hoặc giấy nhăn)</div>
           </div>
-        </div>
+          <span style="color:var(--text-muted);">${NP.icon('arrowRight', 'ico-sm')}</span>
+        </button>
 
-        <div style="display:flex; flex-direction:column; gap:14px;">
-          <div class="card">
-            <div class="card-header"><strong>Cài đặt chấm nhanh</strong><span class="badge badge-teal">Đã chấm: <span id="cam-total-cnt">${OMR_UI.results.length}</span></span></div>
-            <div class="card-body">
-              <div class="form-group">
-                <label class="form-label">Mã đề chấm (Tự quét trên phiếu hoặc ép cố định 1 mã)</label>
-                <select id="cam-force-code" class="form-control">
-                  <option value="">Tự động đọc Mã đề 4 số trên phiếu</option>
-                  ${codes.map((c) => `<option value="${NP.esc(c)}" ${OMR_UI.forcedExamCode === c ? 'selected' : ''}>Cố định Mã đề ${NP.esc(c)}</option>`).join('')}
-                </select>
-              </div>
-              <div class="form-group">
-                <label class="form-label">Tốc độ tự chụp (giây): <strong id="cam-spd-lbl">${OMR_UI.scanIntervalSec}s</strong></label>
-                <input id="cam-speed" type="range" min="0.5" max="2.5" step="0.5" value="${OMR_UI.scanIntervalSec}" style="width:100%; accent-color:var(--primary);" />
-              </div>
-              <div style="display:flex; flex-direction:column; gap:8px;">
-                <label class="switch-row"><span><strong>Tự động chấm khi bắt đủ 4 góc</strong></span><input type="checkbox" id="cam-auto-chk" ${OMR_UI.autoScanOn ? 'checked' : ''} /></label>
-                <label class="switch-row"><span><strong>Vừa chấm vừa xem kết quả ảnh tô màu</strong></span><input type="checkbox" id="cam-prev-chk" ${OMR_UI.previewAfterScan ? 'checked' : ''} /></label>
-              </div>
-            </div>
+        <button type="button" class="omr-act-card" id="btn-batch-gallery">
+          <div class="omr-act-ico c3">${NP.icon('upload', 'ico-lg')}</div>
+          <div style="flex:1; min-width:0;">
+            <div style="font-size:14.5px; font-weight:800; color:var(--text-main);">Chấm hàng loạt từ ảnh chụp sẵn</div>
+            <div style="font-size:12px; color:var(--text-sub);">Chọn nhiều ảnh phiếu từ thư viện máy để chấm 1 lượt</div>
           </div>
-
-          <div class="card" id="cam-last-result-card">
-            <div class="card-header"><strong>Kết quả tờ vừa chấm</strong><button class="btn btn-soft btn-sm" id="btn-cam-goto-list">Xem DS bài (${OMR_UI.results.length})</button></div>
-            <div class="card-body" id="cam-last-result-body">
-              <div style="text-align:center; padding:18px; color:var(--text-muted); font-size:13px;">Đưa tờ phiếu CV 1239 vào khung ngắm hoặc bấm <strong>Chấm từ ảnh chụp sẵn</strong> để xem kết quả ngay tại đây.</div>
-            </div>
-          </div>
-        </div>
+          <span style="color:var(--text-muted);">${NP.icon('arrowRight', 'ico-sm')}</span>
+        </button>
       </div>
-    `;
 
-    document.getElementById('btn-omr-nav-back').onclick = () => { stopCamera(); OMR_UI.view = 'hub'; renderCurrentView(); };
-    document.getElementById('btn-cam-goto-list').onclick = () => { stopCamera(); OMR_UI.view = 'results'; renderCurrentView(); };
-    document.getElementById('cam-force-code').onchange = (e) => { OMR_UI.forcedExamCode = e.target.value; };
-    document.getElementById('cam-speed').oninput = (e) => {
-      OMR_UI.scanIntervalSec = Number(e.target.value);
-      document.getElementById('cam-spd-lbl').textContent = `${OMR_UI.scanIntervalSec}s`;
-    };
-    document.getElementById('cam-auto-chk').onchange = (e) => { OMR_UI.autoScanOn = e.target.checked; };
-    document.getElementById('cam-prev-chk').onchange = (e) => { OMR_UI.previewAfterScan = e.target.checked; };
+      <input type="file" id="inp-omr-native" accept="image/*" capture="environment" style="display:none;" />
+      <input type="file" id="inp-omr-batch" accept="image/*" multiple style="display:none;" />
+      <div id="omr-batch-status" style="display:none; margin-bottom:10px;"></div>
 
-    document.getElementById('btn-cam-capture').onclick = () => captureAndGradeVideoFrame(true);
-    document.getElementById('btn-cam-torch').onclick = toggleCameraTorch;
-    document.getElementById('inp-omr-photos').onchange = (e) => handleBatchPhotoFiles(e.target.files);
-
-    startCameraStream();
-  }
-
-  async function startCameraStream() {
-    const video = document.getElementById('omr-video');
-    if (!video || !navigator.mediaDevices?.getUserMedia) {
-      const msg = document.getElementById('cam-guide-msg');
-      if (msg) msg.textContent = 'Thiết bị không mở được Camera trực tiếp — hãy dùng nút "Chấm từ ảnh chụp sẵn"!';
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 1700 } },
-        audio: false
-      });
-      OMR_UI.stream = stream;
-      video.srcObject = stream;
-      await video.play();
-      OMR_UI.scanLoopTimer = setInterval(() => {
-        if (OMR_UI.autoScanOn && !OMR_UI.isProcessingFrame) captureAndGradeVideoFrame(false);
-      }, 450);
-    } catch (err) {
-      const msg = document.getElementById('cam-guide-msg');
-      if (msg) msg.textContent = 'Chưa cấp quyền Camera — thầy có thể bấm "Chấm từ ảnh chụp sẵn" ở bên dưới!';
-    }
-  }
-
-  async function toggleCameraTorch() {
-    if (!OMR_UI.stream) return NP.toast('Camera chưa mở.', 'warn');
-    const track = OMR_UI.stream.getVideoTracks()[0];
-    if (!track || !track.applyConstraints) return NP.toast('Thiết bị không hỗ trợ đèn Flash trên web.', 'warn');
-    try {
-      OMR_UI.torchOn = !OMR_UI.torchOn;
-      await track.applyConstraints({ advanced: [{ torch: OMR_UI.torchOn }] });
-      NP.toast(OMR_UI.torchOn ? 'Đã bật đèn Flash' : 'Đã tắt đèn Flash', 'info');
-    } catch (e) {
-      OMR_UI.torchOn = false;
-      NP.toast('Trình duyệt điện thoại này chưa cho bật đèn Flash trực tiếp.', 'warn');
-    }
-  }
-
-  async function captureAndGradeVideoFrame(manualTrigger) {
-    const video = document.getElementById('omr-video');
-    if (!video || !video.videoWidth || OMR_UI.isProcessingFrame) return;
-    const now = Date.now();
-    if (!manualTrigger && now - OMR_UI.lastScanAt < Math.max(800, OMR_UI.scanIntervalSec * 1000)) return;
-
-    OMR_UI.isProcessingFrame = true;
-    try {
-      const w = Math.min(1200, video.videoWidth);
-      const h = Math.round((w / video.videoWidth) * video.videoHeight);
-      const canvas = document.createElement('canvas');
-      canvas.width = w; canvas.height = h;
-      canvas.getContext('2d').drawImage(video, 0, 0, w, h);
-
-      const s = OMR_UI.curSession;
-      const out = NP.OMR.processCanvas(canvas, {
-        structure: getStruct(s),
-        answerKeys: s.answer_keys || {},
-        forcedExamCode: OMR_UI.forcedExamCode
-      });
-
-      const badge = document.getElementById('cam-corner-badge');
-      if (badge) {
-        badge.textContent = `${out.ok ? 4 : (out.foundCount || 0)}/4 góc`;
-        badge.className = `badge ${out.ok ? 'badge-success' : 'badge-warm'}`;
-      }
-
-      if (!out.ok) {
-        if (manualTrigger) NP.toast(`Mới thấy ${out.foundCount || 0}/4 mốc góc. Hãy duỗi phẳng giấy và canh 4 chấm góc vào 4 ô xanh!`, 'warn');
-        return;
-      }
-
-      OMR_UI.lastScanAt = Date.now();
-      const fx = document.getElementById('cam-flash-fx');
-      if (fx) { fx.style.opacity = '0.7'; setTimeout(() => { fx.style.opacity = '0'; }, 180); }
-      beepOk();
-
-      await saveOmrOutcomeAndShow(out);
-    } finally {
-      OMR_UI.isProcessingFrame = false;
-    }
-  }
-
-  async function handleBatchPhotoFiles(fileList) {
-    const files = Array.from(fileList || []);
-    if (!files.length) return;
-    const s = OMR_UI.curSession;
-    let okCnt = 0, failCnt = 0;
-
-    NP.toast(`Đang chấm ${files.length} ảnh phiếu trắc nghiệm...`, 'info');
-    for (const file of files) {
-      try {
-        const img = await new Promise((resolve, reject) => {
-          const im = new Image();
-          im.onload = () => resolve(im);
-          im.onerror = reject;
-          im.src = URL.createObjectURL(file);
-        });
-        const maxW = 1400;
-        const scale = img.width > maxW ? (maxW / img.width) : 1;
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.round(img.width * scale);
-        canvas.height = Math.round(img.height * scale);
-        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-        URL.revokeObjectURL(img.src);
-
-        const out = NP.OMR.processCanvas(canvas, {
-          structure: getStruct(s),
-          answerKeys: s.answer_keys || {},
-          forcedExamCode: OMR_UI.forcedExamCode
-        });
-
-        if (out.ok) {
-          await saveOmrOutcomeAndShow(out);
-          okCnt++;
-        } else {
-          failCnt++;
-          if (files.length === 1) {
-            NP.toast(`Không tự nhận đủ 4 mốc góc (${out.foundCount}/4). Đang mở chế độ chạm 4 góc thủ công!`, 'warn');
-            openManualCornerPickerModal(canvas);
-          }
-        }
-      } catch (e) { failCnt++; }
-    }
-    if (files.length > 1 || okCnt > 0) {
-      beepOk();
-      NP.toast(`Hoàn tất: Chấm thành công ${okCnt} phiếu${failCnt ? `, ${failCnt} ảnh chưa đủ 4 mốc góc` : ''}!`, okCnt ? 'success' : 'warn');
-    }
-  }
-
-  function openManualCornerPickerModal(srcCanvas) {
-    const picks = [];
-    const labels = ['Trên-Trái', 'Trên-Phải', 'Dưới-Trái', 'Dưới-Phải'];
-    NP.openModal({
-      title: 'Chạm lần lượt 4 chấm tròn góc của phiếu (Trên-Trái → Trên-Phải → Dưới-Trái → Dưới-Phải)',
-      icon: 'camera', size: 'lg',
-      bodyHtml: `
-        <div class="info-banner teal" id="mc-step-txt">Bước 1/4: Chạm vào chấm tròn góc <strong>Trên-Trái</strong></div>
-        <div style="text-align:center; overflow:auto; max-height:66vh;">
-          <canvas id="mc-canvas" style="max-width:100%; cursor:crosshair; border:1px solid var(--border); border-radius:8px;"></canvas>
-        </div>`,
-      footerHtml: `<button class="btn btn-outline" id="mc-reset">Chọn lại</button><button class="btn btn-primary" id="mc-go" disabled>Chấm phiếu ngay</button>`
-    });
-
-    const mc = document.getElementById('mc-canvas');
-    mc.width = srcCanvas.width; mc.height = srcCanvas.height;
-    const redraw = () => {
-      const ctx = mc.getContext('2d');
-      ctx.drawImage(srcCanvas, 0, 0);
-      picks.forEach((pt, idx) => {
-        ctx.beginPath(); ctx.arc(pt.x, pt.y, 16, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(7,164,181,0.45)'; ctx.fill();
-        ctx.lineWidth = 4; ctx.strokeStyle = '#07A4B5'; ctx.stroke();
-        ctx.fillStyle = '#fff'; ctx.font = 'bold 18px Arial'; ctx.fillText(String(idx + 1), pt.x - 5, pt.y + 6);
-      });
-      const stepEl = document.getElementById('mc-step-txt');
-      stepEl.innerHTML = picks.length < 4
-        ? `Bước ${picks.length + 1}/4: Chạm vào chấm tròn góc <strong>${labels[picks.length]}</strong>`
-        : `Đã chọn đủ 4 góc! Bấm <strong>Chấm phiếu ngay</strong>.`;
-      document.getElementById('mc-go').disabled = picks.length < 4;
-    };
-    redraw();
-
-    mc.onclick = (e) => {
-      if (picks.length >= 4) return;
-      const r = mc.getBoundingClientRect();
-      picks.push({ x: (e.clientX - r.left) * (mc.width / r.width), y: (e.clientY - r.top) * (mc.height / r.height) });
-      redraw();
-    };
-    document.getElementById('mc-reset').onclick = () => { picks.length = 0; redraw(); };
-    document.getElementById('mc-go').onclick = async () => {
-      NP.closeModal();
-      const s = OMR_UI.curSession;
-      const out = NP.OMR.processCanvas(srcCanvas, {
-        structure: getStruct(s),
-        answerKeys: s.answer_keys || {},
-        forcedExamCode: OMR_UI.forcedExamCode,
-        manualCorners: { tl: picks[0], tr: picks[1], bl: picks[2], br: picks[3] }
-      });
-      if (out.ok) { beepOk(); await saveOmrOutcomeAndShow(out); }
-    };
-  }
-
-  async function saveOmrOutcomeAndShow(out) {
-    const s = OMR_UI.curSession;
-    const g = out.graded;
-    const res = await NP.rpc('rpc_omr_save_result', {
-      p_token: NP.state.session.token,
-      p_payload: {
-        session_id: s.id,
-        sbd_scanned: out.scanned.sbd,
-        exam_code_scanned: g.examCodeUsed,
-        answers_json: { p1: out.scanned.p1, p2: out.scanned.p2, p3: out.scanned.p3 },
-        score_p1: g.score_p1,
-        score_p2: g.score_p2,
-        score_p3: g.score_p3,
-        score_p4: 0,
-        total_score: g.total_score
-      }
-    });
-
-    await NP.OMR.ImageVault.put(res.id, out.sheetDataUrl, out.nameCropDataUrl);
-    await loadResults(s.id);
-    const cntEl = document.getElementById('cam-total-cnt');
-    if (cntEl) cntEl.textContent = OMR_UI.results.length;
-    const goListBtn = document.getElementById('btn-cam-goto-list');
-    if (goListBtn) goListBtn.textContent = `Xem DS bài (${OMR_UI.results.length})`;
-
-    const box = document.getElementById('cam-last-result-body');
-    if (box) {
-      const matched = OMR_UI.results.find((r) => r.id === res.id);
-      box.innerHTML = `
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
-          <div>
-            <div style="font-weight:900; font-size:20px; color:var(--danger);">${g.total_score.toFixed(2)} điểm</div>
-            <div style="font-size:12.5px; color:var(--text-sub);">Mã đề: <strong>${NP.esc(g.examCodeUsed)}</strong> • SBD: <strong>${NP.esc(out.scanned.sbd || 'Trống')}</strong></div>
-            ${matched?.student_full_name ? `<span class="badge badge-success" style="margin-top:4px;">Đã khớp: ${NP.esc(matched.student_full_name)} (${NP.esc(matched.class_code)})</span>` : `<span class="badge badge-warm" style="margin-top:4px;">Chưa khớp SBD — gán tên ở mục Bài đã chấm</span>`}
-          </div>
-          <img src="${out.nameCropDataUrl}" style="height:50px; border-radius:6px; border:1px solid var(--border);" alt="Tên viết tay" />
+      <div class="card">
+        <div class="card-header">
+          <strong>Cài đặt Camera &amp; Khóa chống chấm ảo</strong>
+          <button type="button" class="btn btn-soft btn-sm" id="btn-cam-to-results">Bài đã chấm (${OMR_UI.results.length})</button>
         </div>
-        ${!g.keyFound ? `<div class="info-banner danger" style="margin-bottom:8px;">Chưa có đáp án cho Mã đề ${NP.esc(g.examCodeUsed)}!</div>` : ''}
-        ${OMR_UI.previewAfterScan ? `<img src="${out.sheetDataUrl}" style="width:100%; border-radius:10px; border:1px solid var(--border);" alt="Phiếu đã chấm" />` : ''}
-      `;
-    }
+        <div class="card-body">
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label">Mã đề chấm</label>
+              <select id="cc-code" class="form-control">
+                <option value="">Tự đọc Mã đề 4 số trên phiếu</option>
+                ${codes.map((cd) => `<option value="${NP.esc(cd)}" ${OMR_UI.forcedExamCode === cd ? 'selected' : ''}>Cố định Mã ${NP.esc(cd)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Giữ màn hình chép điểm lên giấy</label>
+              <select id="cc-hold" class="form-control">
+                <option value="2" ${c.holdSec == 2 ? 'selected' : ''}>2 giây (Chấm nhanh)</option>
+                <option value="3" ${c.holdSec == 3 ? 'selected' : ''}>3 giây (Khuyên dùng)</option>
+                <option value="4" ${c.holdSec == 4 ? 'selected' : ''}>4 giây (Thong thả ghi điểm)</option>
+                <option value="0" ${c.holdSec == 0 ? 'selected' : ''}>Dừng hẳn tới khi bấm Tiếp</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label class="form-label">Độ nhạy nét tô bút chì</label>
+              <select id="cc-sens" class="form-control">
+                <option value="light" ${c.sensitivity === 'light' ? 'selected' : ''}>Nhạy (chì 2B mờ)</option>
+                <option value="normal" ${c.sensitivity === 'normal' ? 'selected' : ''}>Chuẩn (Khuyên dùng)</option>
+                <option value="strict" ${c.sensitivity === 'strict' ? 'selected' : ''}>Chặt (chống vết tẩy)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Định danh đang dùng</label>
+              <input class="form-control" value="${NP.esc(getIdModeLabel(st.id_mode))}" readonly style="background:var(--bg-main);" />
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <label class="switch-row"><span><strong>Khóa SBD</strong> (Thiếu SBD dừng hỏi tên 1 chạm)</span><input type="checkbox" id="cc-req-sbd" ${c.requireSbdMatch ? 'checked' : ''} /></label>
+            <label class="switch-row"><span><strong>Tự ghi đè</strong> khi quét lại cùng 1 học sinh</span><input type="checkbox" id="cc-over" ${c.overwriteDuplicate ? 'checked' : ''} /></label>
+            <label class="switch-row"><span><strong>Tiếng bíp xác nhận</strong> (3 âm phân biệt)</span><input type="checkbox" id="cc-beep" ${c.beep ? 'checked' : ''} /></label>
+            <label class="switch-row"><span><strong>Rung phản hồi</strong> trên điện thoại</span><input type="checkbox" id="cc-vib" ${c.vibrate ? 'checked' : ''} /></label>
+          </div>
+        </div>
+      </div>`;
+
+    document.getElementById('btn-omr-nav-back').onclick = () => { OMR_UI.view = 'hub'; renderCurrentView(); };
+    document.getElementById('btn-cam-to-results').onclick = () => { OMR_UI.view = 'results'; renderCurrentView(); };
+    document.getElementById('btn-open-fs-cam').onclick = () => NP.OMR_CAM.openFullscreenScanner(makeCamCtx());
+    document.getElementById('btn-native-cam').onclick = () => { NP.OMR.unlockAudio(); document.getElementById('inp-omr-native').click(); };
+    document.getElementById('btn-batch-gallery').onclick = () => { NP.OMR.unlockAudio(); document.getElementById('inp-omr-batch').click(); };
+    const statusBox = document.getElementById('omr-batch-status');
+    document.getElementById('inp-omr-native').onchange = (e) => { NP.OMR_CAM.handlePhotoBatch(makeCamCtx(), e.target.files, statusBox); e.target.value = ''; };
+    document.getElementById('inp-omr-batch').onchange = (e) => { NP.OMR_CAM.handlePhotoBatch(makeCamCtx(), e.target.files, statusBox); e.target.value = ''; };
+
+    const syncCfg = () => {
+      OMR_UI.forcedExamCode = document.getElementById('cc-code').value;
+      OMR_UI.camCfg.holdSec = Number(document.getElementById('cc-hold').value);
+      OMR_UI.camCfg.sensitivity = document.getElementById('cc-sens').value;
+      OMR_UI.camCfg.requireSbdMatch = document.getElementById('cc-req-sbd').checked;
+      OMR_UI.camCfg.overwriteDuplicate = document.getElementById('cc-over').checked;
+      OMR_UI.camCfg.beep = document.getElementById('cc-beep').checked;
+      OMR_UI.camCfg.vibrate = document.getElementById('cc-vib').checked;
+      NP.OMR_CAM.saveCamCfg(OMR_UI.camCfg);
+    };
+    ['cc-code', 'cc-hold', 'cc-sens', 'cc-req-sbd', 'cc-over', 'cc-beep', 'cc-vib'].forEach((id) => {
+      const el = document.getElementById(id); if (el) el.onchange = syncCfg;
+    });
   }
 
   // ===================================================================
-  // 5. MỤC 3: DANH SÁCH BÀI ĐÃ CHẤM (ẢNH TÊN VIẾT TAY + SỬA TAY + CHIA SẺ)
+  // 5. MỤC 3: BÀI ĐÃ CHẤM MẬT ĐỘ CAO + NHẤN GIỮ CHỌN & CHIA SẺ ZALO
   // ===================================================================
   async function renderResultsView(container) {
     const s = OMR_UI.curSession;
     await loadResults(s.id);
 
     let list = [...OMR_UI.results];
-    if (OMR_UI.filterMode === 'unmatched') list = list.filter((r) => !r.student_id);
-    else if (OMR_UI.filterMode === 'matched') list = list.filter((r) => !!r.student_id);
-
+    if (OMR_UI.filterMode === 'unmatched') list = list.filter((r) => !r.student_id && !r.roster_student_id);
+    else if (OMR_UI.filterMode === 'matched') list = list.filter((r) => !!(r.student_id || r.roster_student_id));
     if (OMR_UI.sortMode === 'score_desc') list.sort((a, b) => Number(b.total_score) - Number(a.total_score));
     else if (OMR_UI.sortMode === 'score_asc') list.sort((a, b) => Number(a.total_score) - Number(b.total_score));
-    else if (OMR_UI.sortMode === 'order') list.sort((a, b) => (a.order_index || 999) - (b.order_index || 999));
+    else if (OMR_UI.sortMode === 'order') list.sort((a, b) => String(a.class_code || 'ZZZ').localeCompare(String(b.class_code || 'ZZZ')) || ((a.order_index || 999) - (b.order_index || 999)));
 
     const imgMap = {};
-    await Promise.all(list.map(async (r) => { imgMap[r.id] = await NP.OMR.ImageVault.get(r.id); }));
+    await Promise.all(list.map(async (r) => {
+      const loc = await NP.OMR.ImageVault.get(r.id);
+      imgMap[r.id] = { nameCropDataUrl: loc?.nameCropDataUrl || r.name_crop_url || '' };
+    }));
 
+    const selCnt = OMR_UI.selectedIds.size;
     container.innerHTML = `
-      ${renderHubHeader(`Bài đã chấm (${OMR_UI.results.length} phiếu) — ${s.title}`, true)}
-      <div class="toolbar">
-        <div class="toolbar-left">
-          <select id="res-filter" class="form-control" style="width:auto;">
+      ${renderHubHeader(`Bài đã chấm (${OMR_UI.results.length}) — ${s.title}`, true)}
+      ${OMR_UI.selectMode ? `
+        <div class="omr-sel-bar">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <button type="button" id="btn-sel-exit">${NP.icon('x', 'ico-sm')}</button>
+            <strong style="font-size:14px;">${selCnt}</strong>
+          </div>
+          <div style="display:flex; align-items:center; gap:5px;">
+            <button type="button" id="btn-sel-all">TẤT CẢ</button>
+            <button type="button" class="primary" id="btn-sel-share" ${selCnt ? '' : 'disabled'}>${NP.icon('share', 'ico-sm')} CHIA SẺ</button>
+            <button type="button" id="btn-sel-more" title="Lưu ảnh / Xóa">${NP.icon('moreV', 'ico-sm')}</button>
+          </div>
+        </div>
+      ` : `
+        <div class="omr-res-toolbar">
+          <select id="res-filter" class="form-control">
             <option value="all" ${OMR_UI.filterMode === 'all' ? 'selected' : ''}>Tất cả (${OMR_UI.results.length})</option>
-            <option value="matched" ${OMR_UI.filterMode === 'matched' ? 'selected' : ''}>Đã gắn tên HS</option>
-            <option value="unmatched" ${OMR_UI.filterMode === 'unmatched' ? 'selected' : ''}>Chưa gắn tên HS</option>
+            <option value="matched" ${OMR_UI.filterMode === 'matched' ? 'selected' : ''}>Đã gắn tên</option>
+            <option value="unmatched" ${OMR_UI.filterMode === 'unmatched' ? 'selected' : ''}>Chưa gắn tên</option>
           </select>
-          <select id="res-sort" class="form-control" style="width:auto;">
-            <option value="newest" ${OMR_UI.sortMode === 'newest' ? 'selected' : ''}>Mới chấm trước</option>
+          <select id="res-sort" class="form-control">
+            <option value="newest" ${OMR_UI.sortMode === 'newest' ? 'selected' : ''}>Mới nhất</option>
+            <option value="order" ${OMR_UI.sortMode === 'order' ? 'selected' : ''}>STT lớp</option>
             <option value="score_desc" ${OMR_UI.sortMode === 'score_desc' ? 'selected' : ''}>Điểm cao → thấp</option>
             <option value="score_asc" ${OMR_UI.sortMode === 'score_asc' ? 'selected' : ''}>Điểm thấp → cao</option>
-            <option value="order" ${OMR_UI.sortMode === 'order' ? 'selected' : ''}>STT lớp</option>
           </select>
-          <button class="btn btn-outline btn-sm" id="btn-sel-all-res">Chọn tất cả</button>
-        </div>
-        <div class="toolbar-right">
-          <button class="btn btn-soft btn-sm" id="btn-share-selected" ${OMR_UI.selectedIds.size ? '' : 'disabled'}>${NP.icon('download', 'ico-sm')} Chia sẻ / Xuất (${OMR_UI.selectedIds.size})</button>
-          <button class="btn btn-primary btn-sm" id="btn-res-to-cam">${NP.icon('camera', 'ico-sm')} Chấm thêm</button>
-        </div>
-      </div>
-
-      ${!list.length ? `<div class="card"><div class="empty-state"><h3>Chưa có phiếu bài làm nào</h3><button class="btn btn-primary" id="btn-empty-cam">${NP.icon('camera', 'ico-sm')} Mở Camera chấm ngay</button></div></div>` : `
-        <div style="display:flex; flex-direction:column; gap:10px;">
-          ${list.map((r) => {
-            const imgs = imgMap[r.id];
-            const checked = OMR_UI.selectedIds.has(r.id);
-            const displayName = r.student_full_name
-              ? `${r.order_index}. ${r.student_full_name} (${r.class_code})`
-              : (r.student_name_manual || 'Chưa gắn tên học sinh');
-            return `
-              <div class="card" style="padding:11px 14px; border-color:${checked ? 'var(--primary)' : 'var(--border)'}; background:${checked ? 'var(--bg-soft-light)' : '#fff'};">
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
-                  <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:220px;">
-                    <input type="checkbox" class="res-chk" value="${r.id}" ${checked ? 'checked' : ''} style="width:18px; height:18px; accent-color:var(--primary); flex-shrink:0;" />
-                    ${imgs?.nameCropDataUrl ? `<img src="${imgs.nameCropDataUrl}" style="height:50px; max-width:210px; object-fit:contain; border:1px solid var(--border); border-radius:6px; background:#fff; cursor:pointer;" data-open-res="${r.id}" alt="Tên HS" />` : `<div style="width:90px; height:46px; background:var(--bg-main); border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:11px; color:var(--text-muted); border:1px dashed var(--border);">Không ảnh</div>`}
-                    <div style="min-width:0; cursor:pointer;" data-open-res="${r.id}">
-                      <div style="font-weight:800; font-size:14.5px; color:${r.student_id ? 'var(--text-main)' : 'var(--accent-warm-text)'};">${NP.esc(displayName)}</div>
-                      <div style="font-size:12px; color:var(--text-sub);">SBD: <strong class="code-mono">${NP.esc(r.sbd_scanned || '________')}</strong> • Mã đề: <strong class="code-mono">${NP.esc(r.exam_code_scanned)}</strong></div>
-                    </div>
-                  </div>
-                  <div style="display:flex; align-items:center; gap:10px;">
-                    <div style="text-align:right;">
-                      <div style="font-size:18px; font-weight:900; color:var(--primary-hover);">${Number(r.total_score).toFixed(2).replace(/\.00$/, '')} đ</div>
-                      <div style="font-size:11.5px; color:var(--text-muted);">P1:${r.score_p1} • P2:${r.score_p2} • P3:${r.score_p3}${Number(r.score_p4) > 0 ? ` • TL:${r.score_p4}` : ''}</div>
-                    </div>
-                    <button class="btn-icon" data-open-res="${r.id}" title="Xem phiếu tô màu &amp; Chỉnh sửa">${NP.icon('eye', 'ico-sm')}</button>
-                    <button class="btn-icon danger" data-del-res="${r.id}" title="Xóa phiếu">${NP.icon('trash', 'ico-sm')}</button>
-                  </div>
-                </div>
-              </div>`;
-          }).join('')}
+          <button type="button" class="btn btn-outline btn-sm" id="btn-enter-select" style="height:36px;">Chọn</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-res-to-cam" style="height:36px;">${NP.icon('camera', 'ico-sm')}</button>
         </div>
       `}
+
+      ${!list.length ? `<div class="card"><div class="empty-state"><h3>Chưa có phiếu bài làm nào</h3><button class="btn btn-primary btn-sm" id="btn-empty-cam">${NP.icon('camera', 'ico-sm')} Mở Camera chấm ngay</button></div></div>` : `
+        <div class="omr-res-list">
+          ${list.map((r) => {
+            const imgs = imgMap[r.id] || {}, isSel = OMR_UI.selectedIds.has(r.id);
+            const hasStu = !!(r.student_id || r.roster_student_id);
+            const nameTxt = hasStu
+              ? `${r.order_index ? r.order_index + '. ' : ''}${r.student_full_name}${r.class_code ? ' (' + r.class_code + ')' : ''}`
+              : (r.student_name_manual || 'Chưa gắn tên (chạm để chọn)');
+            const sbdTxt = r.exam_sbd || r.sbd_scanned || '________';
+            return `<div class="omr-res-row ${isSel ? 'selected' : ''}" data-rid="${r.id}">
+              <div class="omr-res-left">
+                ${imgs.nameCropDataUrl ? `<img class="omr-res-crop" src="${imgs.nameCropDataUrl}" alt="Tên HS" />` : ''}
+                <div class="omr-res-name ${hasStu ? '' : 'warn'}">${NP.esc(nameTxt)}</div>
+              </div>
+              <div class="omr-res-right">
+                <div class="omr-res-sbd">SBD: ${NP.esc(sbdTxt)}</div>
+                <div class="omr-res-code">Mã đề: <strong>${NP.esc(r.exam_code_scanned)}</strong></div>
+                <div class="omr-res-score">${Number(r.total_score).toFixed(2).replace(/\.00$/, '')} đ</div>
+              </div>
+            </div>`;
+          }).join('')}
+        </div>
+        <div style="font-size:11.5px; color:var(--text-muted); text-align:center; margin-top:6px;">
+          Mẹo: <strong>Nhấn giữ</strong> 1 phiếu bất kỳ để chọn nhiều bài &amp; Chia sẻ 1 file PDF lên Zalo.
+        </div>`}
     `;
 
-    document.getElementById('btn-omr-nav-back').onclick = () => { OMR_UI.view = 'hub'; renderCurrentView(); };
-    document.getElementById('btn-res-to-cam').onclick = () => { OMR_UI.view = 'camera'; renderCurrentView(); };
+    document.getElementById('btn-omr-nav-back').onclick = () => { OMR_UI.selectMode = false; OMR_UI.selectedIds.clear(); OMR_UI.view = 'hub'; renderCurrentView(); };
     const ec = document.getElementById('btn-empty-cam'); if (ec) ec.onclick = () => { OMR_UI.view = 'camera'; renderCurrentView(); };
-    document.getElementById('res-filter').onchange = (e) => { OMR_UI.filterMode = e.target.value; renderCurrentView(); };
-    document.getElementById('res-sort').onchange = (e) => { OMR_UI.sortMode = e.target.value; renderCurrentView(); };
 
-    document.getElementById('btn-sel-all-res').onclick = () => {
-      if (OMR_UI.selectedIds.size === list.length) OMR_UI.selectedIds.clear();
-      else list.forEach((r) => OMR_UI.selectedIds.add(r.id));
-      renderCurrentView();
-    };
-    container.querySelectorAll('.res-chk').forEach((chk) => {
-      chk.onchange = () => {
-        if (chk.checked) OMR_UI.selectedIds.add(chk.value);
-        else OMR_UI.selectedIds.delete(chk.value);
+    if (OMR_UI.selectMode) {
+      document.getElementById('btn-sel-exit').onclick = () => { OMR_UI.selectMode = false; OMR_UI.selectedIds.clear(); renderCurrentView(); };
+      document.getElementById('btn-sel-all').onclick = () => {
+        if (OMR_UI.selectedIds.size === list.length) OMR_UI.selectedIds.clear();
+        else list.forEach((r) => OMR_UI.selectedIds.add(r.id));
         renderCurrentView();
       };
-    });
-    document.getElementById('btn-share-selected').onclick = () => openShareResultsModal([...OMR_UI.selectedIds]);
+      document.getElementById('btn-sel-share').onclick = () => openShareResultsModal([...OMR_UI.selectedIds]);
+      document.getElementById('btn-sel-more').onclick = () => openSelectionMoreModal([...OMR_UI.selectedIds]);
+    } else {
+      document.getElementById('res-filter').onchange = (e) => { OMR_UI.filterMode = e.target.value; renderCurrentView(); };
+      document.getElementById('res-sort').onchange = (e) => { OMR_UI.sortMode = e.target.value; renderCurrentView(); };
+      document.getElementById('btn-enter-select').onclick = () => { OMR_UI.selectMode = true; renderCurrentView(); };
+      document.getElementById('btn-res-to-cam').onclick = () => { OMR_UI.view = 'camera'; renderCurrentView(); };
+    }
 
-    container.querySelectorAll('[data-open-res]').forEach((el) => {
-      el.onclick = () => {
-        const rec = OMR_UI.results.find((x) => x.id === el.dataset.openRes);
-        if (rec) openEditResultModal(rec, imgMap[rec.id]);
-      };
-    });
-
-    container.querySelectorAll('[data-del-res]').forEach((b) => {
-      b.onclick = async () => {
-        if (!confirm('Xóa kết quả tờ phiếu này?')) return;
-        try {
-          await NP.rpc('rpc_omr_delete_result', { p_token: NP.state.session.token, p_result_id: b.dataset.delRes });
-          await NP.OMR.ImageVault.remove(b.dataset.delRes);
-          OMR_UI.selectedIds.delete(b.dataset.delRes);
-          NP.toast('Đã xóa phiếu.', 'success');
+    container.querySelectorAll('.omr-res-row').forEach((row) => {
+      const rid = row.dataset.rid;
+      let timer = null, didLong = false;
+      const start = () => {
+        didLong = false;
+        timer = setTimeout(() => {
+          didLong = true; OMR_UI.selectMode = true; OMR_UI.selectedIds.add(rid);
+          if (OMR_UI.camCfg.vibrate) NP.OMR.vibrateFeedback('success');
           renderCurrentView();
-        } catch (err) { NP.toast(err.message, 'error'); }
+        }, 380);
+      };
+      const cancel = () => { if (timer) { clearTimeout(timer); timer = null; } };
+      row.addEventListener('pointerdown', start);
+      row.addEventListener('pointerup', cancel);
+      row.addEventListener('pointerleave', cancel);
+      row.addEventListener('pointermove', cancel);
+      row.addEventListener('contextmenu', (e) => e.preventDefault());
+      row.onclick = () => {
+        if (didLong) return;
+        if (OMR_UI.selectMode) {
+          if (OMR_UI.selectedIds.has(rid)) OMR_UI.selectedIds.delete(rid); else OMR_UI.selectedIds.add(rid);
+          renderCurrentView();
+        } else {
+          const rec = OMR_UI.results.find((x) => x.id === rid);
+          if (rec) openEditResultModal(rec);
+        }
       };
     });
   }
 
-  function openEditResultModal(rec, imgs) {
-    const s = OMR_UI.curSession;
-    const st = getStruct(s);
-    const codes = Object.keys(s.answer_keys || {}).sort();
-    const students = (NP.state.students || []).filter((x) => !x.is_archived);
+  function openSelectionMoreModal(ids) {
+    NP.openModal({
+      title: `Thao tác với ${ids.length} phiếu đã chọn`, icon: 'moreV',
+      bodyHtml: `<div style="display:flex; flex-direction:column; gap:8px;">
+        <button class="btn btn-soft btn-block" id="sm-save-imgs">${NP.icon('download', 'ico-sm')} Lưu ảnh về máy (${ids.length} phiếu)</button>
+        <button class="btn btn-danger-soft btn-block" id="sm-del-bulk">${NP.icon('trash', 'ico-sm')} Xóa ${ids.length} phiếu đã chọn</button>
+      </div>`,
+      footerHtml: `<button class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Đóng</button>`
+    });
+    document.getElementById('sm-save-imgs').onclick = async () => { NP.closeModal(); await NP.OMR_CAM.exportOrShareImages(OMR_UI.curSession, OMR_UI.results, ids, false); };
+    document.getElementById('sm-del-bulk').onclick = async () => {
+      if (!confirm(`Xóa vĩnh viễn ${ids.length} phiếu bài làm đã chọn?`)) return;
+      NP.closeModal();
+      for (const id of ids) {
+        await NP.rpc('rpc_omr_delete_result', { p_token: NP.state.session.token, p_result_id: id }).catch(() => {});
+        await NP.OMR.ImageVault.remove(id);
+        OMR_UI.selectedIds.delete(id);
+      }
+      OMR_UI.selectMode = false; NP.toast(`Đã xóa ${ids.length} phiếu.`, 'success'); renderCurrentView();
+    };
+  }
+
+  function openShareResultsModal(ids) {
+    if (!ids.length) return NP.toast('Chưa chọn phiếu nào.', 'warn');
+    NP.openModal({
+      title: `Chia sẻ / Xuất ${ids.length} bài làm`, icon: 'share',
+      bodyHtml: `<div style="display:flex; flex-direction:column; gap:9px;">
+        <button class="btn btn-outline btn-block" id="sh-img" style="justify-content:flex-start; padding:12px 14px; font-size:14px;">${NP.icon('camera', 'ico-sm')} Chia sẻ file ảnh (.JPG)</button>
+        <button class="btn btn-outline btn-block" id="sh-zip" style="justify-content:flex-start; padding:12px 14px; font-size:14px;">${NP.icon('download', 'ico-sm')} Chia sẻ file nén (.ZIP)</button>
+        <button class="btn btn-primary btn-block" id="sh-pdf" style="justify-content:flex-start; padding:12px 14px; font-size:14px;">${NP.icon('printer', 'ico-sm')} Chia sẻ file PDF (Gộp ${ids.length} bài → Zalo / Drive)</button>
+      </div>`,
+      footerHtml: `<button class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">THOÁT</button>`
+    });
+    document.getElementById('sh-img').onclick = async () => { NP.closeModal(); await NP.OMR_CAM.exportOrShareImages(OMR_UI.curSession, OMR_UI.results, ids, true); };
+    document.getElementById('sh-zip').onclick = async () => { NP.closeModal(); await NP.OMR_CAM.exportOrShareZip(OMR_UI.curSession, OMR_UI.results, ids); };
+    document.getElementById('sh-pdf').onclick = async () => { NP.closeModal(); await NP.OMR_CAM.exportOrSharePdf(OMR_UI.curSession, OMR_UI.results, ids); };
+  }
+
+  // ===================================================================
+  // 6. SỬA TAY ĐỦ 4 PHẦN (GỒM PHẦN II ĐÚNG/SAI) + XUẤT / THỐNG KÊ / CẤU HÌNH
+  // ===================================================================
+  async function openEditResultModal(rec) {
+    const s = OMR_UI.curSession, st = getStruct(s), codes = Object.keys(s.answer_keys || {}).sort();
+    const pool = NP.Roster ? NP.Roster.getCombinedStudentsForOmr() : (NP.state.students || []).filter((x) => !x.is_archived);
     const ans = JSON.parse(JSON.stringify(rec.answers_json || { p1: {}, p2: {}, p3: {} }));
+    const bestImgs = await NP.OMR.ImageVault.getBest(rec.id, rec.image_url || '', rec.name_crop_url || '');
+    const previewImg = bestImgs?.sheetDataUrl || NP.OMR.buildFallbackSummarySheetDataUrl(rec, s);
 
     NP.openModal({
-      title: `Phiếu bài làm • Điểm: ${rec.total_score} (Mã đề ${rec.exam_code_scanned})`,
+      title: `${rec.student_full_name || rec.student_name_manual || 'Phiếu chấm'} • ${rec.total_score}đ`,
       icon: 'eye', size: 'xl',
-      bodyHtml: `
-        <div class="form-grid-2" style="align-items:start;">
-          <div>
-            ${imgs?.sheetDataUrl
-              ? `<img src="${imgs.sheetDataUrl}" style="width:100%; border-radius:10px; border:1px solid var(--border);" alt="Tờ bài đã chấm" />`
-              : `<div class="info-banner warm">Ảnh tờ bài chỉ lưu cục bộ trên máy đã quét để tiết kiệm dung lượng máy chủ.</div>`}
+      bodyHtml: `<div class="form-grid-2" style="align-items:start;">
+        <div><img src="${previewImg}" style="width:100%; border-radius:10px; border:1px solid var(--border); display:block;" alt="Tờ bài đã chấm" /></div>
+        <div>
+          <div class="form-group">
+            <label class="form-label">Gắn tên Học sinh (Danh bạ Trường + SBD 8 số)</label>
+            <select id="er-student" class="form-control">
+              <option value="">-- Chưa ghép học sinh --</option>
+              ${pool.map((stu) => {
+                const kv = stu.id ? `s:${stu.id}` : `r:${stu.roster_id}`;
+                const ok = (stu.id && stu.id === rec.student_id) || (stu.roster_id && stu.roster_id === rec.roster_student_id);
+                return `<option value="${NP.esc(kv)}" ${ok ? 'selected' : ''}>[${NP.esc(stu.class_code)}] ${stu.order_index}. ${NP.esc(stu.full_name)} (${NP.esc(stu.exam_sbd || stu.vnedu_last8 || '')})</option>`;
+              }).join('')}
+            </select>
           </div>
-          <div>
-            <div class="form-group">
-              <label class="form-label">Ghép vào Học sinh trong danh sách lớp (vnEdu)</label>
-              <select id="er-student" class="form-control">
-                <option value="">-- Chưa ghép học sinh --</option>
-                ${students.map((stu) => `<option value="${stu.id}" ${stu.id === rec.student_id ? 'selected' : ''}>[${NP.esc(stu.class_code)}] ${stu.order_index}. ${NP.esc(stu.full_name)} (${NP.esc(stu.vnedu_code)})</option>`).join('')}
+          <div class="form-grid-3">
+            <div class="form-group"><label class="form-label">Tên ghi tay</label><input id="er-name" class="form-control" value="${NP.esc(rec.student_name_manual || '')}" /></div>
+            <div class="form-group"><label class="form-label">Mã đề</label>
+              <select id="er-code" class="form-control">
+                ${codes.map((c) => `<option value="${NP.esc(c)}" ${c === rec.exam_code_scanned ? 'selected' : ''}>${NP.esc(c)}</option>`).join('')}
+                ${!codes.includes(rec.exam_code_scanned) ? `<option value="${NP.esc(rec.exam_code_scanned)}" selected>${NP.esc(rec.exam_code_scanned)}</option>` : ''}
               </select>
             </div>
-            <div class="form-grid-3">
-              <div class="form-group"><label class="form-label">Tên viết tay (nếu chưa ghép)</label><input id="er-name" class="form-control" value="${NP.esc(rec.student_name_manual || '')}" /></div>
-              <div class="form-group"><label class="form-label">Mã đề chấm</label>
-                <select id="er-code" class="form-control">
-                  ${codes.map((c) => `<option value="${NP.esc(c)}" ${c === rec.exam_code_scanned ? 'selected' : ''}>${NP.esc(c)}</option>`).join('')}
-                  ${!codes.includes(rec.exam_code_scanned) ? `<option value="${NP.esc(rec.exam_code_scanned)}" selected>${NP.esc(rec.exam_code_scanned)}</option>` : ''}
-                </select>
-              </div>
-              <div class="form-group"><label class="form-label">Điểm Phần IV Tự luận</label><input id="er-p4" class="form-control" type="number" step="0.25" min="0" value="${Number(rec.score_p4 || 0)}" /></div>
-            </div>
-
-            <div style="max-height:320px; overflow-y:auto; padding:10px; background:var(--bg-main); border:1px solid var(--border); border-radius:10px;">
-              <strong style="font-size:13px; display:block; margin-bottom:8px;">Hiệu chỉnh thủ công bài tô của học sinh (bấm để sửa nếu giấy mờ):</strong>
-              ${st.p1_count > 0 ? `<div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(115px, 1fr)); gap:6px; margin-bottom:10px;">
-                ${Array.from({ length: st.p1_count }, (_, i) => {
-                  const q = String(i + 1), v = (ans.p1 && ans.p1[q]) || '';
-                  return `<div style="display:flex; align-items:center; gap:5px; font-size:12.5px;"><strong style="width:24px;">${q}.</strong><select class="form-control er-p1" data-q="${q}" style="padding:3px 6px; font-size:12.5px;">${['', 'A', 'B', 'C', 'D'].map((o) => `<option value="${o}" ${v === o ? 'selected' : ''}>${o || '-'}</option>`).join('')}</select></div>`;
-                }).join('')}
-              </div>` : ''}
-              ${st.p3_count > 0 ? `<div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(115px, 1fr)); gap:6px;">
-                ${Array.from({ length: st.p3_count }, (_, i) => {
-                  const q = String(i + 1);
-                  return `<div><label style="font-size:11.5px; font-weight:700;">TLN Câu ${q}</label><input class="form-control code-mono er-p3" data-q="${q}" style="padding:4px 7px;" value="${NP.esc((ans.p3 && ans.p3[q]) || '')}" /></div>`;
-                }).join('')}
-              </div>` : ''}
-            </div>
+            <div class="form-group"><label class="form-label">Điểm P.IV Tự luận</label><input id="er-p4" class="form-control" type="number" step="0.25" min="0" value="${Number(rec.score_p4 || 0)}" /></div>
           </div>
-        </div>`,
+
+          <div style="max-height:310px; overflow-y:auto; padding:9px; background:var(--bg-main); border:1px solid var(--border); border-radius:10px;">
+            <strong style="font-size:12.5px; display:block; margin-bottom:7px;">Sửa tay bài tô học sinh (Phần I, II, III):</strong>
+            ${st.p1_count > 0 ? `<div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(98px, 1fr)); gap:5px; margin-bottom:10px;">
+              ${Array.from({ length: st.p1_count }, (_, i) => {
+                const q = String(i + 1), v = ans.p1?.[q] || '';
+                return `<div style="display:flex; align-items:center; gap:4px; font-size:12px;"><strong style="width:22px;">${q}.</strong><select class="form-control er-p1" data-q="${q}" style="padding:3px 4px; font-size:12px;">${['', 'A', 'B', 'C', 'D', 'MULTI'].map((o) => `<option value="${o}" ${v === o ? 'selected' : ''}>${o === 'MULTI' ? 'Đúp' : (o || '-')}</option>`).join('')}</select></div>`;
+              }).join('')}
+            </div>` : ''}
+            ${st.p2_count > 0 ? `<div style="margin-bottom:10px;">
+              <div style="font-size:12px; font-weight:800; margin-bottom:5px; color:var(--primary-hover);">Phần II — Đúng / Sai:</div>
+              <div style="display:flex; flex-direction:column; gap:5px;">
+                ${Array.from({ length: st.p2_count }, (_, i) => {
+                  const q = String(i + 1), o = ans.p2?.[q] || {};
+                  return `<div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; font-size:12px;"><strong style="width:42px;">C.${q}:</strong>
+                    ${['a', 'b', 'c', 'd'].map((sub) => {
+                      const sv = o[sub], cur = sv === true ? 'T' : sv === false ? 'F' : sv === 'MULTI' ? 'M' : '';
+                      return `<select class="form-control er-p2" data-q="${q}" data-sub="${sub}" style="width:auto; padding:3px 5px; font-size:11.5px;">
+                        <option value="" ${cur === '' ? 'selected' : ''}>${sub}:-</option>
+                        <option value="T" ${cur === 'T' ? 'selected' : ''}>${sub}:Đ</option>
+                        <option value="F" ${cur === 'F' ? 'selected' : ''}>${sub}:S</option>
+                        <option value="M" ${cur === 'M' ? 'selected' : ''}>${sub}:Đúp</option>
+                      </select>`;
+                    }).join('')}</div>`;
+                }).join('')}
+              </div>
+            </div>` : ''}
+            ${st.p3_count > 0 ? `<div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(105px, 1fr)); gap:6px;">
+              ${Array.from({ length: st.p3_count }, (_, i) => {
+                const q = String(i + 1);
+                return `<div><label style="font-size:11px; font-weight:700;">TLN Câu ${q}</label><input class="form-control code-mono er-p3" data-q="${q}" style="padding:4px 6px;" value="${NP.esc(ans.p3?.[q] || '')}" /></div>`;
+              }).join('')}
+            </div>` : ''}
+          </div>
+        </div>
+      </div>`,
       footerHtml: `
-        ${imgs?.sheetDataUrl ? `<button class="btn btn-soft" id="er-dl-img">${NP.icon('download', 'ico-sm')} Tải ảnh phiếu</button>` : ''}
-        <button class="btn btn-outline" onclick="window.NP.closeModal()">Đóng</button>
-        <button class="btn btn-primary" id="er-save">${NP.icon('check', 'ico-sm')} Tính lại &amp; Lưu</button>`
+        <button class="btn btn-soft btn-sm" id="er-share">${NP.icon('share', 'ico-sm')} Chia sẻ</button>
+        <button class="btn btn-danger-soft btn-sm" id="er-del">${NP.icon('trash', 'ico-sm')} Xóa</button>
+        <button class="btn btn-primary btn-sm" id="er-save">${NP.icon('check', 'ico-sm')} Tính lại &amp; Lưu</button>`
     });
 
-    const dlBtn = document.getElementById('er-dl-img');
-    if (dlBtn && imgs?.sheetDataUrl) {
-      dlBtn.onclick = () => {
-        const a = document.createElement('a');
-        a.href = imgs.sheetDataUrl;
-        a.download = `PhieuCham_${rec.student_full_name || rec.sbd_scanned || rec.id.slice(0, 6)}.jpg`;
-        a.click();
-      };
-    }
-
+    document.getElementById('er-share').onclick = () => { NP.closeModal(); openShareResultsModal([rec.id]); };
+    document.getElementById('er-del').onclick = async () => {
+      if (!confirm('Xóa kết quả tờ phiếu này?')) return;
+      await NP.rpc('rpc_omr_delete_result', { p_token: NP.state.session.token, p_result_id: rec.id });
+      await NP.OMR.ImageVault.remove(rec.id);
+      NP.closeModal(); NP.toast('Đã xóa phiếu.', 'success'); renderCurrentView();
+    };
     document.getElementById('er-save').onclick = async () => {
-      document.querySelectorAll('.er-p1').forEach((sel) => { ans.p1 = ans.p1 || {}; ans.p1[sel.dataset.q] = sel.value; });
-      document.querySelectorAll('.er-p3').forEach((inp) => { ans.p3 = ans.p3 || {}; ans.p3[inp.dataset.q] = inp.value.trim(); });
+      ans.p1 = ans.p1 || {}; ans.p2 = ans.p2 || {}; ans.p3 = ans.p3 || {};
+      document.querySelectorAll('.er-p1').forEach((sel) => { ans.p1[sel.dataset.q] = sel.value; });
+      document.querySelectorAll('.er-p2').forEach((sel) => {
+        const q = sel.dataset.q, sub = sel.dataset.sub, v = sel.value;
+        ans.p2[q] = ans.p2[q] || {};
+        ans.p2[q][sub] = v === 'T' ? true : v === 'F' ? false : v === 'M' ? 'MULTI' : null;
+      });
+      document.querySelectorAll('.er-p3').forEach((inp) => { ans.p3[inp.dataset.q] = inp.value.trim(); });
+
       const newCode = document.getElementById('er-code').value;
       const p4Score = Number(document.getElementById('er-p4').value) || 0;
-      const graded = NP.OMR.gradeScannedSheet({ p1: ans.p1 || {}, p2: ans.p2 || {}, p3: ans.p3 || {}, examCode: newCode }, s.answer_keys || {}, st, newCode);
+      const graded = NP.OMR.gradeScannedSheet({ p1: ans.p1, p2: ans.p2, p3: ans.p3, examCode: newCode }, s.answer_keys || {}, st, newCode);
       const total = Math.round((graded.total_score + p4Score) * 100) / 100;
+      const pv = document.getElementById('er-student').value;
 
       try {
         await NP.rpc('rpc_omr_save_result', {
           p_token: NP.state.session.token,
           p_payload: {
-            id: rec.id,
-            session_id: s.id,
-            student_id: document.getElementById('er-student').value || null,
+            id: rec.id, session_id: s.id,
+            student_id: pv.startsWith('s:') ? pv.slice(2) : null,
+            roster_student_id: pv.startsWith('r:') ? pv.slice(2) : null,
             student_name_manual: document.getElementById('er-name').value.trim(),
-            exam_code_scanned: newCode,
-            answers_json: ans,
-            score_p1: graded.score_p1,
-            score_p2: graded.score_p2,
-            score_p3: graded.score_p3,
-            score_p4: p4Score,
+            exam_code_scanned: newCode, answers_json: ans,
+            score_p1: graded.score_p1, score_p2: graded.score_p2, score_p3: graded.score_p3, score_p4: p4Score,
             total_score: total
           }
         });
-        NP.closeModal();
-        NP.toast(`Đã cập nhật! Điểm mới: ${total}`, 'success');
-        renderCurrentView();
+        NP.closeModal(); NP.toast(`Đã cập nhật! Điểm mới: ${total}`, 'success'); renderCurrentView();
       } catch (err) { NP.toast(err.message, 'error'); }
     };
   }
 
-  function openShareResultsModal(ids) {
-    NP.openModal({
-      title: `Chia sẻ / Xuất ${ids.length} phiếu bài làm đã chấm`,
-      icon: 'download',
-      bodyHtml: `
-        <div style="display:flex; flex-direction:column; gap:10px;">
-          <button class="btn btn-soft btn-block" id="sh-img" style="justify-content:flex-start; padding:12px 16px;">${NP.icon('download', 'ico-sm')} Chia sẻ / Tải file ảnh (.JPG)</button>
-          <button class="btn btn-soft btn-block" id="sh-zip" style="justify-content:flex-start; padding:12px 16px;">${NP.icon('download', 'ico-sm')} Chia sẻ / Tải file nén (.ZIP chứa tất cả ảnh)</button>
-          <button class="btn btn-primary btn-block" id="sh-pdf" style="justify-content:flex-start; padding:12px 16px;">${NP.icon('printer', 'ico-sm')} Chia sẻ / Xuất file PDF (Mỗi phiếu 1 trang A4)</button>
-        </div>`,
-      footerHtml: `<button class="btn btn-outline" onclick="window.NP.closeModal()">Thoát</button>`
-    });
-
-    document.getElementById('sh-img').onclick = async () => {
-      NP.closeModal();
-      const first = await NP.OMR.ImageVault.get(ids[0]);
-      if (!first?.sheetDataUrl) return NP.toast('Không tìm thấy ảnh cục bộ trên thiết bị này.', 'warn');
-      const a = document.createElement('a'); a.href = first.sheetDataUrl; a.download = `PhieuCham_${ids[0].slice(0, 6)}.jpg`; a.click();
-      NP.toast('Đã tải ảnh phiếu bài làm!', 'success');
-    };
-
-    document.getElementById('sh-zip').onclick = async () => {
-      NP.closeModal();
-      await exportOmrZip(ids);
-    };
-
-    document.getElementById('sh-pdf').onclick = async () => {
-      NP.closeModal();
-      await exportOmrPdf(ids);
-    };
-  }
-
-  async function exportOmrZip(ids) {
-    if (typeof window.JSZip === 'undefined') return NP.toast('JSZip đang tải.', 'warn');
-    const zip = new window.JSZip();
-    let cnt = 0;
-    for (const id of ids) {
-      const rec = OMR_UI.results.find((r) => r.id === id);
-      const imgs = await NP.OMR.ImageVault.get(id);
-      if (imgs?.sheetDataUrl) {
-        const name = (rec?.student_full_name || rec?.student_name_manual || rec?.sbd_scanned || id.slice(0, 6)).replace(/[^\w\u00C0-\u1EF9]+/g, '_');
-        zip.file(`${String(cnt + 1).padStart(2, '0')}_${name}_${rec?.total_score ?? 0}d.jpg`, dataUrlToBase64(imgs.sheetDataUrl), { base64: true });
-        cnt++;
-      }
-    }
-    if (!cnt) return NP.toast('Không có ảnh phiếu cục bộ nào trong máy này để nén.', 'warn');
-    const blob = await zip.generateAsync({ type: 'blob' });
-    downloadBlob(blob, `PhieuCham_${OMR_UI.curSession.title.replace(/\s+/g, '_')}.zip`);
-    NP.toast(`Đã tải gói ZIP gồm ${cnt} ảnh bài đã chấm!`, 'success');
-  }
-
-  async function exportOmrPdf(ids) {
-    const printRoot = document.getElementById('print-root');
-    if (!printRoot) return;
-    const pages = [];
-    for (const id of ids) {
-      const imgs = await NP.OMR.ImageVault.get(id);
-      if (imgs?.sheetDataUrl) {
-        pages.push(`<div class="pdf-student-page" style="padding:0; margin:0; text-align:center;"><img src="${imgs.sheetDataUrl}" style="width:100%; height:auto; display:block;" /></div>`);
-      }
-    }
-    if (!pages.length) return NP.toast('Không tìm thấy ảnh bài đã chấm trên máy này.', 'warn');
-    const stId = 'np-cv1239-print-style';
-    let stEl = document.getElementById(stId);
-    if (!stEl) { stEl = document.createElement('style'); stEl.id = stId; document.head.appendChild(stEl); }
-    stEl.textContent = `@media print { @page { size: A4 portrait; margin: 0mm; } }`;
-    printRoot.innerHTML = pages.join('');
-    setTimeout(() => window.print(), 250);
-    window.addEventListener('afterprint', () => { printRoot.innerHTML = ''; stEl.textContent = ''; }, { once: true });
-  }
-
-  // ===================================================================
-  // 6. MỤC 4: XUẤT EXCEL CHUẨN 100% STT VNEDU & ĐẨY GOOGLE SHEETS
-  // ===================================================================
   function openExportHubModal() {
-    const s = OMR_UI.curSession;
-    const allIds = OMR_UI.results.map((r) => r.id);
+    const s = OMR_UI.curSession, allIds = OMR_UI.results.map((r) => r.id);
     NP.openModal({
-      title: `Xuất kết quả kỳ chấm: ${s.title}`,
-      icon: 'download',
+      title: `Xuất & Chia sẻ kết quả: ${s.title}`, icon: 'download',
       bodyHtml: `
-        <div class="info-banner teal">${NP.icon('sheet', 'ico-sm')}<div>Xuất Excel sẽ giữ chính xác <strong>100% thứ tự STT sổ điểm vnEdu</strong> theo từng lớp (có thêm 1 sheet riêng cho các phiếu học sinh quên tô SBD chưa gắn tên).</div></div>
-        <div style="display:flex; flex-direction:column; gap:10px;">
-          <button class="btn btn-primary btn-block" id="exp-omr-xls">${NP.icon('download', 'ico-sm')} Xuất Bảng điểm Excel chuẩn 100% STT vnEdu</button>
-          <button class="btn btn-soft btn-block" id="exp-omr-gsheet">${NP.icon('sheet', 'ico-sm')} Đẩy bảng điểm sang Google Sheets</button>
-          <button class="btn btn-outline btn-block" id="exp-omr-pdf" ${allIds.length ? '' : 'disabled'}>${NP.icon('printer', 'ico-sm')} Xuất PDF tất cả ${allIds.length} tờ phiếu đã chấm</button>
-          <button class="btn btn-outline btn-block" id="exp-omr-zip" ${allIds.length ? '' : 'disabled'}>${NP.icon('download', 'ico-sm')} Tải gói .ZIP tất cả ảnh đã chấm</button>
+        <div class="info-banner teal">${NP.icon('sheet', 'ico-sm')}<div>Tự ánh xạ ngược từ SBD 8 số / vnEdu về đúng <strong>100% STT sổ điểm vnEdu</strong> theo từng lớp. Xuất PDF đóng gói trực tiếp file A4 gửi thẳng Zalo lưu hồ sơ thanh tra.</div></div>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <button class="btn btn-primary btn-block" id="exp-omr-xls-pro">${NP.icon('chart', 'ico-sm')} Xuất Excel Phân tích + Biểu đồ (Chuẩn vnEdu)</button>
+          <button class="btn btn-soft btn-block" id="exp-omr-xls">${NP.icon('download', 'ico-sm')} Xuất Bảng điểm Excel gọn (100% STT vnEdu)</button>
+          <button class="btn btn-soft btn-block" id="exp-omr-pdf" ${allIds.length ? '' : 'disabled'}>${NP.icon('share', 'ico-sm')} Chia sẻ / Tải PDF gộp tất cả ${allIds.length} bài (→ Zalo)</button>
+          <button class="btn btn-outline btn-block" id="exp-omr-zip" ${allIds.length ? '' : 'disabled'}>${NP.icon('download', 'ico-sm')} Tải gói .ZIP tất cả ảnh bài chấm</button>
+          <button class="btn btn-outline btn-block" id="exp-omr-gsheet">${NP.icon('sheet', 'ico-sm')} Đẩy bảng điểm sang Google Sheets</button>
         </div>`,
-      footerHtml: `<button class="btn btn-outline" onclick="window.NP.closeModal()">Đóng</button>`
+      footerHtml: `<button class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Đóng</button>`
     });
-
-    document.getElementById('exp-omr-xls').onclick = () => { NP.closeModal(); exportOmrExcelVnEdu(); };
-    document.getElementById('exp-omr-gsheet').onclick = () => { NP.closeModal(); pushOmrGoogleSheet(); };
-    document.getElementById('exp-omr-pdf').onclick = () => { NP.closeModal(); exportOmrPdf(allIds); };
-    document.getElementById('exp-omr-zip').onclick = () => { NP.closeModal(); exportOmrZip(allIds); };
+    document.getElementById('exp-omr-xls-pro').onclick = () => { NP.closeModal(); if (window.NP_V35_EXCEL?.exportOmrAnalyticsExcel) window.NP_V35_EXCEL.exportOmrAnalyticsExcel(); else NP.OMR_CAM.exportOmrExcelVnEdu(s, OMR_UI.results); };
+    document.getElementById('exp-omr-xls').onclick = () => { NP.closeModal(); NP.OMR_CAM.exportOmrExcelVnEdu(s, OMR_UI.results); };
+    document.getElementById('exp-omr-pdf').onclick = () => { NP.closeModal(); NP.OMR_CAM.exportOrSharePdf(s, OMR_UI.results, allIds); };
+    document.getElementById('exp-omr-zip').onclick = () => { NP.closeModal(); NP.OMR_CAM.exportOrShareZip(s, OMR_UI.results, allIds); };
+    document.getElementById('exp-omr-gsheet').onclick = () => { NP.closeModal(); NP.OMR_CAM.pushOmrGoogleSheet(s, OMR_UI.results); };
   }
 
-  function exportOmrExcelVnEdu() {
-    if (typeof window.XLSX === 'undefined') return NP.toast('Thư viện Excel đang tải.', 'warn');
-    const s = OMR_UI.curSession;
-    const wb = window.XLSX.utils.book_new();
-    const resByStuId = {};
-    OMR_UI.results.forEach((r) => { if (r.student_id) resByStuId[r.student_id] = r; });
-
-    const targetIds = new Set(s.target_class_ids || []);
-    const classes = (NP.state.classes || []).filter((c) => !targetIds.size || targetIds.has(c.id));
-    const allStudents = (NP.state.students || []).filter((st) => !st.is_archived);
-
-    classes.forEach((cls) => {
-      const clsStu = allStudents.filter((st) => st.class_id === cls.id).sort((a, b) => a.order_index - b.order_index);
-      const rows = clsStu.map((st) => {
-        const r = resByStuId[st.id];
-        return {
-          'STT': st.order_index,
-          'Mã học sinh (vnEdu)': st.vnedu_code,
-          'Họ và tên đệm': st.last_name,
-          'Tên': st.first_name,
-          'Lớp': cls.code,
-          'Mã đề': r ? r.exam_code_scanned : '',
-          'Điểm tổng': r ? Number(r.total_score) : '',
-          'Phần I': r ? Number(r.score_p1) : '',
-          'Phần II': r ? Number(r.score_p2) : '',
-          'Phần III': r ? Number(r.score_p3) : '',
-          'Tự luận (P.IV)': r ? Number(r.score_p4 || 0) : ''
-        };
-      });
-      window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(rows), cls.code.slice(0, 31));
-    });
-
-    const unmatched = OMR_UI.results.filter((r) => !r.student_id);
-    if (unmatched.length) {
-      const uRows = unmatched.map((r, i) => ({
-        'STT': i + 1, 'SBD quét được': r.sbd_scanned, 'Tên ghi tay': r.student_name_manual,
-        'Mã đề': r.exam_code_scanned, 'Điểm tổng': Number(r.total_score),
-        'P1': Number(r.score_p1), 'P2': Number(r.score_p2), 'P3': Number(r.score_p3), 'P4': Number(r.score_p4 || 0)
-      }));
-      window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(uRows), 'ChuaGanTen');
-    }
-
-    window.XLSX.writeFile(wb, `BangDiem_OMR_vnEdu_${s.title.replace(/\s+/g, '_')}.xlsx`);
-    NP.toast('Đã xuất bảng điểm OMR Excel chuẩn 100% STT vnEdu!', 'success');
-  }
-
-  async function pushOmrGoogleSheet() {
-    const hook = NP.state?.session?.user?.google_sheet_webhook;
-    if (!hook) return NP.toast('Thầy gắn link Web App Google Sheets ở mục "Tài khoản & Drive" trước nhé!', 'warn');
-    const headers = ['STT', 'Lớp', 'Mã vnEdu', 'Họ và tên', 'SBD', 'Mã đề', 'Điểm tổng', 'P1', 'P2', 'P3', 'Tự luận'];
-    const rows = OMR_UI.results.map((r, i) => [
-      r.order_index || (i + 1), r.class_code || '', r.vnedu_code || '',
-      r.student_full_name || r.student_name_manual || '', r.sbd_scanned, r.exam_code_scanned,
-      Number(r.total_score), Number(r.score_p1), Number(r.score_p2), Number(r.score_p3), Number(r.score_p4 || 0)
-    ]);
-    try {
-      await NP.pushToGoogleSheet(hook, `OMR_${OMR_UI.curSession.title}`, headers, rows);
-      NP.toast('Đã đẩy toàn bộ điểm chấm phiếu sang Google Sheets!', 'success');
-    } catch (err) { NP.toast(err.message, 'error'); }
-  }
-
-  // ===================================================================
-  // 7. MỤC 5 & 6: THỐNG KÊ PHỔ ĐIỂM & CẤU HÌNH KỲ CHẤM
-  // ===================================================================
   function renderStatsView(container) {
     const scores = OMR_UI.results.map((r) => Number(r.total_score)).filter((n) => !isNaN(n));
-    const avg = scores.length ? (scores.reduce((a, b) => a + b, 0) / scores.length).toFixed(2) : '—';
-    const max = scores.length ? Math.max(...scores).toFixed(2) : '—';
-    const min = scores.length ? Math.min(...scores).toFixed(2) : '—';
+    const avgNum = scores.length ? (scores.reduce((a, b) => a + b, 0) / scores.length) : NaN;
+    const avg = !isNaN(avgNum) ? avgNum.toFixed(2) : '—', max = scores.length ? Math.max(...scores).toFixed(2) : '—', min = scores.length ? Math.min(...scores).toFixed(2) : '—';
     const g = scores.filter((x) => x >= 8).length, k = scores.filter((x) => x >= 6.5 && x < 8).length;
     const d = scores.filter((x) => x >= 5 && x < 6.5).length, y = scores.filter((x) => x < 5).length;
     const p = (n) => (scores.length ? Math.round((n / scores.length) * 100) : 0);
 
     container.innerHTML = `
-      ${renderHubHeader(`Thống kê phổ điểm — ${OMR_UI.curSession.title}`, true)}
+      ${renderHubHeader(`Thống kê & Đồ thị Phổ điểm — ${OMR_UI.curSession.title}`, true)}
       <div class="stats-grid">
         <div class="stat-card"><div class="stat-ico teal">${NP.icon('fileText', 'ico-lg')}</div><div><div class="stat-num">${scores.length}</div><div class="stat-label">Phiếu đã chấm</div></div></div>
         <div class="stat-card"><div class="stat-ico warm">${NP.icon('chart', 'ico-lg')}</div><div><div class="stat-num">${avg}</div><div class="stat-label">Điểm trung bình</div></div></div>
         <div class="stat-card"><div class="stat-ico success">${NP.icon('check', 'ico-lg')}</div><div><div class="stat-num">${max}</div><div class="stat-label">Điểm cao nhất</div></div></div>
         <div class="stat-card"><div class="stat-ico danger">${NP.icon('alert', 'ico-lg')}</div><div><div class="stat-num">${min}</div><div class="stat-label">Điểm thấp nhất</div></div></div>
       </div>
-      <div class="card"><div class="card-body">
-        <strong style="display:block; margin-bottom:10px;">Phân loại học lực</strong>
-        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
-          <span class="badge badge-success">Giỏi (≥8): ${g} (${p(g)}%)</span>
+      <div class="card" style="margin-bottom:10px;"><div class="card-body">
+        <strong style="display:block; margin-bottom:8px; font-size:13.5px;">Phân loại học lực (Thông tư 22)</strong>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+          <span class="badge badge-success">Tốt (≥8): ${g} (${p(g)}%)</span>
           <span class="badge badge-teal">Khá (6.5–7.9): ${k} (${p(k)}%)</span>
           <span class="badge badge-warm">Đạt (5.0–6.4): ${d} (${p(d)}%)</span>
           <span class="badge badge-danger">Chưa đạt (&lt;5): ${y} (${p(y)}%)</span>
         </div>
-        <div style="height:14px; border-radius:999px; overflow:hidden; display:flex; background:#EEF5F8;">
+        <div style="height:12px; border-radius:999px; overflow:hidden; display:flex; background:#EEF5F8;">
           <div style="width:${p(g)}%; background:var(--success);"></div>
           <div style="width:${p(k)}%; background:var(--primary);"></div>
           <div style="width:${p(d)}%; background:#F59E0B;"></div>
           <div style="width:${p(y)}%; background:var(--danger);"></div>
         </div>
       </div></div>
-    `;
+      <div class="card">
+        <div class="card-header"><strong>Đồ thị Phổ điểm (10 khoảng điểm)</strong><span class="badge badge-teal">N = ${scores.length}</span></div>
+        <div class="card-body">${scores.length ? NP.OMR_CAM.buildScoreHistogramSvg(scores, avgNum) : '<div style="text-align:center; padding:18px; color:var(--text-muted); font-size:13px;">Chấm ít nhất 1 phiếu để hiển thị đồ thị phổ điểm.</div>'}</div>
+      </div>`;
     document.getElementById('btn-omr-nav-back').onclick = () => { OMR_UI.view = 'hub'; renderCurrentView(); };
   }
 
   function renderConfigView(container) {
-    const s = OMR_UI.curSession;
-    const st = getStruct(s);
-    const selCls = new Set(s.target_class_ids || []);
-
+    const s = OMR_UI.curSession, st = getStruct(s), selCls = new Set(s.target_class_ids || []);
     container.innerHTML = `
-      ${renderHubHeader(`Cấu hình kỳ chấm & Lớp học`, true)}
+      ${renderHubHeader(`Cấu hình kỳ chấm & Định danh`, true)}
       <div class="card"><div class="card-body">
+        <div class="form-group"><label class="form-label">Tên kỳ chấm</label><input id="oc-title" class="form-control" value="${NP.esc(s.title)}" /></div>
         <div class="form-grid-3">
-          <div class="form-group"><label class="form-label">Tên kỳ chấm</label><input id="oc-title" class="form-control" value="${NP.esc(s.title)}" /></div>
-          <div class="form-group"><label class="form-label">Môn học</label><input id="oc-sub" class="form-control" value="${NP.esc(s.subject)}" /></div>
-          <div class="form-group"><label class="form-label">Khối</label><input id="oc-grade" class="form-control" type="number" value="${s.grade}" /></div>
-        </div>
-        <div class="form-grid-4">
-          <div class="form-group"><label class="form-label">P1: Tổng số câu</label><input id="oc-p1c" class="form-control" type="number" value="${st.p1_count}" /></div>
-          <div class="form-group"><label class="form-label">P1: Điểm/câu</label><input id="oc-p1p" class="form-control" type="number" step="0.05" value="${st.p1_pts}" /></div>
-          <div class="form-group"><label class="form-label">P2: Số câu Đ/S</label><input id="oc-p2c" class="form-control" type="number" value="${st.p2_count}" /></div>
-          <div class="form-group"><label class="form-label">P3: Số câu TLN</label><input id="oc-p3c" class="form-control" type="number" value="${st.p3_count}" /></div>
-        </div>
-        <div class="form-grid-4">
-          <div class="form-group"><label class="form-label">P2: Đúng 1 ý</label><input id="oc-tf1" class="form-control" type="number" step="0.05" value="${st.p2_scale[0]}" /></div>
-          <div class="form-group"><label class="form-label">P2: Đúng 2 ý</label><input id="oc-tf2" class="form-control" type="number" step="0.05" value="${st.p2_scale[1]}" /></div>
-          <div class="form-group"><label class="form-label">P2: Đúng 3 ý</label><input id="oc-tf3" class="form-control" type="number" step="0.05" value="${st.p2_scale[2]}" /></div>
-          <div class="form-group"><label class="form-label">P2: Đúng 4 ý</label><input id="oc-tf4" class="form-control" type="number" step="0.05" value="${st.p2_scale[3]}" /></div>
-        </div>
-        <div class="form-grid-2">
-          <div class="form-group"><label class="form-label">P3: Điểm/câu TLN</label><input id="oc-p3p" class="form-control" type="number" step="0.05" value="${st.p3_pts}" /></div>
-          <div class="form-group"><label class="form-label">Link Google Drive đáp án Tự luận</label><input id="oc-drive" class="form-control" type="url" value="${NP.esc(s.essay_key_drive_url || '')}" /></div>
-        </div>
-        <div class="form-group">
-          <label class="form-label">Chọn lớp học để xuất sổ điểm vnEdu:</label>
-          <div class="class-pills" style="margin-bottom:0;">
-            ${(NP.state.classes || []).map((c) => `
-              <label class="class-pill ${selCls.has(c.id) ? 'active' : ''}" style="cursor:pointer;">
-                <input type="checkbox" class="oc-cls-chk" value="${c.id}" ${selCls.has(c.id) ? 'checked' : ''} style="display:none;" />
-                Lớp ${NP.esc(c.code)}
-              </label>`).join('')}
+          <div class="form-group"><label class="form-label">Môn thi</label>${buildSubjectSelectHtml('oc-sub', s.subject)}</div>
+          <div class="form-group"><label class="form-label">Khối</label><select id="oc-grade" class="form-control"><option value="12" ${s.grade == 12 ? 'selected' : ''}>Khối 12</option><option value="11" ${s.grade == 11 ? 'selected' : ''}>Khối 11</option><option value="10" ${s.grade == 10 ? 'selected' : ''}>Khối 10</option></select></div>
+          <div class="form-group"><label class="form-label">Đọc tên học sinh</label>
+            <select id="oc-idmode" class="form-control">
+              <option value="auto" ${st.id_mode === 'auto' ? 'selected' : ''}>Tự động (SBD &amp; vnEdu)</option>
+              <option value="sbd" ${st.id_mode === 'sbd' ? 'selected' : ''}>SBD 8 số riêng (GK/CK)</option>
+              <option value="vnedu" ${st.id_mode === 'vnedu' ? 'selected' : ''}>8 số cuối vnEdu</option>
+            </select>
           </div>
         </div>
-        <label class="switch-row" style="margin-bottom:14px;"><span><strong>Quét Số báo danh</strong></span><input type="checkbox" id="oc-sbd" ${st.scan_sbd ? 'checked' : ''} /></label>
-        <button class="btn btn-primary" id="oc-save">${NP.icon('check', 'ico-sm')} Lưu cấu hình kỳ chấm</button>
-      </div></div>
-    `;
+        ${buildHierarchyFormHtml('oc', st)}
+        <div class="form-group"><label class="form-label">Link Google Drive đáp án Tự luận</label><input id="oc-drive" class="form-control" type="url" value="${NP.esc(s.essay_key_drive_url || '')}" placeholder="https://drive.google.com/..." /></div>
+        <div class="form-group">
+          <label class="form-label">Chọn lớp xuất sổ điểm vnEdu:</label>
+          <div class="class-pills" style="margin-bottom:0;">
+            ${(NP.state.classes || []).map((c) => `<label class="class-pill ${selCls.has(c.id) ? 'active' : ''}" style="cursor:pointer;"><input type="checkbox" class="oc-cls-chk" value="${c.id}" ${selCls.has(c.id) ? 'checked' : ''} style="display:none;" />Lớp ${NP.esc(c.code)}</label>`).join('')}
+          </div>
+        </div>
+        <button class="btn btn-primary btn-sm" id="oc-save" style="margin-top:8px;">${NP.icon('check', 'ico-sm')} Lưu cấu hình kỳ chấm</button>
+      </div></div>`;
 
     document.getElementById('btn-omr-nav-back').onclick = () => { OMR_UI.view = 'hub'; renderCurrentView(); };
+    bindSubjectOtherPrompt('oc-sub');
+    bindHierarchyLiveCalc('oc');
     container.querySelectorAll('.oc-cls-chk').forEach((c) => { c.onchange = () => c.closest('label').classList.toggle('active', c.checked); });
     document.getElementById('oc-save').onclick = async () => {
+      const idMode = document.getElementById('oc-idmode').value;
+      const p1c = Number(document.getElementById('oc-p1c').value) || 0, p1p = Number(document.getElementById('oc-p1p').value) || 0.25;
+      const p2c = Number(document.getElementById('oc-p2c').value) || 0, p3c = Number(document.getElementById('oc-p3c').value) || 0;
+      const p3p = Number(document.getElementById('oc-p3p').value) || 0.5, tf4 = Number(document.getElementById('oc-tf4').value) || 1.0;
       const payload = {
-        id: s.id,
-        title: document.getElementById('oc-title').value.trim() || s.title,
-        subject: document.getElementById('oc-sub').value.trim() || s.subject,
+        id: s.id, title: document.getElementById('oc-title').value.trim() || s.title,
+        subject: document.getElementById('oc-sub').value || s.subject,
         grade: Number(document.getElementById('oc-grade').value) || 12,
+        id_mode: idMode,
         target_class_ids: [...document.querySelectorAll('.oc-cls-chk:checked')].map((c) => c.value),
         essay_key_drive_url: document.getElementById('oc-drive').value.trim(),
         structure_config: {
-          parts: ['I', 'II', 'III', 'IV'],
-          p1_count: Number(document.getElementById('oc-p1c').value) || 0,
-          p1_pts: Number(document.getElementById('oc-p1p').value) || 0.25,
-          p2_count: Number(document.getElementById('oc-p2c').value) || 0,
-          p2_scale: [
-            Number(document.getElementById('oc-tf1').value) || 0.1,
-            Number(document.getElementById('oc-tf2').value) || 0.25,
-            Number(document.getElementById('oc-tf3').value) || 0.5,
-            Number(document.getElementById('oc-tf4').value) || 1.0
-          ],
-          p3_count: Number(document.getElementById('oc-p3c').value) || 0,
-          p3_pts: Number(document.getElementById('oc-p3p').value) || 0.5,
-          p4_max: 3.0,
-          scan_sbd: document.getElementById('oc-sbd').checked
+          parts: ['I', 'II', 'III', 'IV'], p1_count: p1c, p1_pts: p1p, p2_count: p2c,
+          p2_scale: [Number(document.getElementById('oc-tf1').value) || 0.1, Number(document.getElementById('oc-tf2').value) || 0.25, Number(document.getElementById('oc-tf3').value) || 0.5, tf4],
+          p3_count: p3c, p3_pts: p3p, p4_max: Math.max(0, Math.round((10 - (p1c * p1p + p2c * tf4 + p3c * p3p)) * 100) / 100),
+          scan_sbd: true, id_mode: idMode
         }
       };
       try {
         await NP.rpc('rpc_omr_save_session', { p_token: NP.state.session.token, p_payload: payload });
-        Object.assign(s, payload);
-        NP.toast('Đã lưu cấu hình kỳ chấm phiếu!', 'success');
-        OMR_UI.view = 'hub';
-        renderCurrentView();
+        Object.assign(s, payload); NP.toast('Đã lưu cấu hình kỳ chấm phiếu!', 'success'); OMR_UI.view = 'hub'; renderCurrentView();
       } catch (err) { NP.toast(err.message, 'error'); }
     };
   }
+
+  // Cầu nối chuẩn hóa dữ liệu cho v35-excel-analytics.js (Excel Phân tích + Phân tích câu hỏi)
+  window.NP_V35_OMR_PRO = {
+    __loaded: true,
+    version: '4.0',
+    getCurrentSession: () => OMR_UI.curSession || { id: 'omr', title: 'Kỳ chấm CV 1239', subject: 'Vật lí' },
+    getCurrentScans: () => {
+      const s = OMR_UI.curSession, st = getStruct(s);
+      return (OMR_UI.results || []).map((r) => {
+        const ans = r.answers_json || { p1: {}, p2: {}, p3: {} };
+        const graded = (NP.OMR && s) ? NP.OMR.gradeScannedSheet({ p1: ans.p1 || {}, p2: ans.p2 || {}, p3: ans.p3 || {}, examCode: r.exam_code_scanned }, s.answer_keys || {}, st, r.exam_code_scanned) : null;
+        return {
+          id: r.id, student_id: r.student_id, roster_student_id: r.roster_student_id,
+          student_name: r.student_full_name || r.student_name_manual || '',
+          vnedu_code: r.vnedu_code || '', sbd: r.exam_sbd || r.sbd_scanned || '',
+          class_code: r.class_code || '', order_index: r.order_index || 9999,
+          exam_code: r.exam_code_scanned || '',
+          score_p1: Number(r.score_p1 || 0), score_p2: Number(r.score_p2 || 0),
+          score_p3: Number(r.score_p3 || 0), score_p4: Number(r.score_p4 || 0),
+          total_score: Number(r.total_score || 0),
+          graded_detail: graded ? { p1: graded.p1Detail, p2: graded.p2Detail, p3: graded.p3Detail } : null
+        };
+      });
+    },
+    getAllStudents: async () => (NP.Roster ? NP.Roster.getCombinedStudentsForOmr() : (NP.state?.students || []))
+  };
 
   NP.Modules.omr = { render };
 })();
