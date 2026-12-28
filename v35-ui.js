@@ -1,29 +1,32 @@
 // =====================================================================
-// NGỌC PHÚ PHYSICS — v35-ui.js (v4.1 International Edition)
-// 1. Khôi phục thanh chọn 4 chủ đề giao diện (Ngọc lam / Tím / Lục bảo / Tối)
-//    trên cả Máy tính lẫn Điện thoại + Menu Avatar di động
-// 2. Nút Quay về CỨNG ở góc trên-phải (ngang hàng nút tác vụ) trên MỌI TRANG
-// 3. Nút Quay về ẢO Vector SVG ở góc dưới-phải (chỉ icon, không chữ) hiện
-//    2 giây khi kéo/lăn nhẹ màn hình trên CẢ MÁY TÍNH & ĐIỆN THOẠI
-// 4. Lịch sử điều hướng thông minh + Mật độ gọn Mobile + In iframe cô lập
+// NGỌC PHÚ PHYSICS — v35-ui.js (v4.2 International Edition)
+// 1. Dọn sạch thanh 4 nút chủ đề trùng lặp cũ; thay bằng 1 nút Bảng màu
+//    mở hộp thẻ UI mini xem trước 4 chủ đề (Ngọc lam / Tím / Lục bảo / Tối)
+// 2. Nút Cài đặt App (PWA) gọn trên Topbar & trong Menu Avatar di động
+// 3. Nút cứng Quay về nhỏ gọn đặt sát lề phải mọi trang + Nút ảo SVG
+//    góc dưới-phải hiện 2 giây khi kéo/lăn chuột ở cả PC & Mobile
+// 4. Lịch sử điều hướng thông minh + Động cơ in sạch iframe cô lập
 // =====================================================================
 
 (function () {
   if (window.NP_V35 && window.NP_V35.__loaded) return;
 
   const SVG = {
+    palette: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="1.15" fill="currentColor" stroke="none"/><circle cx="17.5" cy="10.5" r="1.15" fill="currentColor" stroke="none"/><circle cx="8.5" cy="7.5" r="1.15" fill="currentColor" stroke="none"/><circle cx="6.5" cy="12.5" r="1.15" fill="currentColor" stroke="none"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.75 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"/></svg>`,
+    check: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
+    download: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`,
     sidebar: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="9" y1="4" x2="9" y2="20"/></svg>`,
     back: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>`,
     arrowUp: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>`,
-    settings: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
+    settings: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
     logout: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>`
   };
 
   const THEMES = [
-    { id: 'teal', cls: 't-teal', title: 'Phòng Lab Ngọc lam' },
-    { id: 'indigo', cls: 't-indigo', title: 'Tím Học thuật' },
-    { id: 'emerald', cls: 't-emerald', title: 'Xanh Lục bảo' },
-    { id: 'dark', cls: 't-dark', title: 'Chế độ Tối' }
+    { id: 'teal', name: 'Ngọc lam', bar: '#07A4B5', bg: '#F4F9FB', accent: '#0E5A6D' },
+    { id: 'indigo', name: 'Tím xanh', bar: '#4F46E5', bg: '#F5F6FC', accent: '#312E81' },
+    { id: 'emerald', name: 'Lục bảo', bar: '#059669', bg: '#F2FAF7', accent: '#064E3B' },
+    { id: 'dark', name: 'Chế độ tối', bar: '#1E293B', bg: '#0F172A', accent: '#22D3EE' }
   ];
 
   const NAV_HISTORY = [];
@@ -38,14 +41,20 @@
     catch (e) { return 'teal'; }
   }
 
+  function syncThemeUi(themeId) {
+    const t = themeId || getActiveTheme();
+    document.querySelectorAll('.v4-tp-card').forEach((card) => {
+      card.classList.toggle('active', card.dataset.tpTheme === t);
+    });
+  }
+
   function applyTheme(id) {
-    if (window.NP && typeof window.NP.setTheme === 'function') {
-      window.NP.setTheme(id);
-    } else {
+    if (window.NP && typeof window.NP.setTheme === 'function') window.NP.setTheme(id);
+    else {
       document.documentElement.setAttribute('data-theme', id);
       try { localStorage.setItem('np_theme_v3', id); } catch (e) {}
-      document.querySelectorAll('[data-np-theme]').forEach((b) => b.classList.toggle('active', b.dataset.npTheme === id));
     }
+    syncThemeUi(id);
   }
 
   function recordCurrentTab() {
@@ -75,10 +84,7 @@
       return;
     }
     const nativeBtn = findNativeBackButton();
-    if (nativeBtn) {
-      nativeBtn.click();
-      return;
-    }
+    if (nativeBtn) { nativeBtn.click(); return; }
     if (window.NP?.state?.session?.role === 'teacher' && typeof window.NP.renderTeacherShell === 'function') {
       const cur = window.NP.state.teacherTab;
       let prev = null;
@@ -101,13 +107,49 @@
   }
 
   // ===================================================================
-  // 1. KHÔI PHỤC 4 CHỦ ĐỀ GIAO DIỆN TRÊN TOPBAR & MENU AVATAR DI ĐỘNG
+  // 1. MỘT NÚT BẢNG MÀU TINH GỌN (MỞ THẺ 4 CHỦ ĐỀ) + CÀI ĐẶT APP PWA
   // ===================================================================
-  function buildThemePillHtml() {
-    const active = getActiveTheme();
-    return `<div class="v4-theme-pill" id="v4-theme-pill" title="Đổi chủ đề giao diện">
-      ${THEMES.map((t) => `<button type="button" class="v4-theme-dot ${t.cls} ${active === t.id ? 'active' : ''}" data-np-theme="${t.id}" title="${t.title}" aria-label="${t.title}"></button>`).join('')}
-    </div>`;
+  function ensureThemePopover() {
+    let pop = document.getElementById('v4-theme-popover');
+    if (pop) return pop;
+    pop = document.createElement('div');
+    pop.id = 'v4-theme-popover';
+    pop.className = 'v4-theme-popover no-print';
+    pop.innerHTML = `
+      <div class="v4-tp-title">Chọn chủ đề giao diện</div>
+      <div class="v4-tp-grid">
+        ${THEMES.map((t) => `
+          <button type="button" class="v4-tp-card" data-tp-theme="${t.id}">
+            <span class="v4-tp-check">${SVG.check}</span>
+            <div class="v4-tp-preview" style="background:${t.bg};">
+              <div class="v4-tp-prev-top" style="background:${t.bar};"></div>
+              <div class="v4-tp-prev-body">
+                <span class="v4-tp-prev-pill" style="background:${t.accent};"></span>
+                <span class="v4-tp-prev-dot" style="background:${t.bar};"></span>
+              </div>
+            </div>
+            <div class="v4-tp-name">${t.name}</div>
+          </button>`).join('')}
+      </div>
+    `;
+    document.body.appendChild(pop);
+
+    pop.querySelectorAll('.v4-tp-card').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        applyTheme(btn.dataset.tpTheme);
+        pop.classList.remove('open');
+      };
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!pop.classList.contains('open')) return;
+      if (pop.contains(e.target) || (e.target.closest && e.target.closest('#v4-theme-trigger'))) return;
+      pop.classList.remove('open');
+    });
+
+    syncThemeUi(getActiveTheme());
+    return pop;
   }
 
   function enhanceTopbarThemesAndAvatar() {
@@ -126,25 +168,43 @@
     const right = topbar.querySelector('.topbar-right');
     if (!right) return;
 
-    const legacyPill = right.querySelector('.theme-switcher-pill:not(#v4-theme-pill)');
-    if (legacyPill) legacyPill.remove();
+    // Xóa sạch mọi thanh 4 nút chủ đề cũ nếu còn sót trong cache
+    document.querySelectorAll('.theme-switcher-pill, #theme-switcher-pill, .v4-theme-pill, #v4-theme-pill').forEach((el) => el.remove());
 
-    if (!right.querySelector('#v4-theme-pill')) {
-      const temp = document.createElement('div');
-      temp.innerHTML = buildThemePillHtml();
-      const pill = temp.firstElementChild;
+    // Nút Cài đặt App (PWA) gọn — chỉ hiển thị khi chưa chạy dạng App độc lập và được trình duyệt hỗ trợ
+    const canInstallNow = !!window.__NP_INSTALL_PROMPT__;
+    if (!right.querySelector('#v4-pwa-install-btn')) {
+      const pwaBtn = document.createElement('button');
+      pwaBtn.id = 'v4-pwa-install-btn';
+      pwaBtn.type = 'button';
+      pwaBtn.className = 'v4-pwa-btn';
+      pwaBtn.title = 'Cài đặt ứng dụng';
+      pwaBtn.style.display = (canInstallNow && !(window.NP?.isStandalonePwa && window.NP.isStandalonePwa())) ? 'inline-flex' : 'none';
+      pwaBtn.innerHTML = `${SVG.download}<span>Cài App</span>`;
+      pwaBtn.onclick = () => window.NP?.promptInstallPwa && window.NP.promptInstallPwa();
       const userPill = right.querySelector('.user-pill');
-      if (userPill) right.insertBefore(pill, userPill);
-      else right.insertBefore(pill, right.firstChild);
+      right.insertBefore(pwaBtn, userPill || right.firstChild);
+    }
 
-      pill.querySelectorAll('[data-np-theme]').forEach((btn) => {
-        btn.onclick = (e) => { e.stopPropagation(); applyTheme(btn.dataset.npTheme); };
-      });
-    } else {
-      const cur = getActiveTheme();
-      right.querySelectorAll('#v4-theme-pill [data-np-theme]').forEach((b) => {
-        b.classList.toggle('active', b.dataset.npTheme === cur);
-      });
+    // Thay toàn bộ 4 nút cũ bằng đúng 1 nút Bảng màu hiện đại
+    if (!right.querySelector('#v4-theme-trigger')) {
+      const trig = document.createElement('button');
+      trig.id = 'v4-theme-trigger';
+      trig.type = 'button';
+      trig.className = 'v4-theme-trigger';
+      trig.title = 'Đổi chủ đề giao diện';
+      trig.setAttribute('aria-label', 'Đổi chủ đề giao diện');
+      trig.innerHTML = `${SVG.palette}<span class="v4-cur-swatch"></span>`;
+      trig.onclick = (e) => {
+        e.stopPropagation();
+        const dd = document.getElementById('v35-avatar-dropdown');
+        if (dd) dd.classList.remove('open');
+        const pop = ensureThemePopover();
+        syncThemeUi(getActiveTheme());
+        pop.classList.toggle('open');
+      };
+      const userPill = right.querySelector('.user-pill');
+      right.insertBefore(trig, userPill || right.firstChild);
     }
 
     if (topbar.dataset.v35TopbarReady === '1') return;
@@ -153,7 +213,7 @@
     const userTrigger = right.querySelector('.user-pill');
     let settingsBtn = null, logoutBtn = null;
     [...right.querySelectorAll('button')].forEach((b) => {
-      if ((userTrigger && userTrigger.contains(b)) || b.closest('#v4-theme-pill')) return;
+      if ((userTrigger && userTrigger.contains(b)) || b.id === 'v4-theme-trigger' || b.id === 'v4-pwa-install-btn') return;
       const t = ((b.textContent || '') + ' ' + (b.title || '') + ' ' + (b.id || '')).toLowerCase();
       if (t.includes('thoát') || t.includes('logout')) {
         logoutBtn = b;
@@ -182,6 +242,8 @@
       if (window.innerWidth > 860) return;
       e.preventDefault();
       e.stopPropagation();
+      const pop = document.getElementById('v4-theme-popover');
+      if (pop) pop.classList.remove('open');
 
       const u = window.NP?.state?.session?.user || {};
       const isStu = window.NP?.state?.session?.role === 'student';
@@ -189,25 +251,18 @@
       const subTxt = isStu
         ? `Lớp ${u.class_code || ''} • ${u.vnedu_code || ''}`
         : `${u.school_name || 'Giáo viên'}${u.subject_specialty ? ' • ' + u.subject_specialty : ''}`;
-      const curT = getActiveTheme();
 
       dd.innerHTML = `
         <div class="v35-av-head">
           <div class="v35-av-name">${window.NP ? window.NP.esc(name) : name}</div>
           <div class="v35-av-sub">${window.NP ? window.NP.esc(subTxt) : subTxt}</div>
         </div>
-        <div class="v35-av-themes">
-          <span style="font-size:12px;font-weight:700;color:var(--text-sub);">Chủ đề</span>
-          <div style="display:flex;gap:6px;">
-            ${THEMES.map((t) => `<button type="button" class="v4-theme-dot ${t.cls} ${curT === t.id ? 'active' : ''}" data-dd-theme="${t.id}" title="${t.title}" style="width:22px;height:22px;"></button>`).join('')}
-          </div>
-        </div>
+        ${!(window.NP?.isStandalonePwa && window.NP.isStandalonePwa()) ? `<button type="button" class="v35-av-item" id="v35-av-pwa">${SVG.download}<span>Cài đặt ứng dụng</span></button>` : ''}
         ${settingsBtn ? `<button type="button" class="v35-av-item" id="v35-av-acc">${SVG.settings}<span>${isStu ? 'Đổi mật khẩu' : 'Tài khoản &amp; Drive'}</span></button>` : ''}
         ${logoutBtn ? `<button type="button" class="v35-av-item danger" id="v35-av-out">${SVG.logout}<span>Đăng xuất</span></button>` : ''}
       `;
-      dd.querySelectorAll('[data-dd-theme]').forEach((b) => {
-        b.onclick = () => { applyTheme(b.dataset.ddTheme); dd.classList.remove('open'); };
-      });
+      const pwaB = dd.querySelector('#v35-av-pwa');
+      if (pwaB) pwaB.onclick = () => { dd.classList.remove('open'); window.NP?.promptInstallPwa && window.NP.promptInstallPwa(); };
       const accBtn = dd.querySelector('#v35-av-acc');
       if (accBtn) accBtn.onclick = () => { dd.classList.remove('open'); settingsBtn.click(); };
       const outBtn = dd.querySelector('#v35-av-out');
@@ -278,7 +333,7 @@
   }
 
   // ===================================================================
-  // 3. NÚT QUAY VỀ CỨNG TRÊN-PHẢI MỌI TRANG & NÉN MẬT ĐỘ KPI/HUB
+  // 3. NÚT CỨNG QUAY VỀ NHỎ GỌN SÁT LỀ PHẢI TRÊN MỌI TRANG
   // ===================================================================
   function enhancePageHeaderBackAndLayouts() {
     const main = document.querySelector('#teacher-main, #student-main, .main-content');
@@ -314,7 +369,6 @@
     const nativeTopBack = document.getElementById('btn-omr-nav-back') || document.getElementById('btn-back-exam-list');
     if (nativeTopBack) nativeTopBack.style.display = 'none';
 
-    // Gắn Nút Quay về cứng hiện đại vào góc trên-phải của .page-header trên MỌI TRANG
     const hdr = main.querySelector('.page-header');
     if (hdr && !hdr.querySelector('.v4-top-back-btn')) {
       let tr = hdr.querySelector('.toolbar-right');
@@ -326,7 +380,7 @@
       const backBtn = document.createElement('button');
       backBtn.type = 'button';
       backBtn.className = 'v4-top-back-btn';
-      backBtn.title = 'Quay về trang trước';
+      backBtn.title = 'Quay về';
       backBtn.innerHTML = `${SVG.back}<span>Quay về</span>`;
       backBtn.onclick = goBackSmart;
       tr.appendChild(backBtn);
@@ -334,7 +388,7 @@
   }
 
   // ===================================================================
-  // 4. NÚT QUAY VỀ ẢO VECTOR SVG GÓC DƯỚI-PHẢI (HIỆN 2S TRÊN CẢ PC & MOBILE)
+  // 4. NÚT QUAY VỀ ẢO SVG GÓC DƯỚI-PHẢI (HIỆN 2S TRÊN CẢ PC & MOBILE)
   // ===================================================================
   function ensureThumbDock() {
     let dock = document.getElementById('v4-thumb-dock');
@@ -372,7 +426,6 @@
       }
     };
 
-    // Kích hoạt mượt trên CẢ Máy tính (lăn chuột wheel, kéo cuộn, phím mũi tên) lẫn Điện thoại (vuốt tay)
     document.addEventListener('scroll', triggerDock, { passive: true, capture: true });
     window.addEventListener('wheel', triggerDock, { passive: true });
     window.addEventListener('touchmove', triggerDock, { passive: true });
@@ -551,7 +604,7 @@
     const obs = new MutationObserver((mutations) => {
       for (const m of mutations) {
         const t = m.target;
-        if (t && t.closest && t.closest('#v4-thumb-dock, #v35-avatar-dropdown, #v35-print-iframe, #global-copyright-footer, .toast-container')) {
+        if (t && t.closest && t.closest('#v4-thumb-dock, #v35-avatar-dropdown, #v4-theme-popover, #v35-print-iframe, #global-copyright-footer, .toast-container')) {
           return;
         }
       }
@@ -568,8 +621,9 @@
 
   window.NP_V35 = {
     __loaded: true,
-    version: '4.1',
+    version: '4.2',
     applyAll,
+    syncThemeUi,
     goBackSmart,
     printHtmlClean,
     syncCustomDockHtml(html) { customDockHtml = html || ''; }
