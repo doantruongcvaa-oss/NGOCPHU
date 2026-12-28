@@ -1,12 +1,14 @@
 // =====================================================================
-// NGỌC PHÚ PHYSICS v4.1 — BƯỚC 6.1: roster-hybrid.js
-// Danh bạ Trường dùng chung + Bộ đệm Offline (~76 KB) cho đa giáo viên:
-// - Sửa triệt để lỗi sparse array ("Cannot read properties of undefined
-//   (reading 'toUpperCase')") khi nạp file .xls xuất từ vnEdu
-// - Hỗ trợ đọc chuẩn ngày sinh dạng số Excel lẫn dd/mm/yyyy
-// - Ghép SBD 8 số từ file PDF phòng thi (giữ nguyên lớp theo mã vnEdu)
-// - Thêm nút Xuất file Excel tổng hợp toàn trường (Mã vnEdu + SBD 8 số)
-// - Tiêu đề ngắn gọn, dễ dùng cho giáo viên mới
+// NGỌC PHÚ PHYSICS v4.2 — BƯỚC 7.3A: roster-hybrid.js
+// Danh bạ toàn trường + Bộ đệm Offline (~76 KB) cho đa giáo viên:
+// 1. Sửa triệt để lỗi trống cột SBD khi xuất Excel:
+//    - Bộ đọc PDF thông minh đa bố cục (chuẩn hóa NFC, hỗ trợ cột Giới
+//      tính, ngày sinh 1-2 chữ số, lớp 10A1..12C12, SBD 6-8 số)
+//    - Tự đối chiếu & ghép SBD 4 tầng ngay trên trình duyệt (bỏ dấu,
+//      không lệch NFC/NFD macOS) rồi cập nhật thẳng theo mã vnEdu lên
+//      Supabase & bộ đệm Offline
+// 2. Nạp file Excel .xls/.xlsx an toàn 100% (defval: '', chống sparse)
+// 3. Xuất file Excel tổng hợp toàn trường tự giãn độ rộng cột đẹp mắt
 // =====================================================================
 
 (function () {
@@ -28,6 +30,8 @@
     byVnedu8: new Map(),
     byVneduFull: new Map(),
     byNameDob: new Map(),
+    byNameCls: new Map(),
+    byNameOnly: new Map(),
     classesMap: new Map(),
     syncPromise: null
   };
@@ -42,13 +46,17 @@
     return d.length >= 8 ? d.slice(-8) : d.padStart(8, '0');
   }
 
+  function nfc(s) {
+    try { return String(s == null ? '' : s).normalize('NFC'); }
+    catch (e) { return String(s == null ? '' : s); }
+  }
+
   function compactName(s) {
-    return NP.removeAccents(String(s || '')).replace(/[^a-z0-9]/g, '');
+    return NP.removeAccents(nfc(s)).replace(/[^a-z0-9]/g, '');
   }
 
   function normDob(s) {
     if (s == null || s === '') return '';
-    // Xử lý ngày sinh dạng số serial Excel (VD: 40073 -> 17/09/2009)
     if (typeof s === 'number' && s > 20000 && s < 60000) {
       const utc = new Date(Math.round((s - 25569) * 86400 * 1000));
       if (!isNaN(utc.getTime())) {
@@ -57,12 +65,12 @@
         return `${dd}/${mm}/${utc.getUTCFullYear()}`;
       }
     }
-    const raw = String(s).trim();
+    const raw = nfc(s).trim();
     if (/^\d{5}$/.test(raw)) {
       const num = Number(raw);
       if (num > 20000 && num < 60000) return normDob(num);
     }
-    const m = raw.match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+    const m = raw.match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
     if (!m) return raw;
     const dd = m[1].padStart(2, '0');
     const mm = m[2].padStart(2, '0');
@@ -72,13 +80,13 @@
 
   function unpackRow(arr) {
     if (!Array.isArray(arr)) return arr;
-    const ho = String(arr[6] || '').trim();
-    const ten = String(arr[7] || '').trim();
+    const ho = nfc(arr[6] || '').trim();
+    const ten = nfc(arr[7] || '').trim();
     const vnedu = digitsOnly(arr[3]);
     return {
       roster_id: arr[0] || null,
       order_index: Number(arr[1]) || 1,
-      class_code: String(arr[2] || '').trim().toUpperCase(),
+      class_code: nfc(arr[2] || '').trim().toUpperCase(),
       vnedu_code: vnedu,
       vnedu_last8: arr[4] ? String(arr[4]) : last8(vnedu),
       exam_sbd: digitsOnly(arr[5]),
@@ -86,8 +94,8 @@
       first_name: ten,
       full_name: `${ho} ${ten}`.trim(),
       dob_text: normDob(arr[8]),
-      exam_room: String(arr[9] || '').trim(),
-      status_note: String(arr[10] || '').trim()
+      exam_room: nfc(arr[9] || '').trim(),
+      status_note: nfc(arr[10] || '').trim()
     };
   }
 
@@ -112,6 +120,8 @@
     RSTATE.byVnedu8.clear();
     RSTATE.byVneduFull.clear();
     RSTATE.byNameDob.clear();
+    RSTATE.byNameCls.clear();
+    RSTATE.byNameOnly.clear();
     RSTATE.classesMap.clear();
 
     const addMap = (map, key, obj) => {
@@ -121,10 +131,14 @@
     };
 
     for (const st of RSTATE.students) {
+      const cName = compactName(st.full_name || `${st.last_name} ${st.first_name}`);
       if (st.exam_sbd && st.exam_sbd.length >= 6) addMap(RSTATE.bySbd8, last8(st.exam_sbd), st);
       if (st.vnedu_last8) addMap(RSTATE.byVnedu8, st.vnedu_last8, st);
       if (st.vnedu_code) RSTATE.byVneduFull.set(st.vnedu_code, st);
-      if (st.full_name && st.dob_text) addMap(RSTATE.byNameDob, `${compactName(st.full_name)}|${st.dob_text}`, st);
+      if (cName && st.dob_text) addMap(RSTATE.byNameDob, `${cName}|${normDob(st.dob_text)}`, st);
+      if (cName && st.class_code) addMap(RSTATE.byNameCls, `${cName}|${st.class_code}`, st);
+      if (cName) addMap(RSTATE.byNameOnly, cName, st);
+
       if (st.class_code) {
         if (!RSTATE.classesMap.has(st.class_code)) {
           const gm = st.class_code.match(/^(\d{2})/);
@@ -309,7 +323,7 @@
   }
 
   // ===================================================================
-  // 3. ĐỌC EXCEL (.XLS/.XLSX VNEDU & SBD) — FIX 100% LỖI SPARSE ARRAY
+  // 3. ĐỌC EXCEL (.XLS/.XLSX) AN TOÀN 100% — KHÔNG BAO GIỜ LỖI SPARSE
   // ===================================================================
   async function parseExcelRosterFile(file) {
     if (typeof window.XLSX === 'undefined') {
@@ -320,13 +334,12 @@
     let hasAnySbd = false;
 
     wb.SheetNames.forEach((snRaw) => {
-      const sn = String(snRaw || '').trim();
+      const sn = nfc(snRaw || '').trim();
       if (!sn) return;
       if (/^ToanTruong/i.test(sn) && wb.SheetNames.length > 2) return;
 
       const ws = wb.Sheets[snRaw];
       if (!ws) return;
-      // defval: '' ngăn tuyệt đối sparse array gây undefined!
       const rows = window.XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
       let gvcn = '';
       let colMap = null;
@@ -336,8 +349,7 @@
         const r = rows[ri];
         if (!Array.isArray(r) || !r.length) continue;
 
-        // Dùng Array.from thay cho .map để đảm bảo không bao giờ có phần tử undefined
-        const cells = Array.from(r, (c) => String(c == null ? '' : c).trim());
+        const cells = Array.from(r, (c) => nfc(c == null ? '' : c).trim());
         for (let ci = 0; ci < cells.length; ci++) {
           const t = cells[ci] || '';
           if (t && t.toUpperCase().includes('GIÁO VIÊN CHỦ NHIỆM')) {
@@ -381,7 +393,6 @@
           if (colMap.cls >= 0 && cells[colMap.cls]) cls = String(cells[colMap.cls]).toUpperCase();
           room = colMap.room >= 0 ? (cells[colMap.room] || '') : '';
           note = colMap.note >= 0 ? (cells[colMap.note] || '') : '';
-          // Trường hợp file vnEdu gộp "Họ và tên" nhưng cột Tên nằm kế bên
           if (ho && !ten && colMap.ho >= 0 && colMap.ten < 0 && cells[colMap.ho + 1] && !/\d/.test(cells[colMap.ho + 1])) {
             ten = cells[colMap.ho + 1];
           }
@@ -428,6 +439,9 @@
     return { sheets, hasAnySbd, total: sheets.reduce((s, x) => s + x.students.length, 0) };
   }
 
+  // ===================================================================
+  // 4. ĐỌC PDF PHÒNG THI ĐA BỐ CỤC + GHÉP SBD 4 TẦNG NGAY TRÊN TRÌNH DUYỆT
+  // ===================================================================
   let pdfjsPromise = null;
   function ensurePdfJs() {
     if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
@@ -447,6 +461,54 @@
     return pdfjsPromise;
   }
 
+  function parseStudentLineFromPdf(rawLine, curRoom) {
+    const line = nfc(rawLine).replace(/\s+/g, ' ').trim();
+    if (!line || line.length < 12) return null;
+
+    const dobMatch = line.match(/\b(\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{4})\b/);
+    if (!dobMatch) return null;
+    const dob = normDob(dobMatch[1]);
+    const dobIdx = dobMatch.index;
+
+    const beforeDob = line.slice(0, dobIdx).trim();
+    const afterDob = line.slice(dobIdx + dobMatch[0].length).trim();
+
+    let sbd = '', vnedu = '';
+    const numMatches = [...beforeDob.matchAll(/\b(\d{6,12})\b/g)];
+    if (!numMatches.length) return null;
+
+    let sbdEndIdx = 0;
+    for (const nm of numMatches) {
+      const tok = nm[1];
+      if (tok.length >= 9 && !vnedu) vnedu = tok;
+      else if (tok.length >= 6 && tok.length <= 8 && !sbd) {
+        sbd = tok;
+        sbdEndIdx = nm.index + tok.length;
+      }
+    }
+    if (!sbd) return null;
+
+    let namePart = beforeDob.slice(sbdEndIdx).trim();
+    namePart = namePart.replace(/\b\d{9,12}\b/g, ' ');
+    namePart = namePart.replace(/\b(nam|nữ|nu)\b$/i, '').trim();
+    namePart = namePart.replace(/\s+/g, ' ').trim();
+    if (namePart.length < 3) return null;
+
+    const clsM = afterDob.match(/\b(1[012][A-ZĐ]\d{1,2})\b/i) || beforeDob.match(/\b(1[012][A-ZĐ]\d{1,2})\b/i);
+    const cls = clsM ? clsM[1].toUpperCase() : '';
+    const note = /nghỉ\s*học|bỏ\s*học|vắng/i.test(afterDob) ? 'NGHỈ HỌC' : '';
+
+    return {
+      exam_sbd: sbd,
+      vnedu_code: vnedu,
+      full_name: namePart,
+      dob_text: dob,
+      class_code: cls,
+      exam_room: curRoom || '',
+      status_note: note
+    };
+  }
+
   async function parsePdfSbdFiles(fileList, onProgress) {
     const pdfjs = await ensurePdfJs();
     const files = Array.from(fileList || []);
@@ -462,10 +524,10 @@
         const content = await page.getTextContent();
         const buckets = [];
         for (const it of content.items || []) {
-          const str = String(it.str || '').trim();
+          const str = nfc(it.str || '').trim();
           if (!str) continue;
-          const y = Math.round(it.transform[5] / 3) * 3, x = it.transform[4];
-          let b = buckets.find((k) => Math.abs(k.y - y) <= 4);
+          const y = it.transform[5], x = it.transform[4];
+          let b = buckets.find((k) => Math.abs(k.y - y) <= 3.6);
           if (!b) { b = { y, items: [] }; buckets.push(b); }
           b.items.push({ x, str });
         }
@@ -475,20 +537,13 @@
         for (const b of buckets) {
           b.items.sort((a, c) => a.x - c.x);
           const line = b.items.map((x) => x.str).join(' ').replace(/\s+/g, ' ').trim();
-          const rm = line.match(/Phòng\s*số\s*:?\s*(\d+)/i);
-          if (rm) { room = rm[1].padStart(2, '0'); continue; }
+          const rm = line.match(/Ph[òo]ng\s*(?:thi|s[ốo]|kt)?\s*[:.\-]?\s*(\d{1,3})\b/i);
+          if (rm && line.length < 60) { room = rm[1].padStart(2, '0'); continue; }
 
-          const m = line.match(/^\d{1,2}\s+(\d{8})\s+(.+?)\s+(\d{2}\/\d{2}\/\d{4})\s+(1[012][A-Z]\d)\s*(.*)$/i);
-          if (m && !seenSbd.has(m[1])) {
-            seenSbd.add(m[1]);
-            records.push({
-              exam_sbd: m[1],
-              full_name: m[2].replace(/\s+/g, ' ').trim(),
-              dob_text: normDob(m[3]),
-              class_code: m[4].toUpperCase(),
-              exam_room: room,
-              status_note: /nghỉ\s*học/i.test(m[5] || '') ? 'NGHỈ HỌC' : ''
-            });
+          const rec = parseStudentLineFromPdf(line, room);
+          if (rec && !seenSbd.has(rec.exam_sbd)) {
+            seenSbd.add(rec.exam_sbd);
+            records.push(rec);
           }
         }
       }
@@ -496,9 +551,86 @@
     return records;
   }
 
+  function mergePdfRecordsIntoLocalRoster(pdfRecs) {
+    rebuildIndexes();
+    const enrichedForCloud = [];
+    const unmatchedForFallback = [];
+    let matchedCount = 0;
+
+    for (const rec of pdfRecs) {
+      let target = null;
+      const cName = compactName(rec.full_name);
+      const nDob = normDob(rec.dob_text);
+      const cls = String(rec.class_code || '').toUpperCase();
+      const sbdGrade = /^(10|11|12)/.test(rec.exam_sbd) ? rec.exam_sbd.slice(0, 2) : '';
+
+      if (rec.vnedu_code && RSTATE.byVneduFull.has(rec.vnedu_code)) {
+        target = RSTATE.byVneduFull.get(rec.vnedu_code);
+      }
+      if (!target && cName && nDob) {
+        const hits = RSTATE.byNameDob.get(`${cName}|${nDob}`) || [];
+        if (hits.length === 1) target = hits[0];
+        else if (hits.length > 1) {
+          target = hits.find((h) => cls && h.class_code === cls) ||
+                   hits.find((h) => sbdGrade && h.class_code.startsWith(sbdGrade)) ||
+                   hits[0];
+        }
+      }
+      if (!target && cName && cls) {
+        const hits = RSTATE.byNameCls.get(`${cName}|${cls}`) || [];
+        if (hits.length === 1) target = hits[0];
+      }
+      if (!target && cName) {
+        const hits = RSTATE.byNameOnly.get(cName) || [];
+        const inGrade = sbdGrade ? hits.filter((h) => h.class_code.startsWith(sbdGrade)) : hits;
+        if (inGrade.length === 1) target = inGrade[0];
+      }
+
+      if (target) {
+        target.exam_sbd = rec.exam_sbd;
+        if (rec.exam_room) target.exam_room = rec.exam_room;
+        if (rec.status_note) target.status_note = rec.status_note;
+        matchedCount++;
+        enrichedForCloud.push({
+          order_index: target.order_index,
+          class_code: target.class_code,
+          vnedu_code: target.vnedu_code,
+          exam_sbd: target.exam_sbd,
+          last_name: target.last_name,
+          first_name: target.first_name,
+          full_name: target.full_name,
+          dob_text: target.dob_text,
+          exam_room: target.exam_room || '',
+          status_note: target.status_note || ''
+        });
+      } else {
+        unmatchedForFallback.push(rec);
+      }
+    }
+
+    if (matchedCount > 0) {
+      rebuildIndexes();
+      saveCacheToStorage();
+    }
+    return { matchedCount, enrichedForCloud, unmatchedForFallback };
+  }
+
   // ===================================================================
-  // 4. XUẤT EXCEL TỔNG HỢP TOÀN TRƯỜNG (VNEDU + SBD 8 SỐ) & GÓI OFFLINE
+  // 5. XUẤT EXCEL TỔNG HỢP TOÀN TRƯỜNG (ĐỦ SBD 8 SỐ + GIÃN CỘT ĐẸP)
   // ===================================================================
+  function autoWidthSheet(ws, rowsObj) {
+    if (!ws || !rowsObj.length) return;
+    const keys = Object.keys(rowsObj[0]);
+    ws['!cols'] = keys.map((k) => {
+      let maxLen = k.length + 2;
+      for (let i = 0; i < Math.min(rowsObj.length, 300); i++) {
+        const v = String(rowsObj[i][k] ?? '');
+        if (v.length + 2 > maxLen) maxLen = v.length + 2;
+      }
+      return { wch: Math.min(34, Math.max(8, maxLen)) };
+    });
+  }
+
   function exportSchoolRosterExcel() {
     if (typeof window.XLSX === 'undefined') return NP.toast('Thư viện Excel đang tải.', 'warn');
     const list = RSTATE.students.length ? RSTATE.students : getCombinedStudentsForOmr();
@@ -523,7 +655,10 @@
       'Ghi chú': s.status_note || ''
     });
 
-    window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(sortedAll.map(toRow)), 'ToanTruong');
+    const allRows = sortedAll.map(toRow);
+    const wsAll = window.XLSX.utils.json_to_sheet(allRows);
+    autoWidthSheet(wsAll, allRows);
+    window.XLSX.utils.book_append_sheet(wb, wsAll, 'ToanTruong');
 
     const byCls = new Map();
     sortedAll.forEach((s) => {
@@ -532,12 +667,16 @@
       byCls.get(c).push(s);
     });
     [...byCls.keys()].sort().forEach((c) => {
-      window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(byCls.get(c).map(toRow)), c.slice(0, 31));
+      const cRows = byCls.get(c).map(toRow);
+      const wsC = window.XLSX.utils.json_to_sheet(cRows);
+      autoWidthSheet(wsC, cRows);
+      window.XLSX.utils.book_append_sheet(wb, wsC, c.slice(0, 31));
     });
 
+    const sbdCount = sortedAll.filter((x) => x.exam_sbd && x.exam_sbd.length >= 6).length;
     const fname = `DanhBa_ToanTruong_${sortedAll.length}HS_vnEdu_SBD.xlsx`;
     window.XLSX.writeFile(wb, fname);
-    NP.toast(`Đã xuất file Excel tổng hợp ${sortedAll.length} học sinh (${byCls.size} lớp)!`, 'success');
+    NP.toast(`Đã xuất ${sortedAll.length} HS (${byCls.size} lớp • ${sbdCount} có SBD)!`, sbdCount ? 'success' : 'warn');
   }
 
   function exportOfflineJson() {
@@ -592,14 +731,14 @@
   }
 
   // ===================================================================
-  // 5. HỘP THOẠI DANH BẠ TRƯỜNG (NGẮN GỌN, DỄ HIỂU, ĐỒNG BỘ 1 CHẠM)
+  // 6. HỘP THOẠI DANH BẠ TOÀN TRƯỜNG (NGẮN GỌN, ĐỒNG BỘ 1 CHẠM)
   // ===================================================================
   async function openSchoolRosterModal(onAfterSync) {
     NP.openModal({
       title: 'Danh bạ toàn trường',
       icon: 'users',
       size: 'lg',
-      bodyHtml: `<div style="text-align:center; padding:24px;"><div class="spinner-ring" style="margin:0 auto 10px;"></div><div style="font-size:13px; color:var(--text-sub);">Đang kiểm tra danh bạ trường...</div></div>`
+      bodyHtml: `<div style="text-align:center; padding:24px;"><div class="spinner-ring" style="margin:0 auto 10px;"></div><div style="font-size:13px; color:var(--text-sub);">Đang tải danh bạ...</div></div>`
     });
 
     await syncFromCloud(false);
@@ -608,8 +747,8 @@
 
     const sum = getSummary();
     const classes = (meta && Array.isArray(meta.classes) && meta.classes.length) ? meta.classes : sum.classes;
-    const totalSt = meta ? meta.total_students : sum.total_students;
-    const withSbd = meta ? meta.with_sbd_count : sum.with_sbd_count;
+    const totalSt = Math.max(meta ? (meta.total_students || 0) : 0, sum.total_students);
+    const withSbd = Math.max(meta ? (meta.with_sbd_count || 0) : 0, sum.with_sbd_count);
     const myClassCodes = new Set((NP.state.classes || []).map((c) => String(c.code).toUpperCase()));
 
     NP.openModal({
@@ -621,7 +760,7 @@
           ${NP.icon('cloudCheck', 'ico-sm')}
           <div>
             <strong>${NP.esc(meta?.school_name || sum.school_name)}</strong> • <strong>${totalSt} học sinh</strong> (${classes.length} lớp) • Có SBD: <strong>${withSbd}/${totalSt}</strong><br/>
-            Đã lưu Offline trên máy này: <strong>${sum.total_students} HS</strong> (chấm Camera không cần mạng).
+            Đệm Offline trên máy: <strong>${sum.total_students} HS</strong> (${sum.with_sbd_count} SBD).
           </div>
         </div>
 
@@ -633,7 +772,7 @@
 
         <div id="rtab-pick">
           ${!classes.length ? `
-            <div class="info-banner warm">Chưa có danh bạ trường. Mở tab <strong>2. Nạp Excel / PDF</strong> để tải lên 1 lần dùng chung.</div>
+            <div class="info-banner warm">Chưa có danh bạ trường. Mở tab <strong>2. Nạp Excel / PDF</strong> để nạp 1 lần dùng chung.</div>
           ` : `
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
               <strong style="font-size:13px;">Chọn lớp cần đồng bộ:</strong>
@@ -647,11 +786,13 @@
             <div class="sheet-pick-grid" id="r-cls-grid">
               ${classes.map((c) => {
                 const picked = myClassCodes.has(String(c.class_code).toUpperCase());
+                const locCls = RSTATE.classesMap.get(String(c.class_code).toUpperCase());
+                const sbdShow = Math.max(c.sbd_count || 0, locCls ? locCls.sbd_count : 0);
                 return `<label class="sheet-pick-item ${picked ? 'selected' : ''}">
                   <input type="checkbox" class="r-cls-chk" value="${NP.esc(c.class_code)}" data-grade="${c.grade || 12}" ${picked ? 'checked' : ''} />
                   <div>
                     <strong>Lớp ${NP.esc(c.class_code)}</strong>
-                    <div style="font-size:11.5px; color:var(--text-sub);">${c.student_count} HS • SBD: ${c.sbd_count || 0}</div>
+                    <div style="font-size:11.5px; color:var(--text-sub);">${c.student_count} HS • SBD: ${sbdShow}</div>
                   </div>
                 </label>`;
               }).join('')}
@@ -669,16 +810,16 @@
             <input id="r-inp-xls" class="form-control" type="file" accept=".xls,.xlsx" />
           </div>
           <div class="form-group">
-            <label class="form-label">Bước 2 (nếu thi tập trung): Nạp các file PDF phòng thi có SBD 8 số</label>
+            <label class="form-label">Bước 2: Nạp các file PDF phòng kiểm tra để ghép SBD 8 số</label>
             <input id="r-inp-pdf" class="form-control" type="file" accept=".pdf" multiple />
-            <p class="form-hint">Tự ghép SBD theo Họ tên + Ngày sinh, giữ nguyên lớp gốc.</p>
+            <p class="form-hint">Chọn cùng lúc nhiều file PDF (Khối 10, 11, 12). Hệ thống tự chuẩn hóa tiếng Việt &amp; ghép SBD theo Họ tên + Ngày sinh.</p>
           </div>
           <div id="r-upload-status" style="font-size:12.5px; font-weight:700; color:var(--primary-hover);"></div>
         </div>
 
         <div id="rtab-offline" style="display:none;">
           <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:10px;">
-            <button type="button" class="btn btn-primary btn-sm" id="btn-r-exp-xlsx">${NP.icon('download', 'ico-sm')} Tải Excel tổng hợp toàn trường (vnEdu + SBD)</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-r-exp-xlsx">${NP.icon('download', 'ico-sm')} Tải Excel tổng hợp toàn trường (${totalSt} HS • ${withSbd} SBD)</button>
             <button type="button" class="btn btn-soft btn-sm" id="btn-r-exp-json">${NP.icon('share', 'ico-sm')} Xuất / Gửi gói chấm Offline (.json)</button>
             <label class="btn btn-outline btn-sm" style="cursor:pointer; justify-content:center;">
               ${NP.icon('upload', 'ico-sm')} Nạp gói Offline (.json) vào máy này
@@ -760,7 +901,7 @@
           done += res.updated_count || 0;
         }
         await syncFromCloud(true);
-        NP.toast(`Đã nạp ${done} học sinh vào Danh bạ Trường!`, 'success');
+        NP.toast(`Đã nạp ${done} học sinh vào Danh bạ toàn trường!`, 'success');
         if (typeof onAfterSync === 'function') await onAfterSync();
         openSchoolRosterModal(onAfterSync);
       } catch (err) { stEl.textContent = ''; NP.toast(err.message, 'error'); }
@@ -771,18 +912,43 @@
       const files = e.target.files; if (!files || !files.length) return;
       const stEl = document.getElementById('r-upload-status');
       try {
-        const recs = await parsePdfSbdFiles(files, (msg) => { stEl.textContent = msg; });
-        if (!recs.length) throw new Error('Không đọc được dòng SBD 8 số nào từ file PDF.');
-        let matchedCnt = 0;
-        for (let i = 0; i < recs.length; i += 200) {
-          stEl.textContent = `Đang ghép SBD (${Math.min(i + 200, recs.length)}/${recs.length})...`;
-          const res = await NP.rpc('rpc_school_roster_upsert_bulk', {
-            p_token: NP.state.session.token, p_students: recs.slice(i, i + 200), p_sbd_only: true
-          });
-          matchedCnt += res.updated_count || 0;
+        if (!RSTATE.students.length) {
+          stEl.textContent = 'Đang tải danh bạ trường để đối chiếu...';
+          await syncFromCloud(true);
         }
+        const recs = await parsePdfSbdFiles(files, (msg) => { stEl.textContent = msg; });
+        if (!recs.length) throw new Error('Không tìm thấy dòng SBD 8 số nào trong file PDF vừa chọn.');
+
+        const merged = mergePdfRecordsIntoLocalRoster(recs);
+        stEl.textContent = `Đọc được ${recs.length} SBD • Đã khớp ${merged.matchedCount} HS. Đang lưu máy chủ...`;
+
+        let cloudSaved = 0;
+        for (let i = 0; i < merged.enrichedForCloud.length; i += 200) {
+          stEl.textContent = `Đang lưu SBD (${Math.min(i + 200, merged.enrichedForCloud.length)}/${merged.enrichedForCloud.length})...`;
+          const res = await NP.rpc('rpc_school_roster_upsert_bulk', {
+            p_token: NP.state.session.token,
+            p_students: merged.enrichedForCloud.slice(i, i + 200),
+            p_sbd_only: false
+          });
+          cloudSaved += res.updated_count || 0;
+        }
+        for (let i = 0; i < merged.unmatchedForFallback.length; i += 200) {
+          const res = await NP.rpc('rpc_school_roster_upsert_bulk', {
+            p_token: NP.state.session.token,
+            p_students: merged.unmatchedForFallback.slice(i, i + 200),
+            p_sbd_only: true
+          }).catch(() => ({ updated_count: 0 }));
+          cloudSaved += res.updated_count || 0;
+        }
+
         await syncFromCloud(true);
-        NP.toast(`Đã ghép thành công ${matchedCnt}/${recs.length} SBD từ PDF!`, 'success');
+        const myCodes = (NP.state.classes || []).map((c) => c.code).filter(Boolean);
+        if (myCodes.length) {
+          await NP.rpc('rpc_teacher_sync_classes_from_roster', {
+            p_token: NP.state.session.token, p_class_codes: myCodes
+          }).catch(() => {});
+        }
+        NP.toast(`Đã ghép thành công ${Math.max(merged.matchedCount, cloudSaved)}/${recs.length} SBD 8 số!`, 'success');
         if (typeof onAfterSync === 'function') await onAfterSync();
         openSchoolRosterModal(onAfterSync);
       } catch (err) { stEl.textContent = ''; NP.toast(err.message, 'error'); }
@@ -804,7 +970,7 @@
   }
 
   NP.Roster = {
-    version: '4.1',
+    version: '4.2',
     state: RSTATE,
     syncFromCloud,
     getSummary,
@@ -812,6 +978,7 @@
     matchCode,
     parseExcelRosterFile,
     parsePdfSbdFiles,
+    mergePdfRecordsIntoLocalRoster,
     exportSchoolRosterExcel,
     exportOfflineJson,
     importOfflineJsonFile,
