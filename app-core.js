@@ -1,7 +1,9 @@
 // =====================================================================
-// HỆ THỐNG KHẢO THÍ HYBRID "THẦY PHÚ VẬT LÝ" — V3 (app-core.js)
-// Đăng nhập/Đăng ký GV + Duyệt Admin, Vân tay/Face ID, Sidebar kiểu Gemini,
-// Thanh nổi 2 giây, Quản lý HS đa GV, Dọn sạch dữ liệu & Google Drive/Sheets
+// NGỌC PHÚ PHYSICS — v4.0: app-core.js (International Edition)
+// - Đăng nhập/Đăng ký GV + Duyệt Admin, Vân tay/Face ID, Sidebar kiểu Gemini
+// - Tích hợp Mô hình Lai Danh bạ Trường (vnEdu + SBD 8 số + Đệm Offline)
+// - Nhập Excel linh hoạt (tự nhận cả Mã vnEdu + SBD 8 số) & Đồng bộ 1 chạm
+// - Dọn sạch dữ liệu, Tài khoản & Google Drive/Sheets, Cổng Học sinh Mobile
 // =====================================================================
 
 (function () {
@@ -26,53 +28,19 @@
   };
   NP.state = state;
 
-  // Thanh điều hướng nổi ảo 2 giây khi cuộn trang
-  const ghostCtrl = { timer: null, hovering: false, bound: false };
-  function hideGhostDocks() {
-    if (ghostCtrl.hovering) return;
-    const l = document.getElementById('ghost-left-dock');
-    const b = document.getElementById('ghost-bottom-dock');
-    if (l) l.classList.remove('visible');
-    if (b) b.classList.remove('visible');
-  }
-  function triggerGhostDocks() {
-    if (!state.session || state.session.role !== 'teacher') return;
-    if (window.scrollY < 100) return hideGhostDocks();
-    const l = document.getElementById('ghost-left-dock');
-    const b = document.getElementById('ghost-bottom-dock');
-    if (l && l.innerHTML.trim()) l.classList.add('visible');
-    if (b && b.dataset.hasContent === '1') b.classList.add('visible');
-    if (ghostCtrl.timer) clearTimeout(ghostCtrl.timer);
-    if (!ghostCtrl.hovering) ghostCtrl.timer = setTimeout(hideGhostDocks, 2000);
-  }
-  function bindGhostDockListeners() {
-    if (ghostCtrl.bound) return;
-    ghostCtrl.bound = true;
-    window.addEventListener('scroll', triggerGhostDocks, { passive: true });
-    ['ghost-left-dock', 'ghost-bottom-dock'].forEach((id) => {
-      const el = document.getElementById(id);
-      if (!el) return;
-      el.addEventListener('mouseenter', () => { ghostCtrl.hovering = true; if (ghostCtrl.timer) clearTimeout(ghostCtrl.timer); });
-      el.addEventListener('mouseleave', () => { ghostCtrl.hovering = false; ghostCtrl.timer = setTimeout(hideGhostDocks, 1600); });
-      el.addEventListener('touchstart', () => {
-        ghostCtrl.hovering = true;
-        if (ghostCtrl.timer) clearTimeout(ghostCtrl.timer);
-        setTimeout(() => { ghostCtrl.hovering = false; ghostCtrl.timer = setTimeout(hideGhostDocks, 2000); }, 2500);
-      }, { passive: true });
-    });
-  }
-
   function parseHashExamCode() {
     const m = (window.location.hash || '').match(/^#\/thi\/([a-zA-Z0-9_-]+)/);
     return m ? m[1] : null;
   }
 
   NP.init = async function () {
-    bindGhostDockListeners();
     state.pendingExamCode = parseHashExamCode();
     window.addEventListener('hashchange', () => {
       const c = parseHashExamCode();
-      if (c) { state.pendingExamCode = c; if (state.session?.role === 'student') NP.openStudentExamLobby(c); }
+      if (c) {
+        state.pendingExamCode = c;
+        if (state.session?.role === 'student') NP.openStudentExamLobby(c);
+      }
     });
     const saved = NP.getSession();
     if (saved?.token) {
@@ -81,7 +49,10 @@
         state.session = { token: saved.token, role: res.role, user: res.user, server_now: res.server_now };
         NP.setSession(state.session);
         return await enterPortal();
-      } catch (e) { NP.setSession(null); state.session = null; }
+      } catch (e) {
+        NP.setSession(null);
+        state.session = null;
+      }
     }
     renderLogin();
   };
@@ -89,12 +60,16 @@
   async function enterPortal() {
     if (state.session.role === 'teacher') {
       await loadTeacherStudentsData();
-      if (state.session.user.teacher_role === 'super_admin') loadAdminPendingBadge().catch(() => {});
+      // Đồng bộ nền bộ đệm Danh bạ Trường Offline (~17 KB khi đổi version, 0 KB nếu không đổi)
+      if (NP.Roster && typeof NP.Roster.syncFromCloud === 'function') {
+        NP.Roster.syncFromCloud(false).catch(() => {});
+      }
+      if (state.session.user.teacher_role === 'super_admin') {
+        loadAdminPendingBadge().catch(() => {});
+      }
       renderTeacherShell();
     } else {
       NP.setGhostFooterActions('');
-      const ld = document.getElementById('ghost-left-dock');
-      if (ld) { ld.innerHTML = ''; ld.classList.remove('visible'); }
       await loadStudentExams();
       renderStudentShell();
       if (state.session.user.must_change_password) openChangePasswordModal(true);
@@ -107,7 +82,10 @@
     state.adminTeachers = res.teachers || [];
     state.pendingTeacherCount = state.adminTeachers.filter((t) => t.approval_status === 'pending').length;
     const b = document.getElementById('nav-pending-gv-badge');
-    if (b) { b.textContent = state.pendingTeacherCount; b.style.display = state.pendingTeacherCount > 0 ? 'inline-flex' : 'none'; }
+    if (b) {
+      b.textContent = state.pendingTeacherCount;
+      b.style.display = state.pendingTeacherCount > 0 ? 'inline-flex' : 'none';
+    }
   }
 
   // ===================================================================
@@ -115,9 +93,6 @@
   // ===================================================================
   function renderLogin() {
     NP.setGhostFooterActions('');
-    const ld = document.getElementById('ghost-left-dock');
-    if (ld) { ld.innerHTML = ''; ld.classList.remove('visible'); }
-
     const app = document.getElementById('app');
     const tab = state.loginTab;
     const bioVault = NP.Biometric.getVault();
@@ -139,7 +114,7 @@
             <div class="form-group"><label class="form-label">Email đăng nhập *</label><input id="reg-email" class="form-control" type="email" placeholder="giaovien@gmail.com" required /></div>
           </div>
           <div class="form-grid-2">
-            <div class="form-group"><label class="form-label">Trường công tác</label><input id="reg-school" class="form-control" value="TRƯỜNG THPT CHU VĂN AN A" /></div>
+            <div class="form-group"><label class="form-label">Trường công tác</label><input id="reg-school" class="form-control" value="${NP.esc(NP.CONFIG.SCHOOL_NAME)}" /></div>
             <div class="form-group"><label class="form-label">Môn giảng dạy</label><input id="reg-subject" class="form-control" list="subject-preset-list" value="Vật lí" /><datalist id="subject-preset-list">${NP.PRESETS.SUBJECTS.map((s) => `<option value="${NP.esc(s)}"></option>`).join('')}</datalist></div>
           </div>
           <div class="form-grid-2">
@@ -191,11 +166,11 @@
               <ul class="brand-features">
                 <li><span class="dot-pill">${NP.icon('check', 'ico-sm')}</span> Linh hoạt 4 phần CV 7991: ABCD, Đúng/Sai, Trả lời ngắn, Tự luận</li>
                 <li><span class="dot-pill">${NP.icon('check', 'ico-sm')}</span> Đảo đề giữ nguyên công thức &amp; Chấm phiếu Camera OMR</li>
-                <li><span class="dot-pill">${NP.icon('check', 'ico-sm')}</span> Xuất PDF từng học sinh &amp; Excel đúng 100% STT vnEdu</li>
+                <li><span class="dot-pill">${NP.icon('check', 'ico-sm')}</span> Định danh kép Mã vnEdu / SBD 8 số &amp; Xuất Excel 100% STT vnEdu</li>
               </ul>
             </div>
           </div>
-          <div style="font-size:12px; opacity:0.82;">${NP.CONFIG.SCHOOL_NAME} • Admin: Thầy Đặng Ngọc Phú</div>
+          <div style="font-size:12px; opacity:0.84;">${NP.CONFIG.SCHOOL_NAME} • Admin: Thầy Đặng Ngọc Phú</div>
         </div>
         <div class="login-form-panel">
           <div class="role-tabs">
@@ -369,7 +344,7 @@
   NP.openChangePasswordModal = openChangePasswordModal;
 
   // ===================================================================
-  // 3. CỔNG GIÁO VIÊN V3 (SIDEBAR KIỂU GEMINI + THANH NỔI 2 GIÂY)
+  // 3. CỔNG GIÁO VIÊN v4.0 (SIDEBAR KIỂU GEMINI + TOPBAR GỌN MOBILE)
   // ===================================================================
   async function loadTeacherStudentsData() {
     const res = await NP.rpc('rpc_teacher_list_classes_and_students', {
@@ -379,25 +354,6 @@
     state.students = res.students || [];
   }
   NP.reloadStudents = loadTeacherStudentsData;
-
-  function renderGhostLeftDock() {
-    const dock = document.getElementById('ghost-left-dock');
-    if (!dock) return;
-    const isAdmin = state.session?.user?.teacher_role === 'super_admin';
-    const items = [
-      { id: 'students', ico: 'users', tip: 'Quản lý học sinh' },
-      { id: 'exams', ico: 'fileText', tip: 'Kho đề & Soạn đề' },
-      { id: 'shuffler', ico: 'shuffle', tip: 'Đảo đề & Phiếu CV 1239' },
-      { id: 'omr', ico: 'camera', tip: 'Chấm phiếu Camera' },
-      { id: 'monitor', ico: 'chart', tip: 'Giám thị & Bảng điểm' },
-      ...(isAdmin ? [{ id: 'admin', ico: 'crown', tip: 'Quản lý giáo viên' }] : []),
-      { id: 'cleanup', ico: 'cleanup', tip: 'Dọn sạch dữ liệu' }
-    ];
-    dock.innerHTML = items.map((it) => `<button type="button" class="ghost-dock-btn ${state.teacherTab === it.id ? 'active' : ''}" data-gtab="${it.id}" title="${it.tip}">${NP.icon(it.ico)}</button>`).join('')
-      + `<button type="button" class="ghost-dock-btn" id="ghost-scroll-top" title="Lên đầu trang" style="border-top:1px solid var(--border); border-radius:8px;">${NP.icon('arrowUp', 'ico-sm')}</button>`;
-    dock.querySelectorAll('[data-gtab]').forEach((b) => { b.onclick = () => { state.teacherTab = b.dataset.gtab; window.scrollTo({ top: 0, behavior: 'smooth' }); renderTeacherShell(); }; });
-    const tb = document.getElementById('ghost-scroll-top'); if (tb) tb.onclick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
 
   function renderTeacherShell() {
     const app = document.getElementById('app');
@@ -409,11 +365,11 @@
       <div class="app-layout">
         <header class="topbar no-print">
           <div class="topbar-left">
-            <button class="btn-icon" id="btn-toggle-sidebar" type="button" title="Ẩn / Hiện thanh bên">${NP.icon('sidebar')}</button>
+            <button class="btn-icon" id="btn-toggle-sidebar" type="button" title="Mở danh mục">${NP.icon('menu')}</button>
             <div class="topbar-logo">${NP.icon('logo')}</div>
             <div class="topbar-brand-text">
               <div class="topbar-title brand-wordmark">${NP.CONFIG.APP_NAME}</div>
-              <div class="topbar-subtitle">${NP.esc(u.school_name || NP.CONFIG.SCHOOL_NAME)} • ${NP.esc(u.subject_specialty || 'Vật lí')}</div>
+              <div class="topbar-subtitle">${NP.esc(u.school_name || NP.CONFIG.SCHOOL_NAME)}</div>
             </div>
           </div>
           <div class="topbar-right">
@@ -431,8 +387,8 @@
             <div class="nav-section-label">Nghiệp vụ chính</div>
             <button class="nav-item ${state.teacherTab === 'students' ? 'active' : ''}" data-tab="students" title="Quản lý học sinh">${NP.icon('users')} <span class="nav-label">Quản lý học sinh</span></button>
             <button class="nav-item ${state.teacherTab === 'exams' ? 'active' : ''}" data-tab="exams" title="Kho đề & Soạn đề">${NP.icon('fileText')} <span class="nav-label">Kho đề &amp; Soạn đề</span></button>
-            <button class="nav-item ${state.teacherTab === 'shuffler' ? 'active' : ''}" data-tab="shuffler" title="Đảo đề trực tuyến & Phiếu CV 1239">${NP.icon('shuffle')} <span class="nav-label">Đảo đề trực tuyến</span>${NP.Modules.shuffler ? '' : '<span class="nav-badge">Đợt 5</span>'}</button>
-            <button class="nav-item ${state.teacherTab === 'omr' ? 'active' : ''}" data-tab="omr" title="Chấm phiếu Camera OMR">${NP.icon('camera')} <span class="nav-label">Chấm phiếu Camera</span>${NP.Modules.omr ? '' : '<span class="nav-badge">Đợt 6</span>'}</button>
+            <button class="nav-item ${state.teacherTab === 'shuffler' ? 'active' : ''}" data-tab="shuffler" title="Đảo đề trực tuyến & Phiếu CV 1239">${NP.icon('shuffle')} <span class="nav-label">Đảo đề trực tuyến</span></button>
+            <button class="nav-item ${state.teacherTab === 'omr' ? 'active' : ''}" data-tab="omr" title="Chấm phiếu Camera OMR">${NP.icon('camera')} <span class="nav-label">Chấm phiếu Camera</span></button>
             <button class="nav-item ${state.teacherTab === 'monitor' ? 'active' : ''}" data-tab="monitor" title="Giám thị & Bảng điểm">${NP.icon('chart')} <span class="nav-label">Giám thị &amp; Bảng điểm</span></button>
             <div class="nav-section-label">Quản trị &amp; Hệ thống</div>
             ${isAdmin ? `<button class="nav-item ${state.teacherTab === 'admin' ? 'active' : ''}" data-tab="admin" title="Duyệt & Quản lý Giáo viên">${NP.icon('crown')} <span class="nav-label">Quản lý giáo viên</span><span class="nav-badge alert" id="nav-pending-gv-badge" style="display:${state.pendingTeacherCount > 0 ? 'inline-flex' : 'none'};">${state.pendingTeacherCount}</span></button>` : ''}
@@ -443,9 +399,9 @@
         </div>
       </div>`;
 
-    renderGhostLeftDock();
     document.getElementById('btn-logout').onclick = handleLogout;
-    const tp = document.getElementById('btn-top-profile'); if (tp) tp.onclick = () => { state.teacherTab = 'profile'; renderTeacherShell(); };
+    const tp = document.getElementById('btn-top-profile');
+    if (tp) tp.onclick = () => { state.teacherTab = 'profile'; renderTeacherShell(); };
 
     document.getElementById('btn-toggle-sidebar').onclick = () => {
       if (window.innerWidth <= 860) {
@@ -456,6 +412,7 @@
         state.sidebarCollapsed = !state.sidebarCollapsed;
         localStorage.setItem(NP.CONFIG.SIDEBAR_PREF_KEY, state.sidebarCollapsed ? '1' : '0');
         document.getElementById('teacher-sidebar').classList.toggle('collapsed', state.sidebarCollapsed);
+        document.body.classList.toggle('v35-sb-collapsed', state.sidebarCollapsed);
       }
     };
     document.getElementById('sidebar-backdrop').onclick = () => {
@@ -469,10 +426,10 @@
 
     const main = document.getElementById('teacher-main');
     if (state.teacherTab === 'students') renderStudentManager(main);
-    else if (state.teacherTab === 'exams') NP.Modules.exams?.render ? NP.Modules.exams.render(main) : renderPending(main, 'fileText', 'Kho đề & Soạn đề V3', 'Tải tệp module-exams.js ở Đợt 3.');
-    else if (state.teacherTab === 'shuffler') NP.Modules.shuffler?.render ? NP.Modules.shuffler.render(main) : renderPending(main, 'shuffle', 'Đảo đề trực tuyến & Xuất phiếu CV 1239 (Đợt 5)', 'Tải tệp module-shuffler.js ở Đợt 5 để đảo đề Word giữ nguyên công thức và xuất phiếu tô CV 1239.');
-    else if (state.teacherTab === 'omr') NP.Modules.omr?.render ? NP.Modules.omr.render(main) : renderPending(main, 'camera', 'Chấm phiếu Camera OMR (Đợt 6)', 'Tải tệp module-omr.js ở Đợt 6 để quét chấm phiếu CV 1239 bằng Camera điện thoại.');
-    else if (state.teacherTab === 'monitor') NP.Modules.monitor?.render ? NP.Modules.monitor.render(main) : renderPending(main, 'chart', 'Giám thị & Bảng điểm V3', 'Tải tệp module-monitor.js ở Đợt 4.');
+    else if (state.teacherTab === 'exams') NP.Modules.exams?.render ? NP.Modules.exams.render(main) : renderPending(main, 'fileText', 'Kho đề & Soạn đề', 'Chưa tải được module-exams.js.');
+    else if (state.teacherTab === 'shuffler') NP.Modules.shuffler?.render ? NP.Modules.shuffler.render(main) : renderPending(main, 'shuffle', 'Đảo đề trực tuyến & Phiếu CV 1239', 'Chưa tải được module-shuffler.js.');
+    else if (state.teacherTab === 'omr') NP.Modules.omr?.render ? NP.Modules.omr.render(main) : renderPending(main, 'camera', 'Chấm phiếu Camera OMR', 'Chưa tải được module-omr.js.');
+    else if (state.teacherTab === 'monitor') NP.Modules.monitor?.render ? NP.Modules.monitor.render(main) : renderPending(main, 'chart', 'Giám thị & Bảng điểm', 'Chưa tải được module-monitor.js.');
     else if (state.teacherTab === 'admin' && isAdmin) renderAdminTeachersView(main);
     else if (state.teacherTab === 'cleanup') renderCleanupView(main);
     else if (state.teacherTab === 'profile') renderProfileAndDriveView(main);
@@ -484,13 +441,25 @@
   }
 
   // ===================================================================
-  // 4. QUẢN LÝ LỚP & HỌC SINH (ĐA GIÁO VIÊN + IMPORT EXCEL VNEDU)
+  // 4. QUẢN LÝ LỚP & HỌC SINH (VNEDU + SBD 8 SỐ + DANH BẠ TRƯỜNG LAI)
   // ===================================================================
+  function getStudentSbd(s) {
+    if (s.exam_sbd && String(s.exam_sbd).trim()) return String(s.exam_sbd).trim();
+    if (NP.Roster && NP.Roster.state?.byVneduFull) {
+      const ref = NP.Roster.state.byVneduFull.get(String(s.vnedu_code || '').replace(/\D/g, ''));
+      if (ref && ref.exam_sbd) return ref.exam_sbd;
+    }
+    return '';
+  }
+
   function getFilteredStudents() {
     const q = NP.removeAccents(state.searchQuery.trim());
     return state.students.filter((s) => {
       if (state.selectedClassId !== 'all' && s.class_id !== state.selectedClassId) return false;
-      if (q && !NP.removeAccents(`${s.full_name} ${s.vnedu_code} ${s.class_code} ${s.dob_text}`).includes(q)) return false;
+      if (q) {
+        const sbd = getStudentSbd(s);
+        if (!NP.removeAccents(`${s.full_name} ${s.vnedu_code} ${sbd} ${s.class_code} ${s.dob_text}`).includes(q)) return false;
+      }
       return true;
     });
   }
@@ -502,21 +471,23 @@
     const filtered = getFilteredStudents();
     if (lbl) lbl.innerHTML = `Hiển thị <strong>${filtered.length}</strong> học sinh`;
     if (!filtered.length) {
-      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:30px; color:var(--text-muted);">Chưa có học sinh. Bấm <strong>Nhập Excel vnEdu</strong> để tải hàng loạt lớp học.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:28px; color:var(--text-muted);">Chưa có học sinh. Bấm <strong>Danh bạ Trường</strong> để đồng bộ 1 chạm hoặc <strong>Nhập Excel</strong>.</td></tr>`;
       return;
     }
     tbody.innerHTML = filtered.map((s) => {
       const tmpLock = s.locked_until && new Date(s.locked_until) > new Date();
+      const sbd = getStudentSbd(s);
       return `<tr class="${s.is_locked || s.is_archived ? 'row-locked' : ''}">
         <td><strong>${s.order_index}</strong></td>
         <td><span class="code-mono">${NP.esc(s.vnedu_code)}</span></td>
-        <td><strong>${NP.esc(s.last_name)} ${NP.esc(s.first_name)}</strong>${s.is_archived ? ' <span class="badge badge-gray">Lưu trữ</span>' : ''}</td>
+        <td>${sbd ? `<span class="badge badge-teal code-mono">${NP.esc(sbd)}</span>` : `<span style="color:var(--text-muted); font-size:12px;">—</span>`}</td>
+        <td><strong>${NP.esc(s.last_name)} ${NP.esc(s.first_name)}</strong>${s.is_archived ? ' <span class="badge badge-gray">Lưu trữ</span>' : ''}${s.student_note && /nghỉ/i.test(s.student_note) ? ' <span class="badge badge-danger">Nghỉ học</span>' : ''}</td>
         <td><span class="badge badge-teal">${NP.esc(s.class_code)}</span></td>
         <td>${NP.esc(s.dob_text)}</td>
         <td>${s.is_default_password ? `<span class="badge badge-warm">PIN ngày sinh</span>` : `<span class="badge badge-success">Mật khẩu riêng</span>`}</td>
         <td>${s.is_locked ? `<span class="badge badge-danger">Đã khóa</span>` : tmpLock ? `<span class="badge badge-warm">Tạm khóa 5p</span>` : `<span class="badge badge-success">Hoạt động</span>`}</td>
         <td style="text-align:right;"><div class="action-row">
-          <button class="btn-icon" data-act="edit" data-sid="${s.id}" title="Sửa">${NP.icon('edit', 'ico-sm')}</button>
+          <button class="btn-icon" data-act="edit" data-sid="${s.id}" title="Sửa thông tin &amp; SBD">${NP.icon('edit', 'ico-sm')}</button>
           <button class="btn-icon warn" data-act="reset_dob" data-sid="${s.id}" title="Reset ngày sinh (${s.dob_text.replace(/\//g, '')})">${NP.icon('refresh', 'ico-sm')}</button>
           <button class="btn-icon" data-act="set_pin" data-sid="${s.id}" title="Đặt PIN mới">${NP.icon('key', 'ico-sm')}</button>
           <button class="btn-icon ${s.is_locked ? '' : 'warn'}" data-act="${s.is_locked ? 'unlock' : 'lock'}" data-sid="${s.id}" title="${s.is_locked ? 'Mở khóa' : 'Khóa'}">${NP.icon(s.is_locked ? 'unlock' : 'lock', 'ico-sm')}</button>
@@ -531,26 +502,33 @@
 
   function renderStudentManager(container) {
     const active = state.students.filter((s) => !s.is_archived);
-    const locked = active.filter((s) => s.is_locked).length;
+    const withSbd = active.filter((s) => !!getStudentSbd(s)).length;
     const changed = active.filter((s) => !s.is_default_password).length;
+    const locked = active.filter((s) => s.is_locked).length;
     const curClass = state.classes.find((c) => c.id === state.selectedClassId);
+    const rosterSum = NP.Roster ? NP.Roster.getSummary() : null;
 
     container.innerHTML = `
       <div class="page-header">
         <div>
-          <h1 class="page-title">Quản lý Lớp &amp; Học sinh (vnEdu)</h1>
-          <p class="page-sub">${curClass ? `Lớp <strong>${NP.esc(curClass.code)}</strong> • GVCN: ${NP.esc(curClass.homeroom_teacher || '—')}` : `Đang quản lý ${state.classes.length} lớp học • Nhập Excel vnEdu hàng loạt`}</p>
+          <h1 class="page-title">Quản lý Lớp &amp; Học sinh (vnEdu + SBD)</h1>
+          <p class="page-sub">
+            ${curClass
+              ? `Lớp <strong>${NP.esc(curClass.code)}</strong> • GVCN: ${NP.esc(curClass.homeroom_teacher || '—')}`
+              : `${state.classes.length} lớp dạy${rosterSum && rosterSum.total_students ? ` • Đệm Offline: <strong>${rosterSum.total_students} HS</strong> (${rosterSum.with_sbd_count} SBD)` : ''}`}
+          </p>
         </div>
         <div class="toolbar-right">
+          ${NP.Roster ? `<button class="btn btn-primary btn-sm" id="btn-school-roster">${NP.icon('cloudCheck', 'ico-sm')} Danh bạ Trường (SBD)</button>` : ''}
+          <button class="btn btn-outline btn-sm" id="btn-import-excel">${NP.icon('upload', 'ico-sm')} Nhập Excel</button>
           <button class="btn btn-soft btn-sm" id="btn-export-accounts">${NP.icon('download', 'ico-sm')} Xuất Excel</button>
-          <button class="btn btn-outline btn-sm" id="btn-import-excel">${NP.icon('upload', 'ico-sm')} Nhập Excel vnEdu</button>
-          <button class="btn btn-primary btn-sm" id="btn-add-student">${NP.icon('plus', 'ico-sm')} Thêm HS</button>
+          <button class="btn btn-outline btn-sm" id="btn-add-student">${NP.icon('plus', 'ico-sm')} Thêm HS</button>
         </div>
       </div>
       <div class="stats-grid">
         <div class="stat-card"><div class="stat-ico teal">${NP.icon('users', 'ico-lg')}</div><div><div class="stat-num">${active.length}</div><div class="stat-label">Học sinh hoạt động</div></div></div>
-        <div class="stat-card"><div class="stat-ico success">${NP.icon('shield', 'ico-lg')}</div><div><div class="stat-num">${changed}</div><div class="stat-label">Đã đổi mật khẩu mạnh</div></div></div>
-        <div class="stat-card"><div class="stat-ico warm">${NP.icon('key', 'ico-lg')}</div><div><div class="stat-num">${active.length - changed}</div><div class="stat-label">Dùng PIN ngày sinh</div></div></div>
+        <div class="stat-card"><div class="stat-ico success">${NP.icon('qr', 'ico-lg')}</div><div><div class="stat-num">${withSbd}</div><div class="stat-label">Đã có SBD 8 số</div></div></div>
+        <div class="stat-card"><div class="stat-ico warm">${NP.icon('shield', 'ico-lg')}</div><div><div class="stat-num">${changed}</div><div class="stat-label">Đổi mật khẩu mạnh</div></div></div>
         <div class="stat-card"><div class="stat-ico danger">${NP.icon('lock', 'ico-lg')}</div><div><div class="stat-num">${locked}</div><div class="stat-label">Đang khóa</div></div></div>
       </div>
       <div class="class-pills">
@@ -560,23 +538,23 @@
       <div class="card">
         <div class="card-header">
           <div class="toolbar-left" style="flex:1;">
-            <div class="input-with-icon search-box"><span class="left-ico">${NP.icon('search', 'ico-sm')}</span><input id="stu-search" class="form-control has-left" value="${NP.esc(state.searchQuery)}" placeholder="Tìm họ tên hoặc mã vnEdu..." /></div>
-            <label style="display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--text-sub); cursor:pointer;"><input type="checkbox" id="chk-show-archived" ${state.showArchived ? 'checked' : ''} style="accent-color:var(--primary);" /> Hiện lưu trữ</label>
+            <div class="input-with-icon search-box"><span class="left-ico">${NP.icon('search', 'ico-sm')}</span><input id="stu-search" class="form-control has-left" value="${NP.esc(state.searchQuery)}" placeholder="Tìm họ tên, mã vnEdu hoặc SBD 8 số..." /></div>
+            <label style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:var(--text-sub); cursor:pointer;"><input type="checkbox" id="chk-show-archived" ${state.showArchived ? 'checked' : ''} style="accent-color:var(--primary);" /> Hiện lưu trữ</label>
           </div>
-          <div id="stu-count-label" style="font-size:13px; color:var(--text-sub);"></div>
+          <div id="stu-count-label" style="font-size:12.5px; color:var(--text-sub);"></div>
         </div>
-        <div class="table-wrap"><table class="data-table"><thead><tr><th style="width:56px;">STT</th><th>Mã vnEdu</th><th>Họ và tên</th><th>Lớp</th><th>Ngày sinh</th><th>Mật khẩu</th><th>Trạng thái</th><th style="text-align:right;">Thao tác</th></tr></thead><tbody id="stu-table-body"></tbody></table></div>
+        <div class="table-wrap"><table class="data-table"><thead><tr><th style="width:52px;">STT</th><th>Mã vnEdu</th><th>SBD (8 số)</th><th>Họ và tên</th><th>Lớp</th><th>Ngày sinh</th><th>Mật khẩu</th><th>Trạng thái</th><th style="text-align:right;">Thao tác</th></tr></thead><tbody id="stu-table-body"></tbody></table></div>
       </div>`;
 
     renderStudentTableRows();
-    NP.setGhostFooterActions(`
-      <button type="button" class="btn btn-primary btn-sm" id="ghost-add-stu">${NP.icon('plus', 'ico-sm')} Thêm HS</button>
-      <button type="button" class="btn btn-soft btn-sm" id="ghost-imp-xls">${NP.icon('upload', 'ico-sm')} Nhập Excel</button>
-      <button type="button" class="btn btn-outline btn-sm" style="color:#fff; background:transparent; border-color:rgba(255,255,255,0.35);" id="ghost-exp-xls">${NP.icon('download', 'ico-sm')} Xuất Excel</button>
-    `);
-    document.getElementById('ghost-add-stu').onclick = () => openStudentFormModal(null);
-    document.getElementById('ghost-imp-xls').onclick = () => openExcelImportModal();
-    document.getElementById('ghost-exp-xls').onclick = () => exportStudentListExcel(getFilteredStudents(), curClass ? curClass.code : 'TatCaLop');
+
+    const rosterBtn = document.getElementById('btn-school-roster');
+    if (rosterBtn && NP.Roster) {
+      rosterBtn.onclick = () => NP.Roster.openSchoolRosterModal(async () => {
+        await loadTeacherStudentsData();
+        renderStudentManager(document.getElementById('teacher-main'));
+      });
+    }
 
     container.querySelectorAll('.class-pill').forEach((p) => { p.onclick = () => { state.selectedClassId = p.dataset.cid; renderStudentManager(container); }; });
     document.getElementById('stu-search').oninput = (e) => { state.searchQuery = e.target.value; renderStudentTableRows(); };
@@ -601,24 +579,40 @@
 
   function openStudentFormModal(stu) {
     const isEdit = !!stu;
-    if (!isEdit && !state.classes.length) { NP.toast('Chưa có lớp học. Hãy nhập Excel vnEdu trước.', 'warn'); return openExcelImportModal(); }
+    if (!isEdit && !state.classes.length) {
+      NP.toast('Chưa có lớp học. Hãy đồng bộ từ Danh bạ Trường hoặc nhập Excel trước.', 'warn');
+      return NP.Roster ? NP.Roster.openSchoolRosterModal(async () => { await loadTeacherStudentsData(); renderStudentManager(document.getElementById('teacher-main')); }) : openExcelImportModal();
+    }
     const defCid = stu ? stu.class_id : (state.selectedClassId !== 'all' ? state.selectedClassId : (state.classes[0]?.id || ''));
+    const curSbd = stu ? getStudentSbd(stu) : '';
     NP.openModal({
       title: isEdit ? `Sửa: ${stu.full_name}` : 'Thêm học sinh mới', icon: isEdit ? 'edit' : 'plus',
       bodyHtml: `<div id="sf-err" class="info-banner danger" style="display:none;"></div>
-        <div class="form-grid-2"><div class="form-group"><label class="form-label">Lớp *</label><select id="sf-class" class="form-control">${state.classes.map((c) => `<option value="${c.id}" ${c.id === defCid ? 'selected' : ''}>Lớp ${NP.esc(c.code)}</option>`).join('')}</select></div><div class="form-group"><label class="form-label">STT</label><input id="sf-order" class="form-control" type="number" min="1" value="${stu ? stu.order_index : ''}" /></div></div>
-        <div class="form-grid-2"><div class="form-group"><label class="form-label">Mã vnEdu *</label><input id="sf-vnedu" class="form-control" value="${NP.esc(stu?.vnedu_code || '')}" /></div><div class="form-group"><label class="form-label">Ngày sinh *</label><input id="sf-dob" class="form-control" value="${NP.esc(stu?.dob_text || '')}" placeholder="17/09/2009" /></div></div>
-        <div class="form-grid-2"><div class="form-group"><label class="form-label">Họ đệm *</label><input id="sf-last" class="form-control" value="${NP.esc(stu?.last_name || '')}" /></div><div class="form-group"><label class="form-label">Tên *</label><input id="sf-first" class="form-control" value="${NP.esc(stu?.first_name || '')}" /></div></div>`,
-      footerHtml: `<button class="btn btn-outline" onclick="window.NP.closeModal()">Hủy</button><button class="btn btn-primary" id="sf-save">${isEdit ? 'Lưu' : 'Tạo'}</button>`
+        <div class="form-grid-2">
+          <div class="form-group"><label class="form-label">Lớp *</label><select id="sf-class" class="form-control">${state.classes.map((c) => `<option value="${c.id}" ${c.id === defCid ? 'selected' : ''}>Lớp ${NP.esc(c.code)}</option>`).join('')}</select></div>
+          <div class="form-group"><label class="form-label">STT sổ điểm</label><input id="sf-order" class="form-control" type="number" min="1" value="${stu ? stu.order_index : ''}" /></div>
+        </div>
+        <div class="form-grid-2">
+          <div class="form-group"><label class="form-label">Mã vnEdu (10 số) *</label><input id="sf-vnedu" class="form-control code-mono" value="${NP.esc(stu?.vnedu_code || '')}" /></div>
+          <div class="form-group"><label class="form-label">Số báo danh (8 số)</label><input id="sf-sbd" class="form-control code-mono" maxlength="8" inputmode="numeric" value="${NP.esc(curSbd)}" placeholder="VD: 12000007" /></div>
+        </div>
+        <div class="form-grid-3">
+          <div class="form-group"><label class="form-label">Họ đệm *</label><input id="sf-last" class="form-control" value="${NP.esc(stu?.last_name || '')}" /></div>
+          <div class="form-group"><label class="form-label">Tên *</label><input id="sf-first" class="form-control" value="${NP.esc(stu?.first_name || '')}" /></div>
+          <div class="form-group"><label class="form-label">Ngày sinh *</label><input id="sf-dob" class="form-control" value="${NP.esc(stu?.dob_text || '')}" placeholder="17/09/2009" /></div>
+        </div>`,
+      footerHtml: `<button class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Hủy</button><button class="btn btn-primary btn-sm" id="sf-save">${isEdit ? 'Lưu thay đổi' : 'Tạo học sinh'}</button>`
     });
     document.getElementById('sf-save').onclick = async () => {
       try {
         const res = await NP.rpc('rpc_teacher_upsert_student', {
           p_token: state.session.token,
           p_payload: {
-            id: stu ? stu.id : null, class_id: document.getElementById('sf-class').value,
+            id: stu ? stu.id : null,
+            class_id: document.getElementById('sf-class').value,
             order_index: document.getElementById('sf-order').value || null,
             vnedu_code: document.getElementById('sf-vnedu').value.trim(),
+            exam_sbd: document.getElementById('sf-sbd').value.replace(/\D/g, '').trim(),
             last_name: document.getElementById('sf-last').value.trim(),
             first_name: document.getElementById('sf-first').value.trim(),
             dob_text: document.getElementById('sf-dob').value.trim()
@@ -636,7 +630,7 @@
     NP.openModal({
       title: `Đổi PIN: ${stu.full_name}`, icon: 'key',
       bodyHtml: `<div id="spin-err" class="info-banner danger" style="display:none;"></div><div class="form-group"><label class="form-label">Mật khẩu mới (6–12 ký tự)</label><input id="spin-val" class="form-control" maxlength="12" /></div>`,
-      footerHtml: `<button class="btn btn-outline" onclick="window.NP.closeModal()">Hủy</button><button class="btn btn-primary" id="spin-save">Lưu</button>`
+      footerHtml: `<button class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Hủy</button><button class="btn btn-primary btn-sm" id="spin-save">Lưu</button>`
     });
     document.getElementById('spin-save').onclick = async () => {
       try {
@@ -649,47 +643,86 @@
 
   function openExcelImportModal() {
     let parsedSheets = [];
+    const isAdmin = state.session?.user?.teacher_role === 'super_admin';
     NP.openModal({
-      title: 'Nhập hàng loạt lớp & học sinh từ Excel vnEdu', icon: 'upload', size: 'lg',
-      bodyHtml: `<div class="info-banner teal">${NP.icon('fileText', 'ico-sm')}<div>Chọn file Excel vnEdu (<code>.xls</code>/<code>.xlsx</code>). Nạp nhiều lớp cùng lúc, giữ đúng STT gốc và PIN mặc định <code>ddmmyyyy</code>.</div></div><div class="form-group"><input id="excel-file-inp" class="form-control" type="file" accept=".xls,.xlsx" /></div><div id="excel-preview-area"></div>`,
-      footerHtml: `<button class="btn btn-outline" onclick="window.NP.closeModal()">Đóng</button><button class="btn btn-primary" id="btn-run-excel-import" disabled>Nạp lớp đã chọn</button>`
+      title: 'Nhập hàng loạt lớp & học sinh (Excel vnEdu / Có SBD)', icon: 'upload', size: 'lg',
+      bodyHtml: `<div class="info-banner teal">${NP.icon('fileText', 'ico-sm')}<div>Hỗ trợ cả file Excel vnEdu chuẩn (<code>.xls</code>) lẫn file tổng hợp có thêm cột <strong>Số báo danh (8 số)</strong>. Tự giữ đúng STT gốc và PIN mặc định <code>ddmmyyyy</code>.</div></div>
+        <div class="form-group"><input id="excel-file-inp" class="form-control" type="file" accept=".xls,.xlsx" /></div>
+        <label class="switch-row" style="margin-bottom:10px;">
+          <span><strong>Đồng thời cập nhật lên Danh bạ Trường dùng chung</strong> (GV cùng trường đồng bộ 1 chạm)</span>
+          <input type="checkbox" id="chk-also-roster" ${isAdmin ? 'checked' : ''} />
+        </label>
+        <div id="excel-preview-area"></div>`,
+      footerHtml: `<button class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Đóng</button><button class="btn btn-primary btn-sm" id="btn-run-excel-import" disabled>Nạp lớp đã chọn</button>`
     });
     document.getElementById('excel-file-inp').onchange = async (e) => {
-      const f = e.target.files[0]; if (!f || typeof window.XLSX === 'undefined') return;
-      const wb = window.XLSX.read(await f.arrayBuffer(), { type: 'array' });
-      parsedSheets = [];
-      wb.SheetNames.forEach((sn) => {
-        const rows = window.XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: false });
-        let gvcn = ''; const list = [];
-        rows.forEach((r) => {
-          if (!Array.isArray(r)) return;
-          for (const c of r) { const t = String(c || '').trim(); if (t.toUpperCase().includes('GIÁO VIÊN CHỦ NHIỆM')) gvcn = t.split(':').slice(1).join(':').trim(); }
-          const stt = parseInt(String(r[0] ?? '').trim(), 10), ma = String(r[1] ?? '').replace(/\.0$/, '').trim(), ho = String(r[2] ?? '').trim(), ten = String(r[3] ?? '').trim(), dob = String(r[4] ?? '').trim();
-          if (!isNaN(stt) && stt > 0 && /^\d{6,}$/.test(ma) && ten) list.push({ order_index: stt, vnedu_code: ma, last_name: ho, first_name: ten, dob_text: dob });
-        });
-        if (list.length) parsedSheets.push({ code: sn.trim(), homeroom_teacher: gvcn, students: list });
-      });
+      const f = e.target.files[0]; if (!f) return;
       const pv = document.getElementById('excel-preview-area'), btn = document.getElementById('btn-run-excel-import');
-      if (!parsedSheets.length) { pv.innerHTML = `<div class="info-banner danger">Không tìm thấy bảng học sinh hợp lệ.</div>`; btn.disabled = true; return; }
-      pv.innerHTML = `<div style="display:flex; justify-content:space-between; margin-bottom:8px;"><strong>Tìm thấy ${parsedSheets.length} lớp:</strong><div style="display:flex; gap:6px;"><button type="button" class="btn btn-outline btn-sm" id="p-all">Chọn hết</button><button type="button" class="btn btn-outline btn-sm" id="p-none">Bỏ chọn</button></div></div>
-        <div class="sheet-pick-grid">${parsedSheets.map((sh, i) => `<label class="sheet-pick-item selected"><input type="checkbox" class="sheet-chk" value="${i}" checked /><div><strong>Lớp ${NP.esc(sh.code)}</strong><div style="font-size:12px; color:var(--text-sub);">${sh.students.length} HS</div></div></label>`).join('')}</div>
-        <div id="excel-progress" style="margin-top:10px; font-size:13px; color:var(--primary-hover); font-weight:700;"></div>`;
-      const sync = () => { let c = 0; pv.querySelectorAll('.sheet-chk').forEach((k) => { k.closest('label').classList.toggle('selected', k.checked); if (k.checked) c++; }); btn.disabled = c === 0; };
-      pv.querySelectorAll('.sheet-chk').forEach((k) => { k.onchange = sync; });
-      document.getElementById('p-all').onclick = () => { pv.querySelectorAll('.sheet-chk').forEach((k) => k.checked = true); sync(); };
-      document.getElementById('p-none').onclick = () => { pv.querySelectorAll('.sheet-chk').forEach((k) => k.checked = false); sync(); };
-      sync();
+      try {
+        if (NP.Roster && typeof NP.Roster.parseExcelRosterFile === 'function') {
+          const parsed = await NP.Roster.parseExcelRosterFile(f);
+          parsedSheets = parsed.sheets || [];
+        } else {
+          if (typeof window.XLSX === 'undefined') throw new Error('Thư viện Excel đang tải.');
+          const wb = window.XLSX.read(await f.arrayBuffer(), { type: 'array' });
+          parsedSheets = [];
+          wb.SheetNames.forEach((sn) => {
+            const rows = window.XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: false });
+            let gvcn = ''; const list = [];
+            rows.forEach((r) => {
+              if (!Array.isArray(r)) return;
+              for (const c of r) { const t = String(c || '').trim(); if (t.toUpperCase().includes('GIÁO VIÊN CHỦ NHIỆM')) gvcn = t.split(':').slice(1).join(':').trim(); }
+              const stt = parseInt(String(r[0] ?? '').trim(), 10), ma = String(r[1] ?? '').replace(/\.0$/, '').trim(), ho = String(r[2] ?? '').trim(), ten = String(r[3] ?? '').trim(), dob = String(r[4] ?? '').trim();
+              if (!isNaN(stt) && stt > 0 && /^\d{6,}$/.test(ma) && ten) list.push({ order_index: stt, class_code: sn.trim().toUpperCase(), vnedu_code: ma, exam_sbd: '', last_name: ho, first_name: ten, dob_text: dob, homeroom_teacher: gvcn });
+            });
+            if (list.length) parsedSheets.push({ code: sn.trim().toUpperCase(), homeroom_teacher: gvcn, students: list });
+          });
+        }
+        if (!parsedSheets.length) { pv.innerHTML = `<div class="info-banner danger">Không tìm thấy bảng học sinh hợp lệ.</div>`; btn.disabled = true; return; }
+        pv.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:6px;"><strong>Tìm thấy ${parsedSheets.length} lớp:</strong><div style="display:flex; gap:6px;"><button type="button" class="btn btn-outline btn-sm" id="p-all">Chọn hết</button><button type="button" class="btn btn-outline btn-sm" id="p-none">Bỏ chọn</button></div></div>
+          <div class="sheet-pick-grid">${parsedSheets.map((sh, i) => {
+            const sbdCnt = sh.students.filter((x) => x.exam_sbd && x.exam_sbd.length >= 6).length;
+            return `<label class="sheet-pick-item selected"><input type="checkbox" class="sheet-chk" value="${i}" checked /><div><strong>Lớp ${NP.esc(sh.code)}</strong><div style="font-size:11.5px; color:var(--text-sub);">${sh.students.length} HS${sbdCnt ? ` • ${sbdCnt} SBD` : ''}</div></div></label>`;
+          }).join('')}</div>
+          <div id="excel-progress" style="margin-top:10px; font-size:13px; color:var(--primary-hover); font-weight:700;"></div>`;
+        const sync = () => { let c = 0; pv.querySelectorAll('.sheet-chk').forEach((k) => { k.closest('label').classList.toggle('selected', k.checked); if (k.checked) c++; }); btn.disabled = c === 0; };
+        pv.querySelectorAll('.sheet-chk').forEach((k) => { k.onchange = sync; });
+        document.getElementById('p-all').onclick = () => { pv.querySelectorAll('.sheet-chk').forEach((k) => { k.checked = true; }); sync(); };
+        document.getElementById('p-none').onclick = () => { pv.querySelectorAll('.sheet-chk').forEach((k) => { k.checked = false; }); sync(); };
+        sync();
+      } catch (err) {
+        pv.innerHTML = `<div class="info-banner danger">${NP.esc(err.message)}</div>`;
+        btn.disabled = true;
+      }
     };
     document.getElementById('btn-run-excel-import').onclick = async () => {
       const sel = [...document.querySelectorAll('.sheet-chk:checked')].map((k) => parsedSheets[Number(k.value)]);
+      const alsoRoster = !!document.getElementById('chk-also-roster')?.checked;
       const btn = document.getElementById('btn-run-excel-import'), prog = document.getElementById('excel-progress');
       btn.disabled = true; btn.innerHTML = `<span class="spinner-sm"></span> Đang nạp...`;
       let tot = 0;
       try {
         for (let i = 0; i < sel.length; i++) {
           prog.textContent = `Đang nạp lớp ${sel[i].code} (${i + 1}/${sel.length})...`;
-          const res = await NP.rpc('rpc_teacher_bulk_import_students', { p_token: state.session.token, p_class_code: sel[i].code, p_homeroom_teacher: sel[i].homeroom_teacher, p_students: sel[i].students });
+          const res = await NP.rpc('rpc_teacher_bulk_import_students', {
+            p_token: state.session.token,
+            p_class_code: sel[i].code,
+            p_homeroom_teacher: sel[i].homeroom_teacher,
+            p_students: sel[i].students
+          });
           tot += res.imported_count || 0;
+        }
+        if (alsoRoster) {
+          const allFlat = sel.flatMap((sh) => sh.students);
+          for (let i = 0; i < allFlat.length; i += 200) {
+            prog.textContent = `Đang cập nhật Danh bạ Trường (${Math.min(i + 200, allFlat.length)}/${allFlat.length})...`;
+            await NP.rpc('rpc_school_roster_upsert_bulk', {
+              p_token: state.session.token,
+              p_students: allFlat.slice(i, i + 200),
+              p_sbd_only: false
+            }).catch(() => {});
+          }
+          if (NP.Roster) await NP.Roster.syncFromCloud(true).catch(() => {});
         }
         NP.closeModal(); NP.toast(`Đã nạp ${tot} học sinh từ ${sel.length} lớp!`, 'success');
         await loadTeacherStudentsData(); renderStudentManager(document.getElementById('teacher-main'));
@@ -699,11 +732,21 @@
 
   function exportStudentListExcel(list, suffix) {
     if (typeof window.XLSX === 'undefined') return NP.toast('Thư viện Excel đang tải.', 'warn');
-    const rows = list.map((s) => ({ 'STT': s.order_index, 'Mã vnEdu': s.vnedu_code, 'Họ đệm': s.last_name, 'Tên': s.first_name, 'Lớp': s.class_code, 'Ngày sinh': s.dob_text, 'PIN mặc định': s.dob_text.replace(/\//g, '') }));
+    const rows = list.map((s) => ({
+      'STT': s.order_index,
+      'Mã vnEdu': s.vnedu_code,
+      '8 số cuối vnEdu': String(s.vnedu_code || '').slice(-8),
+      'Số báo danh (8 số)': getStudentSbd(s),
+      'Họ đệm': s.last_name,
+      'Tên': s.first_name,
+      'Lớp': s.class_code,
+      'Ngày sinh': s.dob_text,
+      'PIN mặc định': s.dob_text.replace(/\//g, '')
+    }));
     const wb = window.XLSX.utils.book_new();
     window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(rows), suffix.slice(0, 31));
     window.XLSX.writeFile(wb, `DanhSachHS_${suffix}.xlsx`);
-    NP.toast('Đã xuất Excel!', 'success');
+    NP.toast('Đã xuất Excel (đủ Mã vnEdu & SBD 8 số)!', 'success');
   }
 
   // ===================================================================
@@ -719,7 +762,7 @@
 
       container.innerHTML = `
         <div class="page-header">
-          <div><h1 class="page-title">Quản trị &amp; Phê duyệt Giáo viên</h1><p class="page-sub">Duyệt giáo viên đăng ký mới. Dữ liệu từng giáo viên được tách biệt 100%.</p></div>
+          <div><h1 class="page-title">Quản trị &amp; Phê duyệt Giáo viên</h1><p class="page-sub">Duyệt giáo viên đăng ký mới. Dữ liệu từng giáo viên tách biệt, dùng chung Danh bạ Trường tiết kiệm dung lượng.</p></div>
           <button class="btn btn-outline btn-sm" id="btn-adm-ref">${NP.icon('refresh', 'ico-sm')} Làm mới</button>
         </div>
         <div class="stats-grid">
@@ -778,7 +821,7 @@
       const exams = exRes.exams || [], omrs = omrRes.sessions || [];
       container.innerHTML = `
         <div class="page-header">
-          <div><h1 class="page-title">Trung tâm Dọn sạch Dữ liệu</h1><p class="page-sub">Giải phóng dung lượng máy chủ &amp; trình duyệt. Hãy xuất Excel/PDF lưu trữ trước khi dọn.</p></div>
+          <div><h1 class="page-title">Trung tâm Dọn sạch Dữ liệu</h1><p class="page-sub">Giải phóng dung lượng máy chủ &amp; trình duyệt. Xuất PDF/Excel lưu hồ sơ trước khi dọn.</p></div>
           <button class="btn btn-outline btn-sm" id="btn-cl-ref">${NP.icon('refresh', 'ico-sm')} Làm mới</button>
         </div>
         <div class="stats-grid">
@@ -789,17 +832,17 @@
         </div>
         <div class="form-grid-2">
           <div class="card"><div class="card-header"><strong>1. Dọn nhật ký giám sát (Giữ nguyên điểm)</strong></div><div class="card-body">
-            <div style="display:flex; gap:8px; flex-wrap:wrap;"><select id="cl-days" class="form-control" style="max-width:190px;"><option value="30">Cũ hơn 30 ngày</option><option value="7">Cũ hơn 7 ngày</option><option value="0">Toàn bộ nhật ký</option></select><button class="btn btn-soft" id="btn-cl-logs">Dọn nhật ký</button></div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;"><select id="cl-days" class="form-control" style="max-width:190px;"><option value="30">Cũ hơn 30 ngày</option><option value="7">Cũ hơn 7 ngày</option><option value="0">Toàn bộ nhật ký</option></select><button class="btn btn-soft btn-sm" id="btn-cl-logs">Dọn nhật ký</button></div>
           </div></div>
           <div class="card"><div class="card-header"><strong>2. Dọn đề nháp không sử dụng</strong></div><div class="card-body">
-            <button class="btn btn-danger-soft" id="btn-cl-drafts" ${st.draft_exam_count ? '' : 'disabled'}>Xóa ${st.draft_exam_count} đề nháp &amp; câu hỏi thừa</button>
+            <button class="btn btn-danger-soft btn-sm" id="btn-cl-drafts" ${st.draft_exam_count ? '' : 'disabled'}>Xóa ${st.draft_exam_count} đề nháp &amp; câu hỏi thừa</button>
           </div></div>
           <div class="card"><div class="card-header"><strong>3. Dọn lịch sử làm bài theo đề</strong></div><div class="card-body">
-            <div style="display:flex; gap:8px; flex-wrap:wrap;"><select id="cl-ex" class="form-control" style="flex:1; min-width:170px;">${exams.length ? exams.map((e) => `<option value="${e.id}">${NP.esc(e.title)} (${e.submitted_count} bài)</option>`).join('') : '<option value="">Trống</option>'}</select><button class="btn btn-danger-soft" id="btn-cl-att" ${exams.length ? '' : 'disabled'}>Xóa bài làm</button></div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;"><select id="cl-ex" class="form-control" style="flex:1; min-width:170px;">${exams.length ? exams.map((e) => `<option value="${e.id}">${NP.esc(e.title)} (${e.submitted_count} bài)</option>`).join('') : '<option value="">Trống</option>'}</select><button class="btn btn-danger-soft btn-sm" id="btn-cl-att" ${exams.length ? '' : 'disabled'}>Xóa bài làm</button></div>
           </div></div>
           <div class="card"><div class="card-header"><strong>4. Dọn kỳ OMR &amp; Bộ nhớ ảnh máy</strong></div><div class="card-body">
-            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;"><select id="cl-omr" class="form-control" style="flex:1; min-width:170px;">${omrs.length ? omrs.map((s) => `<option value="${s.id}">${NP.esc(s.title)} (${s.scanned_count} phiếu)</option>`).join('') : '<option value="">Trống</option>'}</select><button class="btn btn-danger-soft" id="btn-cl-omr" ${omrs.length ? '' : 'disabled'}>Xóa kỳ OMR</button></div>
-            <button class="btn btn-outline btn-sm" id="btn-cl-local">Dọn bộ nhớ ảnh chấm tạm trên máy này</button>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;"><select id="cl-omr" class="form-control" style="flex:1; min-width:170px;">${omrs.length ? omrs.map((s) => `<option value="${s.id}">${NP.esc(s.title)} (${s.scanned_count} phiếu)</option>`).join('') : '<option value="">Trống</option>'}</select><button class="btn btn-danger-soft btn-sm" id="btn-cl-omr" ${omrs.length ? '' : 'disabled'}>Xóa kỳ OMR</button></div>
+            <button class="btn btn-outline btn-sm" id="btn-cl-local">Dọn ảnh OMR tạm trên máy này (Giữ Danh bạ)</button>
           </div></div>
         </div>`;
       document.getElementById('btn-cl-ref').onclick = () => renderCleanupView(container);
@@ -813,9 +856,10 @@
       document.getElementById('btn-cl-att').onclick = () => go('clean_exam_attempts', document.getElementById('cl-ex').value, 0, 'Xóa toàn bộ bài làm của đề này?');
       document.getElementById('btn-cl-omr').onclick = () => go('clean_omr_session', document.getElementById('cl-omr').value, 0, 'Xóa kỳ chấm phiếu OMR này?');
       document.getElementById('btn-cl-local').onclick = () => {
+        if (!confirm('Xóa bộ nhớ ảnh phiếu tạm trên thiết bị này? (Nên xuất PDF lưu hồ sơ trước).')) return;
         if (window.indexedDB) { try { indexedDB.deleteDatabase('np_omr_images_v3'); } catch (e) {} }
         Object.keys(localStorage).forEach((k) => { if (k.startsWith('np_draft_')) localStorage.removeItem(k); });
-        NP.toast('Đã giải phóng bộ nhớ tạm trên máy!', 'success');
+        NP.toast('Đã giải phóng bộ nhớ ảnh tạm trên máy!', 'success');
       };
     } catch (err) { NP.toast(err.message, 'error'); }
   }
@@ -842,11 +886,11 @@
             <div class="form-group"><label class="form-label">Môn giảng dạy</label><input id="pf-sub" class="form-control" list="pf-sub-l" value="${NP.esc(u.subject_specialty || 'Vật lí')}" /><datalist id="pf-sub-l">${NP.PRESETS.SUBJECTS.map((s) => `<option value="${NP.esc(s)}"></option>`).join('')}</datalist></div>
             <div class="form-group"><label class="form-label">SĐT / Zalo</label><input id="pf-phone" class="form-control" value="${NP.esc(u.phone || '')}" /></div>
           </div>
-          <button class="btn btn-primary" id="btn-save-prof">${NP.icon('check', 'ico-sm')} Lưu thông tin</button>
+          <button class="btn btn-primary btn-sm" id="btn-save-prof">${NP.icon('check', 'ico-sm')} Lưu thông tin</button>
         </div></div>
-        <div style="display:flex; flex-direction:column; gap:14px;">
+        <div style="display:flex; flex-direction:column; gap:12px;">
           <div class="card"><div class="card-header"><strong>Vân tay / Face ID</strong></div><div class="card-body">
-            <p style="font-size:13px; color:var(--text-sub); margin-bottom:10px;">${bioSup ? 'Bật mở khóa nhanh không cần gõ mật khẩu trên thiết bị này.' : 'Thiết bị chưa hỗ trợ WebAuthn.'}</p>
+            <p style="font-size:12.5px; color:var(--text-sub); margin-bottom:10px;">${bioSup ? 'Bật mở khóa nhanh không cần gõ mật khẩu trên thiết bị cá nhân này (không nên bật trên máy dùng chung).' : 'Thiết bị chưa hỗ trợ WebAuthn.'}</p>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button class="btn btn-primary btn-sm" id="btn-bio-on" ${bioSup ? '' : 'disabled'}>${NP.icon('fingerprint', 'ico-sm')} ${bioOn ? 'Đăng ký lại' : 'Kích hoạt Vân tay / Face ID'}</button>
               ${bioOn ? `<button class="btn btn-danger-soft btn-sm" id="btn-bio-off">Tắt</button>` : ''}
@@ -855,8 +899,8 @@
           <div class="card"><div class="card-header"><strong>Liên kết Google Drive &amp; Google Sheets</strong></div><div class="card-body">
             <div class="form-group"><label class="form-label">${NP.icon('drive', 'ico-sm')} Thư mục Google Drive lưu đáp án tự luận</label><input id="pf-drive" class="form-control" type="url" value="${NP.esc(u.google_drive_folder_url || '')}" placeholder="https://drive.google.com/drive/folders/..." /></div>
             <div class="form-group"><label class="form-label">${NP.icon('sheet', 'ico-sm')} Link Web App Google Sheets (đẩy điểm tự động)</label><input id="pf-sheet" class="form-control" type="url" value="${NP.esc(u.google_sheet_webhook || '')}" placeholder="https://script.google.com/macros/s/.../exec" /></div>
-            <details style="margin-bottom:12px; font-size:12px; color:var(--text-sub); background:var(--bg-main); padding:9px 11px; border-radius:9px; border:1px solid var(--border);"><summary style="cursor:pointer; font-weight:700; color:var(--primary-hover);">Xem mã Google Apps Script (1 phút cài đặt)</summary><pre style="margin-top:8px; background:#18223A; color:#E8F8FC; padding:9px; border-radius:7px; overflow-x:auto; font-size:11px;">${NP.esc(gsCode)}</pre></details>
-            <button class="btn btn-soft" id="btn-save-drive">${NP.icon('check', 'ico-sm')} Lưu cấu hình Google</button>
+            <details style="margin-bottom:10px; font-size:12px; color:var(--text-sub); background:var(--bg-main); padding:8px 10px; border-radius:9px; border:1px solid var(--border);"><summary style="cursor:pointer; font-weight:700; color:var(--primary-hover);">Xem mã Google Apps Script (1 phút cài đặt)</summary><pre style="margin-top:8px; background:#18223A; color:#E8F8FC; padding:9px; border-radius:7px; overflow-x:auto; font-size:11px;">${NP.esc(gsCode)}</pre></details>
+            <button class="btn btn-soft btn-sm" id="btn-save-drive">${NP.icon('check', 'ico-sm')} Lưu cấu hình Google</button>
           </div></div>
         </div>
       </div>`;
@@ -885,7 +929,7 @@
   }
 
   // ===================================================================
-  // 8. CỔNG HỌC SINH V3 (TỐI ƯU ĐIỆN THOẠI DỌC / NGANG)
+  // 8. CỔNG HỌC SINH v4.0 (TỐI ƯU ĐIỆN THOẠI DỌC / NGANG)
   // ===================================================================
   async function loadStudentExams() {
     try { const res = await NP.rpc('rpc_student_list_exams', { p_token: state.session.token }); state.studentExams = res.exams || []; }
@@ -915,18 +959,18 @@
         <main class="main-content" id="student-main">
           ${u.is_default_password ? `<div class="info-banner warm" style="align-items:center; justify-content:space-between; flex-wrap:wrap;"><div style="display:flex; gap:8px; align-items:center; flex:1; min-width:200px;">${NP.icon('shield', 'ico-sm')}<div><strong>Bảo mật:</strong> Đổi sang mật khẩu mạnh để bảo vệ bài thi của em.</div></div><button class="btn btn-warm btn-sm" id="btn-banner-cpw">Đổi ngay</button></div>` : ''}
           <div class="page-header">
-            <div><h1 class="page-title">Xin chào, ${NP.esc(u.full_name)}!</h1><p class="page-sub">Lớp <strong>${NP.esc(u.class_code)}</strong> • STT: <strong>${u.order_index}</strong> • Mã vnEdu: <span class="code-mono">${NP.esc(u.vnedu_code)}</span></p></div>
+            <div><h1 class="page-title">Xin chào, ${NP.esc(u.full_name)}!</h1><p class="page-sub">Lớp <strong>${NP.esc(u.class_code)}</strong> • STT: <strong>${u.order_index}</strong> • Mã vnEdu: <span class="code-mono">${NP.esc(u.vnedu_code)}</span>${u.exam_sbd ? ` • SBD: <span class="code-mono">${NP.esc(u.exam_sbd)}</span>` : ''}</p></div>
             <div class="toolbar-right" style="width:100%; max-width:340px;">
               <div class="input-with-icon" style="flex:1;"><span class="left-ico">${NP.icon('qr', 'ico-sm')}</span><input id="quick-exam-code" class="form-control has-left" placeholder="Nhập mã đề thi..." /></div>
-              <button class="btn btn-primary" id="btn-join-code">${NP.icon('play', 'ico-sm')} Vào đề</button>
+              <button class="btn btn-primary btn-sm" id="btn-join-code">${NP.icon('play', 'ico-sm')} Vào đề</button>
             </div>
           </div>
-          ${!state.studentExams.length ? `<div class="card"><div class="empty-state"><div class="empty-ico">${NP.icon('fileText', 'ico-lg')}</div><h3>Chưa có bài kiểm tra nào đang mở</h3><p>Khi giáo viên giao đề cho lớp <strong>${NP.esc(u.class_code)}</strong>, bài kiểm tra sẽ hiển thị tại đây.</p><button class="btn btn-soft" id="btn-ref-stu">Tải lại</button></div></div>` : `<div class="exam-card-grid">${state.studentExams.map((ex) => {
+          ${!state.studentExams.length ? `<div class="card"><div class="empty-state"><div class="empty-ico">${NP.icon('fileText', 'ico-lg')}</div><h3>Chưa có bài kiểm tra nào đang mở</h3><p>Khi giáo viên giao đề cho lớp <strong>${NP.esc(u.class_code)}</strong>, bài kiểm tra sẽ hiển thị tại đây.</p><button class="btn btn-soft btn-sm" id="btn-ref-stu">Tải lại</button></div></div>` : `<div class="exam-card-grid">${state.studentExams.map((ex) => {
             const st = ex.time_state === 'upcoming' ? `<span class="badge badge-warm">Chưa tới giờ</span>` : ex.time_state === 'closed' ? `<span class="badge badge-gray">Đã khóa</span>` : `<span class="badge badge-success">Đang mở</span>`;
             const att = ex.latest_attempt;
             return `<div class="exam-card">
               <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;"><span class="badge badge-teal">${NP.esc(ex.subject)} • Khối ${ex.grade}</span>${st}</div>
-              <div><h3 style="font-size:16px; font-weight:800; margin-bottom:4px;">${NP.esc(ex.title)}</h3><div style="font-size:12.5px; color:var(--text-sub);">${ex.question_count} câu • ${ex.duration_minutes > 0 ? ex.duration_minutes + ' phút' : 'Tự do'}${ex.exam_mode === 'one_by_one_locked' ? ' • <strong style="color:var(--accent-warm-text);">Từng câu 1 chiều</strong>' : ''}</div></div>
+              <div><h3 style="font-size:15.5px; font-weight:800; margin-bottom:4px;">${NP.esc(ex.title)}</h3><div style="font-size:12.5px; color:var(--text-sub);">${ex.question_count} câu • ${ex.duration_minutes > 0 ? ex.duration_minutes + ' phút' : 'Tự do'}${ex.exam_mode === 'one_by_one_locked' ? ' • <strong style="color:var(--accent-warm-text);">Từng câu 1 chiều</strong>' : ''}</div></div>
               <div style="font-size:12px; color:var(--text-muted); border-top:1px dashed var(--border); padding-top:8px;"><div>Mở: <strong>${NP.fmtDateTime(ex.starts_at)}</strong></div><div>Khóa: <strong>${NP.fmtDateTime(ex.ends_at)}</strong></div></div>
               <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:auto; flex-wrap:wrap;">
                 ${att && att.can_view_score && att.total_score !== null ? `<span class="badge badge-teal">Điểm: <strong>${att.total_score}/10</strong></span>` : att && att.status !== 'in_progress' ? `<span class="badge badge-warm">Chờ công bố</span>` : `<span style="font-size:12px; color:var(--text-muted);">Lượt: ${ex.attempt_count}/${ex.max_attempts || '∞'}</span>`}
