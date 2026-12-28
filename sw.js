@@ -1,5 +1,5 @@
-// NGỌC PHÚ PHYSICS — v4.6 Pro: sw.js (PWA Offline-First cho OMR & Thi Online)
-const CACHE_NAME = 'np-physics-v46';
+// NGỌC PHÚ PHYSICS — v4.7 Pro: sw.js (PWA Offline-First cho OMR & Thi Online)
+const CACHE_NAME = 'np-physics-v47';
 const CORE_ASSETS = [
   './',
   './index.html',

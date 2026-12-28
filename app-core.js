@@ -1,5 +1,5 @@
 // =====================================================================
-// NGỌC PHÚ PHYSICS — v4.6 Pro: app-core.js
+// NGỌC PHÚ PHYSICS — v4.7 Pro: app-core.js
 // - Đăng nhập/Đăng ký GV + Duyệt Admin, Vân tay/Face ID, Sidebar kiểu Gemini
 // - Tích hợp Mô hình Lai Danh bạ Trường (vnEdu + SBD 8 số + Đệm Offline)
 // - Nhập Excel linh hoạt (tự nhận cả Mã vnEdu + SBD 8 số) & Đồng bộ 1 chạm
@@ -24,7 +24,15 @@
     studentExams: [],
     pendingExamCode: null,
     pendingTeacherCount: 0,
-    adminTeachers: []
+    adminTeachers: [],
+    selectedGrade: 'all',
+    gradeTrayOpen: false,
+    showHiddenClasses: false,
+    showAllStudents: false,
+    hiddenClassIds: (() => {
+      try { return JSON.parse(localStorage.getItem('np_hidden_class_ids_v47') || '[]'); }
+      catch (e) { return []; }
+    })()
   };
   NP.state = state;
 
@@ -454,13 +462,44 @@
     return '';
   }
 
+  function saveHiddenClassIds() {
+    try { localStorage.setItem('np_hidden_class_ids_v47', JSON.stringify(state.hiddenClassIds || [])); } catch (e) {}
+  }
+
+  function getClassGrade(code) {
+    const m = String(code || '').match(/^(10|11|12)/);
+    return m ? m[1] : 'other';
+  }
+
+  function getVisibleClasses() {
+    const hid = new Set(state.hiddenClassIds || []);
+    return (state.classes || []).filter((c) => !hid.has(c.id));
+  }
+
   function getFilteredStudents() {
-    const q = NP.removeAccents(state.searchQuery.trim());
+    const qRaw = state.searchQuery.trim();
+    const q = NP.removeAccents(qRaw);
+    const qCompact = q.replace(/\s+/g, '');
+    const hid = new Set(state.hiddenClassIds || []);
+
+    // Nếu người dùng gõ/nói đúng tên 1 lớp (VD: "12B1", "lớp 10A1") -> hiển thị đủ cả lớp đó
+    const clsMatch = qRaw ? (state.classes || []).find((c) => {
+      const cc = NP.removeAccents(c.code).replace(/\s+/g, '');
+      return qCompact === cc || qCompact === ('lop' + cc);
+    }) : null;
+
     return state.students.filter((s) => {
-      if (state.selectedClassId !== 'all' && s.class_id !== state.selectedClassId) return false;
+      if (clsMatch) return s.class_id === clsMatch.id;
+      if (state.selectedClassId !== 'all') {
+        if (s.class_id !== state.selectedClassId) return false;
+      } else if (!q) {
+        if (hid.has(s.class_id)) return false;
+        if (state.selectedGrade !== 'all' && getClassGrade(s.class_code) !== state.selectedGrade) return false;
+      }
       if (q) {
         const sbd = getStudentSbd(s);
-        if (!NP.removeAccents(`${s.full_name} ${s.vnedu_code} ${sbd} ${s.class_code} ${s.dob_text}`).includes(q)) return false;
+        const hay = NP.removeAccents(`${s.full_name} ${s.vnedu_code} ${sbd} ${s.class_code} lop ${s.class_code} ${s.dob_text}`);
+        if (!hay.includes(q)) return false;
       }
       return true;
     });
@@ -471,11 +510,33 @@
     const lbl = document.getElementById('stu-count-label');
     if (!tbody) return;
     const filtered = getFilteredStudents();
+    const isSearching = state.searchQuery.trim().length > 0;
+    const isSpecificClass = state.selectedClassId !== 'all';
+
     if (lbl) lbl.innerHTML = `Hiển thị <strong>${filtered.length}</strong> học sinh`;
+
     if (!filtered.length) {
-      tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:28px; color:var(--text-muted);">Chưa có học sinh. Bấm <strong>Danh bạ Trường</strong> để đồng bộ 1 chạm hoặc <strong>Nhập Excel</strong>.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:26px; color:var(--text-muted);">Không có học sinh phù hợp. Chọn lớp khác, bấm <strong>Danh bạ trường</strong> hoặc kiểm tra từ khóa tìm kiếm.</td></tr>`;
       return;
     }
+
+    // Tránh xả 1.045 dòng dài dằng dặc khi đang ở "Tất cả" và chưa tìm kiếm
+    if (!isSpecificClass && !isSearching && !state.showAllStudents && filtered.length > 60) {
+      const visCls = getVisibleClasses().filter((c) => state.selectedGrade === 'all' || getClassGrade(c.code) === state.selectedGrade);
+      tbody.innerHTML = `<tr><td colspan="9" style="padding:20px 14px; text-align:center; background:var(--bg-main);">
+        <div style="font-size:13.5px; font-weight:800; color:var(--text-main); margin-bottom:6px;">
+          Đang có ${filtered.length} học sinh (${visCls.length} lớp) — Chọn 1 lớp hoặc gõ/nói vào ô tìm nhanh để xem ngay
+        </div>
+        <div style="font-size:12.2px; color:var(--text-sub); margin-bottom:12px;">
+          Mẹo: Gõ/nói <strong>tên lớp</strong> (VD: <code>12B1</code>) để xem đủ cả lớp, hoặc gõ/nói <strong>tên / SBD / 4 số cuối vnEdu</strong> để tìm ngay học sinh kèm lớp.
+        </div>
+        <button type="button" class="btn btn-soft btn-sm" id="btn-stu-expand-all">Xem toàn bộ ${filtered.length} học sinh</button>
+      </td></tr>`;
+      const exB = document.getElementById('btn-stu-expand-all');
+      if (exB) exB.onclick = () => { state.showAllStudents = true; renderStudentTableRows(); };
+      return;
+    }
+
     tbody.innerHTML = filtered.map((s) => {
       const tmpLock = s.locked_until && new Date(s.locked_until) > new Date();
       const sbd = getStudentSbd(s);
@@ -510,6 +571,12 @@
     const curClass = state.classes.find((c) => c.id === state.selectedClassId);
     const rosterSum = NP.Roster ? NP.Roster.getSummary() : null;
 
+    const hidSet = new Set(state.hiddenClassIds || []);
+    const visClasses = state.classes.filter((c) => !hidSet.has(c.id));
+    const hidClasses = state.classes.filter((c) => hidSet.has(c.id));
+    const countGrade = (g) => visClasses.filter((c) => g === 'all' || getClassGrade(c.code) === g).length;
+    const trayClasses = visClasses.filter((c) => state.selectedGrade === 'all' || getClassGrade(c.code) === state.selectedGrade);
+
     container.innerHTML = `
       <div class="page-header">
         <div>
@@ -517,7 +584,7 @@
           <p class="page-sub">
             ${curClass
               ? `Lớp <strong>${NP.esc(curClass.code)}</strong> • GVCN: ${NP.esc(curClass.homeroom_teacher || '—')}`
-              : `${state.classes.length} lớp dạy${rosterSum && rosterSum.total_students ? ` • Đệm Offline: <strong>${rosterSum.total_students} HS</strong> (${rosterSum.with_sbd_count} SBD)` : ''}`}
+              : `${visClasses.length}/${state.classes.length} lớp đang hiện${rosterSum && rosterSum.total_students ? ` • Offline: <strong>${rosterSum.total_students} HS</strong> (${rosterSum.with_sbd_count} SBD)` : ''}`}
           </p>
         </div>
         <div class="toolbar-right">
@@ -527,25 +594,84 @@
           <button class="btn btn-outline btn-sm" id="btn-add-student">${NP.icon('plus', 'ico-sm')} Thêm HS</button>
         </div>
       </div>
+
       <div class="stats-grid">
         <div class="stat-card"><div class="stat-ico teal">${NP.icon('users', 'ico-lg')}</div><div><div class="stat-num">${active.length}</div><div class="stat-label">Học sinh hoạt động</div></div></div>
         <div class="stat-card"><div class="stat-ico success">${NP.icon('qr', 'ico-lg')}</div><div><div class="stat-num">${withSbd}</div><div class="stat-label">Đã có SBD 8 số</div></div></div>
         <div class="stat-card"><div class="stat-ico warm">${NP.icon('shield', 'ico-lg')}</div><div><div class="stat-num">${changed}</div><div class="stat-label">Đổi mật khẩu mạnh</div></div></div>
         <div class="stat-card"><div class="stat-ico danger">${NP.icon('lock', 'ico-lg')}</div><div><div class="stat-num">${locked}</div><div class="stat-label">Đang khóa</div></div></div>
       </div>
-      <div class="class-pills">
-        <button class="class-pill ${state.selectedClassId === 'all' ? 'active' : ''}" data-cid="all">Tất cả <span class="pill-count">${active.length}</span></button>
-        ${state.classes.map((c) => `<button class="class-pill ${state.selectedClassId === c.id ? 'active' : ''}" data-cid="${c.id}">Lớp ${NP.esc(c.code)} <span class="pill-count">${c.active_count}</span></button>`).join('')}
+
+      <!-- HÀNG 1 GỌN: 4 NÚT KHỐI THÔNG MINH (ẨN/HIỆN LỚP THEO PHÂN CÔNG) -->
+      <div class="v47-grade-bar">
+        ${[
+          { g: 'all', lb: 'Tất cả' },
+          { g: '10', lb: 'Khối 10' },
+          { g: '11', lb: 'Khối 11' },
+          { g: '12', lb: 'Khối 12' }
+        ].map((it) => {
+          const isAct = state.selectedGrade === it.g && (state.gradeTrayOpen || (it.g === 'all' && state.selectedClassId === 'all'));
+          const arrow = state.gradeTrayOpen && state.selectedGrade === it.g ? '▴' : '▾';
+          return `<button type="button" class="v47-grade-btn ${isAct ? 'active' : ''}" data-grade-tab="${it.g}">
+            <span>${it.lb}</span><span class="v47-gb-cnt">${countGrade(it.g)}</span><span class="v47-gb-arr">${arrow}</span>
+          </button>`;
+        }).join('')}
       </div>
-      <div class="card">
-        <div class="card-header">
-          <div class="toolbar-left" style="flex:1;">
-            <div class="input-with-icon search-box"><span class="left-ico">${NP.icon('search', 'ico-sm')}</span><input id="stu-search" class="form-control has-left" value="${NP.esc(state.searchQuery)}" placeholder="Tìm họ tên, mã vnEdu hoặc SBD 8 số..." /></div>
-            <label style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:var(--text-sub); cursor:pointer;"><input type="checkbox" id="chk-show-archived" ${state.showArchived ? 'checked' : ''} style="accent-color:var(--primary);" /> Hiện lưu trữ</label>
+
+      <!-- KHAY LỚP MỞ RỘNG (CÓ DẤU × TRÊN GÓC ĐỂ TẮT/MỞ THEO PHÂN CÔNG CHUYÊN MÔN) -->
+      ${state.gradeTrayOpen ? `
+        <div class="v47-class-tray">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:7px; flex-wrap:wrap;">
+            <span style="font-size:12px; font-weight:700; color:var(--text-sub);">
+              Chạm lớp để xem • Bấm <strong>×</strong> góc thẻ để ẩn lớp không dạy
+            </span>
+            <div style="display:flex; gap:6px; align-items:center;">
+              ${hidClasses.length ? `<button type="button" class="btn btn-soft btn-sm" id="btn-toggle-hid-cls" style="padding:3px 9px; font-size:11.5px;">${state.showHiddenClasses ? 'Ẩn danh sách lớp đã tắt' : `+ Hiện lại ${hidClasses.length} lớp ẩn`}</button>` : ''}
+              <button type="button" class="btn btn-outline btn-sm" id="btn-close-grade-tray" style="padding:3px 9px; font-size:11.5px;">Thu gọn ▴</button>
+            </div>
           </div>
-          <div id="stu-count-label" style="font-size:12.5px; color:var(--text-sub);"></div>
+          <div class="v47-cls-grid">
+            <button type="button" class="v47-cls-chip ${state.selectedClassId === 'all' ? 'active' : ''}" data-pick-cid="all">
+              <span>Tất cả (${trayClasses.length} lớp)</span>
+            </button>
+            ${trayClasses.map((c) => `
+              <div class="v47-cls-chip ${state.selectedClassId === c.id ? 'active' : ''}" data-pick-cid="${c.id}">
+                <button type="button" class="v47-cls-x" data-hide-cid="${c.id}" title="Ẩn lớp ${NP.esc(c.code)}">×</button>
+                <span>Lớp ${NP.esc(c.code)}</span>
+                <small>${c.active_count}</small>
+              </div>`).join('')}
+          </div>
+          ${state.showHiddenClasses && hidClasses.length ? `
+            <div style="margin-top:9px; padding-top:8px; border-top:1px dashed var(--border-strong);">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                <span style="font-size:11.8px; font-weight:700; color:var(--text-muted);">Các lớp đang ẩn (chạm để mở lại):</span>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-restore-all-cls" style="padding:2px 8px; font-size:11px;">Mở lại tất cả</button>
+              </div>
+              <div class="v47-cls-grid">
+                ${hidClasses.map((c) => `<button type="button" class="v47-cls-chip is-hidden" data-unhide-cid="${c.id}">+ Lớp ${NP.esc(c.code)} <small>${c.active_count}</small></button>`).join('')}
+              </div>
+            </div>` : ''}
         </div>
-        <div class="table-wrap"><table class="data-table"><thead><tr><th style="width:52px;">STT</th><th>Mã vnEdu</th><th>SBD (8 số)</th><th>Họ và tên</th><th>Lớp</th><th>Ngày sinh</th><th>Mật khẩu</th><th>Trạng thái</th><th style="text-align:right;">Thao tác</th></tr></thead><tbody id="stu-table-body"></tbody></table></div>
+      ` : ''}
+
+      <div class="card">
+        <div class="card-header" style="gap:8px;">
+          <div class="toolbar-left" style="flex:1; gap:7px;">
+            <select id="stu-quick-class" class="form-control" style="width:auto; min-width:142px; max-width:190px; font-weight:700;">
+              <option value="all" ${state.selectedClassId === 'all' ? 'selected' : ''}>-- Chọn lớp (${visClasses.length}) --</option>
+              ${visClasses.map((c) => `<option value="${c.id}" ${state.selectedClassId === c.id ? 'selected' : ''}>Lớp ${NP.esc(c.code)} (${c.active_count} HS)</option>`).join('')}
+            </select>
+            <div class="input-with-icon search-box" style="flex:1; min-width:190px;">
+              <span class="left-ico">${NP.icon('search', 'ico-sm')}</span>
+              <input id="stu-search" class="form-control has-left" value="${NP.esc(state.searchQuery)}" placeholder="Gõ/nói tên HS, tên lớp (12B1), SBD hoặc mã vnEdu..." />
+            </div>
+            <label style="display:inline-flex; align-items:center; gap:5px; font-size:12px; color:var(--text-sub); cursor:pointer; white-space:nowrap;">
+              <input type="checkbox" id="chk-show-archived" ${state.showArchived ? 'checked' : ''} style="accent-color:var(--primary);" /> Lưu trữ
+            </label>
+          </div>
+          <div id="stu-count-label" style="font-size:12px; color:var(--text-sub); white-space:nowrap;"></div>
+        </div>
+        <div class="table-wrap"><table class="data-table"><thead><tr><th style="width:48px;">STT</th><th>Mã vnEdu</th><th>SBD (8 số)</th><th>Họ và tên</th><th>Lớp</th><th>Ngày sinh</th><th>Mật khẩu</th><th>Trạng thái</th><th style="text-align:right;">Thao tác</th></tr></thead><tbody id="stu-table-body"></tbody></table></div>
       </div>`;
 
     renderStudentTableRows();
@@ -558,8 +684,74 @@
       });
     }
 
-    container.querySelectorAll('.class-pill').forEach((p) => { p.onclick = () => { state.selectedClassId = p.dataset.cid; renderStudentManager(container); }; });
-    document.getElementById('stu-search').oninput = (e) => { state.searchQuery = e.target.value; renderStudentTableRows(); };
+    container.querySelectorAll('[data-grade-tab]').forEach((b) => {
+      b.onclick = () => {
+        const g = b.dataset.gradeTab;
+        if (state.selectedGrade === g && state.gradeTrayOpen) {
+          state.gradeTrayOpen = false;
+        } else {
+          state.selectedGrade = g;
+          state.gradeTrayOpen = true;
+          if (g !== 'all' && state.selectedClassId !== 'all') {
+            const curC = state.classes.find((x) => x.id === state.selectedClassId);
+            if (curC && getClassGrade(curC.code) !== g) state.selectedClassId = 'all';
+          }
+        }
+        state.showAllStudents = false;
+        renderStudentManager(container);
+      };
+    });
+
+    const closeTray = document.getElementById('btn-close-grade-tray');
+    if (closeTray) closeTray.onclick = () => { state.gradeTrayOpen = false; renderStudentManager(container); };
+
+    const togHid = document.getElementById('btn-toggle-hid-cls');
+    if (togHid) togHid.onclick = () => { state.showHiddenClasses = !state.showHiddenClasses; renderStudentManager(container); };
+
+    const restAll = document.getElementById('btn-restore-all-cls');
+    if (restAll) restAll.onclick = () => { state.hiddenClassIds = []; saveHiddenClassIds(); state.showHiddenClasses = false; renderStudentManager(container); };
+
+    container.querySelectorAll('[data-hide-cid]').forEach((xBtn) => {
+      xBtn.onclick = (e) => {
+        e.stopPropagation();
+        const cid = xBtn.dataset.hideCid;
+        if (!state.hiddenClassIds.includes(cid)) state.hiddenClassIds.push(cid);
+        if (state.selectedClassId === cid) state.selectedClassId = 'all';
+        saveHiddenClassIds();
+        renderStudentManager(container);
+      };
+    });
+
+    container.querySelectorAll('[data-unhide-cid]').forEach((uBtn) => {
+      uBtn.onclick = () => {
+        const cid = uBtn.dataset.unhideCid;
+        state.hiddenClassIds = (state.hiddenClassIds || []).filter((x) => x !== cid);
+        saveHiddenClassIds();
+        renderStudentManager(container);
+      };
+    });
+
+    container.querySelectorAll('[data-pick-cid]').forEach((pEl) => {
+      pEl.onclick = (e) => {
+        if (e.target.closest('[data-hide-cid]')) return;
+        state.selectedClassId = pEl.dataset.pickCid;
+        state.showAllStudents = false;
+        if (state.selectedClassId !== 'all') state.gradeTrayOpen = false;
+        renderStudentManager(container);
+      };
+    });
+
+    const qClsSel = document.getElementById('stu-quick-class');
+    if (qClsSel) qClsSel.onchange = (e) => {
+      state.selectedClassId = e.target.value;
+      state.showAllStudents = false;
+      renderStudentManager(container);
+    };
+
+    document.getElementById('stu-search').oninput = (e) => {
+      state.searchQuery = e.target.value;
+      renderStudentTableRows();
+    };
     document.getElementById('chk-show-archived').onchange = async (e) => { state.showArchived = e.target.checked; await loadTeacherStudentsData(); renderStudentManager(container); };
     document.getElementById('btn-add-student').onclick = () => openStudentFormModal(null);
     document.getElementById('btn-import-excel').onclick = () => openExcelImportModal();

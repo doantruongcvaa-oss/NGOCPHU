@@ -1,5 +1,5 @@
 /* =====================================================================
-   NGỌC PHÚ PHYSICS — v35-ui.css (v4.6 Pro — Super-App Minimal-Tap Final)
+   NGỌC PHÚ PHYSICS — v35-ui.css (v4.7 Pro — Super-App Minimal-Tap Final)
    1. 6 Phong cách Giao diện xem thử trực tiếp (Ngọc Lam NP, Berry Pop,
       Titanium Blaze, Prism Harmony, Calm Sage, Cyber Arena Neon)
    2. Dải trạng thái & 3 nút tắt nhanh ngay dưới Header (Trực tuyến /
@@ -136,12 +136,12 @@ html, body { overflow-x: hidden !important; max-width: 100vw !important; }
   padding: 6px 14px;
   background: var(--grad-brand);
   border-bottom: 1px solid rgba(255, 255, 255, 0.18);
-  overflow-x: auto; scrollbar-width: none;
+  flex-wrap: wrap;
 }
 .v46-quick-strip::-webkit-scrollbar { display: none; }
 .v46-qs-left, .v46-qs-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .v46-qs-chip {
-  display: inline-flex; align-items: center; gap: 5px; height: 27px; padding: 0 10px;
+  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8.5px;
   border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.30);
   background: rgba(255, 255, 255, 0.15); color: #FFFFFF;
   font-size: 11.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
@@ -200,6 +200,8 @@ html, body { overflow-x: hidden !important; max-width: 100vw !important; }
 .v45-sound-pills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 8px; }
 .v45-sound-pill { height: 34px; border-radius: 999px; border: 1.5px solid var(--border-strong); background: var(--surface); color: var(--text-main); font-size: 12.2px; font-weight: 800; cursor: pointer; }
 .v45-sound-pill.active { background: var(--grad-btn); color: #FFFFFF; border-color: transparent; }
+.v45-set-close svg { width: 16px !important; height: 16px !important; flex-shrink: 0 !important; }
+.v45-set-logout svg { width: 17px !important; height: 17px !important; flex-shrink: 0 !important; stroke: currentColor; fill: none; stroke-width: 2; }
 .v45-set-logout { margin-top: 10px; width: 100%; height: 42px; border: none; border-radius: 999px; background: linear-gradient(135deg, #F43F5E 0%, #E11D48 100%); color: #FFFFFF; font-size: 13.8px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 7px; box-shadow: 0 6px 16px rgba(225, 29, 72, 0.28); }
 
 /* THANH BOTTOM DOCK NỔI 5 NÚT CÓ CAMERA TRUNG TÂM */
@@ -376,4 +378,64 @@ body.v35-omr-fullscreen .v35-fixed-footer { display: none !important; }
   .v45-set-backdrop, .v45-theme-overlay, .toast-container, #modal-root, .no-print { display: none !important; }
   body { padding: 0 !important; margin: 0 !important; background: #FFF !important; color: #000 !important; }
   .print-only-root { display: block !important; width: 100% !important; }
+}
+
+/* ---------- SMART GRADE / CLASS TRAY (1 HÀNG GỌN + DẤU × ẨN/HIỆN LỚP) ---------- */
+.v47-grade-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.v47-grade-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  height: 36px; padding: 0 6px; border-radius: 11px;
+  border: 1.5px solid var(--border-strong); background: var(--surface); color: var(--text-main);
+  font-size: 12.2px; font-weight: 800; cursor: pointer; white-space: nowrap;
+  transition: all 0.14s ease;
+}
+.v47-grade-btn:hover { border-color: var(--primary); background: var(--bg-soft-light); }
+.v47-grade-btn.active { background: var(--grad-btn); color: #FFFFFF; border-color: transparent; box-shadow: 0 4px 12px rgba(7, 164, 181, 0.24); }
+.v47-gb-cnt { font-size: 10.5px; font-weight: 800; padding: 1px 5px; border-radius: 999px; background: rgba(15, 23, 42, 0.08); }
+.v47-grade-btn.active .v47-gb-cnt { background: rgba(255, 255, 255, 0.24); color: #FFFFFF; }
+.v47-gb-arr { font-size: 11px; opacity: 0.75; }
+
+.v47-class-tray {
+  padding: 10px 11px; border-radius: var(--ui-radius);
+  background: var(--surface); border: 1.5px solid var(--border-strong);
+  box-shadow: var(--shadow-card); margin-bottom: 10px;
+}
+.v47-cls-grid { display: flex; flex-wrap: wrap; gap: 7px; }
+.v47-cls-chip {
+  position: relative; display: inline-flex; align-items: center; gap: 5px;
+  padding: 6px 10px 6px 12px; border-radius: 999px;
+  border: 1.5px solid var(--border-strong); background: var(--bg-main); color: var(--text-main);
+  font-size: 12.2px; font-weight: 700; cursor: pointer; user-select: none;
+}
+.v47-cls-chip.active { background: var(--grad-btn); border-color: transparent; color: #FFFFFF; }
+.v47-cls-chip small { font-size: 11px; opacity: 0.78; font-weight: 800; }
+.v47-cls-chip.is-hidden { border-style: dashed; opacity: 0.85; background: var(--surface); }
+.v47-cls-x {
+  position: absolute; top: -5px; left: -5px;
+  width: 17px; height: 17px; border-radius: 50%; border: 1.5px solid var(--surface);
+  background: #64748B; color: #FFFFFF; font-size: 12px; line-height: 1; font-weight: 900;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0;
+}
+.v47-cls-x:hover { background: #DC2626; }
+
+/* ---------- DÒNG BẢN QUYỀN CHỮ NHỎ CUỐI TRANG (GIỐNG APP THI ĐUA CHI ĐOÀN) ---------- */
+.v47-inline-copyright {
+  margin: 18px auto 10px;
+  padding: 10px 14px 4px;
+  text-align: center;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--text-muted);
+  cursor: pointer;
+  max-width: 680px;
+}
+.v47-inline-copyright strong { color: var(--text-sub); font-weight: 800; }
+.v47-inline-copyright:hover strong { color: var(--primary-hover); }
+@media (max-width: 960px) {
+  body.v45-has-dock .main-content { padding-bottom: 104px !important; }
 }

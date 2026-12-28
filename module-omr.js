@@ -1,5 +1,5 @@
 // =====================================================================
-// NGỌC PHÚ PHYSICS — v4.6 Pro: module-omr.js (Offline 100% + Ghim 1 chạm + Đồ thị tương tác)
+// NGỌC PHÚ PHYSICS — v4.7 Pro: module-omr.js (4 Tab Ngang Hàng + Import 48 Mã Đề Excel/Word/PDF + Offline 100%)
 // Giao diện Chấm Phiếu Camera OMR Chuẩn QM 2025 - CV 1239:
 // 1. Tự nạp omr-sheet-cv1239.js, omr-engine.js & omr-cam-export.js (v4.0)
 // 2. Tạo/Cấu hình kỳ chấm phân cấp 3 khối màu (Phần I -> II -> III),
@@ -25,9 +25,9 @@
     });
   }
 
-  const ensureSheet = () => loadScriptOnce('omr-sheet-cv1239.js?v=4.6', () => !!NP.CV1239);
-  const ensureEngine = () => loadScriptOnce('omr-engine.js?v=4.6', () => !!NP.OMR);
-  const ensureCamExp = () => loadScriptOnce('omr-cam-export.js?v=4.6', () => !!NP.OMR_CAM);
+  const ensureSheet = () => loadScriptOnce('omr-sheet-cv1239.js?v=4.7', () => !!NP.CV1239);
+  const ensureEngine = () => loadScriptOnce('omr-engine.js?v=4.7', () => !!NP.OMR);
+  const ensureCamExp = () => loadScriptOnce('omr-cam-export.js?v=4.7', () => !!NP.OMR_CAM);
 
   const OMR_UI = {
     view: 'list', // 'list' | 'hub' | 'keys' | 'camera' | 'results' | 'stats' | 'config'
@@ -125,6 +125,24 @@
       .omr-hold-name { font-size:18px; font-weight:900; color:#0F172A; margin-top:6px; }
       .omr-hold-prog { height:6px; border-radius:99px; background:#E2E8F0; overflow:hidden; margin:12px 0; }
       .omr-hold-fill { height:100%; background:linear-gradient(90deg, #07A4B5, #10B981); width:100%; transform-origin:left; }
+
+      /* Khung 4 Tab ngang hàng trên 1 dòng chuẩn Super-App (giống app Thi đua Chi đoàn) */
+      .omr-cmd-shell { background:var(--surface); border:1.5px solid var(--border-strong); border-radius:18px; padding:11px; margin-bottom:12px; box-shadow:var(--shadow-card); }
+      .omr-cmd-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:9px; flex-wrap:wrap; }
+      .omr-cmd-title { display:inline-flex; align-items:center; gap:6px; font-size:13.5px; font-weight:900; color:var(--text-main); text-transform:uppercase; letter-spacing:.02em; }
+      .omr-cmd-tabs { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:7px; }
+      .omr-cmd-tab { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; padding:10px 4px; border-radius:13px; border:1.5px solid var(--border-strong); background:var(--surface); color:var(--text-main); font-size:12px; font-weight:800; cursor:pointer; text-align:center; position:relative; transition:all .15s ease; }
+      .omr-cmd-tab:hover { border-color:var(--primary); background:var(--bg-soft-light); }
+      .omr-cmd-tab.active { background:var(--grad-btn); border-color:transparent; color:#fff; box-shadow:0 6px 16px rgba(7,164,181,0.28); }
+      .omr-cmd-tab svg { width:20px; height:20px; stroke:currentColor; fill:none; stroke-width:2; }
+      .omr-cmd-badge { position:absolute; top:4px; right:5px; min-width:17px; height:17px; padding:0 4px; border-radius:999px; background:var(--primary); color:#fff; font-size:10px; font-weight:800; display:inline-flex; align-items:center; justify-content:center; }
+      .omr-cmd-tab.active .omr-cmd-badge { background:rgba(255,255,255,0.26); color:#fff; }
+      .omr-sess-strip { display:flex; align-items:center; justify-content:space-between; gap:7px; margin-top:9px; padding-top:9px; border-top:1px dashed var(--border-strong); flex-wrap:wrap; }
+      .omr-sub-pills { display:flex; align-items:center; gap:5px; flex-wrap:wrap; }
+      .omr-sub-pill { display:inline-flex; align-items:center; gap:4px; padding:5px 10px; border-radius:999px; border:1px solid var(--border-strong); background:var(--bg-main); color:var(--text-main); font-size:11.8px; font-weight:700; cursor:pointer; }
+      .omr-sub-pill.active { background:var(--bg-soft); border-color:var(--primary); color:var(--primary-deep); font-weight:800; }
+      .omr-sub-pill svg { width:13px; height:13px; }
+      @media (max-width: 440px) { .omr-cmd-tab { padding:8px 2px; font-size:11px; gap:4px; } .omr-cmd-tab svg { width:18px; height:18px; } }
     `;
     document.head.appendChild(st);
   }
@@ -198,6 +216,446 @@
     </div>`;
   }
 
+
+  // ===================================================================
+  // BỘ NHẬP HÀNG LOẠT 24–48 MÃ ĐỀ TỪ EXCEL (.XLSX/.XLS), WORD (.DOCX), PDF
+  // ===================================================================
+  function normCodeTok(raw) {
+    const s = String(raw ?? '').trim();
+    if (!s) return '';
+    const m = s.match(/^(?:m[aã]\s*(?:đ[ềe]|de)?\s*[:.#-]?\s*)?(\d{3,4})$/i);
+    if (!m) return '';
+    return m[1].padStart(4, '0');
+  }
+
+  function parseTfCell(raw) {
+    const s = String(raw ?? '').toUpperCase().replace(/[^ĐSDTF]/g, '');
+    if (s.length !== 4) return null;
+    const obj = {};
+    ['a', 'b', 'c', 'd'].forEach((sub, i) => { obj[sub] = ['Đ', 'D', 'T'].includes(s[i]); });
+    return obj;
+  }
+
+  function parseMatrixRowsIntoKeys(rows, outKeys) {
+    let curSec = 1;
+    let codeCols = []; // [{ col, code }]
+    const ensureCode = (cd) => {
+      if (!outKeys[cd]) outKeys[cd] = { p1: {}, p2: {}, p3: {} };
+      return outKeys[cd];
+    };
+
+    for (let r = 0; r < rows.length; r++) {
+      const cells = (rows[r] || []).map((c) => String(c == null ? '' : c).trim());
+      const nonEmpty = cells.filter(Boolean);
+      if (!nonEmpty.length) continue;
+      const joined = nonEmpty.join(' ');
+
+      if (/PH[ẦA]N\s*(IV|4)\b/i.test(joined)) { curSec = 4; continue; }
+      if (/PH[ẦA]N\s*(III|3)\b/i.test(joined) || /TR[ẢA]\s*L[ỜO]I\s*NG[ẮA]N/i.test(joined)) { curSec = 3; continue; }
+      if (/PH[ẦA]N\s*(II|2)\b/i.test(joined) || /[ĐD][ÚU]NG\s*[\/\-\s]*SAI/i.test(joined)) { curSec = 2; continue; }
+      if (/PH[ẦA]N\s*(I|1)\b/i.test(joined) && !/PH[ẦA]N\s*(II|III|IV)/i.test(joined)) { curSec = 1; continue; }
+
+      // Dòng tiêu đề chứa nhiều mã đề (VD: Câu | 0101 | 0102 | ... | 0148)
+      const detectedCodes = [];
+      for (let ci = 0; ci < cells.length; ci++) {
+        if (ci === 0 && /^(c[âa]u|stt|b[àa]i|m[ãa]|ph[ầa]n)/i.test(cells[ci])) continue;
+        const cd = normCodeTok(cells[ci]);
+        if (cd) detectedCodes.push({ col: ci, code: cd });
+      }
+      if (detectedCodes.length >= 2 || (detectedCodes.length === 1 && /^(c[âa]u|stt|m[ãa]\s*[đd][ềe])/i.test(cells[0]))) {
+        codeCols = detectedCodes;
+        continue;
+      }
+
+      // Bố cục NGANG: Cột 0 là Mã đề 3–4 số, các cột sau là đáp án Câu 1, 2, 3...
+      const rowCode = normCodeTok(cells[0]);
+      if (rowCode && !codeCols.length && nonEmpty.length >= 4) {
+        const kObj = ensureCode(rowCode);
+        let p1i = 0, p2i = 0, p3i = 0;
+        for (let ci = 1; ci < cells.length; ci++) {
+          const v = cells[ci];
+          if (!v) continue;
+          const up = v.toUpperCase();
+          if (/^[A-D]$/.test(up)) { p1i++; kObj.p1[String(p1i)] = up; }
+          else if (parseTfCell(up)) { p2i++; kObj.p2[String(p2i)] = parseTfCell(up); }
+          else if (/^-?\d+([.,]\d+)?$/.test(v.replace(/\s+/g, ''))) { p3i++; kObj.p3[String(p3i)] = v.replace(/\s+/g, ''); }
+        }
+        continue;
+      }
+
+      if (!codeCols.length) continue;
+
+      // Dòng câu hỏi dạng "Câu 1", "1", "1a", "1.a", "P2-1"
+      const c0 = cells[0] || '';
+      const subM = c0.match(/^(?:c[âa]u\s*)?(\d+)\s*[.\-_)]?\s*([a-d])\)?$/i);
+      if (subM) {
+        const qNum = String(parseInt(subM[1], 10)), sub = subM[2].toLowerCase();
+        codeCols.forEach(({ col, code }) => {
+          const v = (cells[col] || '').toUpperCase().replace(/[^ĐSDTF]/g, '');
+          if (!v) return;
+          const kObj = ensureCode(code);
+          kObj.p2[qNum] = kObj.p2[qNum] || {};
+          kObj.p2[qNum][sub] = ['Đ', 'D', 'T'].includes(v[0]);
+        });
+        continue;
+      }
+
+      const qM = c0.match(/^(?:(?:P|PH[ẦA]N)\s*([1-3I]{1,3})\s*[.\-:\s]*)?(?:c[âa]u\s*)?(\d+)\.?$/i);
+      if (!qM) continue;
+      let secUse = curSec;
+      if (qM[1]) {
+        const rTok = qM[1].toUpperCase();
+        secUse = (rTok === '1' || rTok === 'I') ? 1 : (rTok === '2' || rTok === 'II') ? 2 : 3;
+      }
+      const qNum = String(parseInt(qM[2], 10));
+
+      codeCols.forEach(({ col, code }) => {
+        const rawV = (cells[col] || '').trim();
+        if (!rawV || rawV === '—' || rawV === '-') return;
+        const kObj = ensureCode(code);
+        const up = rawV.toUpperCase();
+
+        // Tự suy luận thông minh nếu không ghi tiêu đề PHẦN
+        const tfObj = parseTfCell(up);
+        if (secUse === 2 || tfObj) {
+          if (tfObj) kObj.p2[qNum] = tfObj;
+        } else if (secUse === 1 && /^[A-D]$/.test(up)) {
+          kObj.p1[qNum] = up;
+        } else if (secUse === 3 || /^-?\d+([.,]\d+)?(\s*\|\s*-?\d+([.,]\d+)?)*$/.test(rawV.replace(/\s+/g, ''))) {
+          kObj.p3[qNum] = rawV.replace(/\s+/g, '');
+        } else if (/^[A-D]$/.test(up)) {
+          kObj.p1[qNum] = up;
+        }
+      });
+    }
+  }
+
+  function parseBlockTextIntoKeys(fullText, outKeys) {
+    const lines = String(fullText || '').split('\n').map((l) => l.trim()).filter(Boolean);
+    let curCode = '', curSec = 1;
+    const ensureCode = (cd) => {
+      if (!outKeys[cd]) outKeys[cd] = { p1: {}, p2: {}, p3: {} };
+      return outKeys[cd];
+    };
+
+    for (const line of lines) {
+      const mCode = line.match(/M[ãa]\s*[đd][ềe]\s*(?:thi)?\s*[:.#\-]?\s*(\d{3,4})\b/i);
+      if (mCode && line.length < 48) {
+        curCode = mCode[1].padStart(4, '0');
+        curSec = 1;
+        ensureCode(curCode);
+        continue;
+      }
+      if (/PH[ẦA]N\s*(III|3)\b/i.test(line)) { curSec = 3; continue; }
+      if (/PH[ẦA]N\s*(II|2)\b/i.test(line)) { curSec = 2; continue; }
+      if (/PH[ẦA]N\s*(I|1)\b/i.test(line) && !/PH[ẦA]N\s*(II|III|IV)/i.test(line)) { curSec = 1; continue; }
+      if (!curCode) continue;
+
+      const kObj = ensureCode(curCode);
+      if (curSec === 1) {
+        [...line.toUpperCase().matchAll(/(?:c[âa]u\s*)?(\d{1,2})\s*[:.\-]\s*([A-D])\b/gi)].forEach((m) => {
+          kObj.p1[String(parseInt(m[1], 10))] = m[2].toUpperCase();
+        });
+      } else if (curSec === 2) {
+        [...line.toUpperCase().matchAll(/(?:c[âa]u\s*)?(\d{1,2})\s*[:.\-]\s*([ĐSDTF\-\s]{4,12})/gi)].forEach((m) => {
+          const tf = parseTfCell(m[2]);
+          if (tf) kObj.p2[String(parseInt(m[1], 10))] = tf;
+        });
+      } else if (curSec === 3) {
+        [...line.matchAll(/(?:c[âa]u\s*)?(\d{1,2})\s*[:=.\-]\s*(-?\d+(?:[.,]\d+)?)/gi)].forEach((m) => {
+          kObj.p3[String(parseInt(m[1], 10))] = m[2].trim();
+        });
+      }
+    }
+  }
+
+  async function parseBulkKeysFromFile(file) {
+    const name = (file.name || '').toLowerCase();
+    const outKeys = {};
+
+    if (/\.xlsx?$|\.csv$/i.test(name)) {
+      if (typeof window.XLSX === 'undefined') throw new Error('Thư viện đọc Excel đang tải, thử lại sau 2 giây.');
+      const wb = window.XLSX.read(await file.arrayBuffer(), { type: 'array' });
+      wb.SheetNames.forEach((sn) => {
+        const ws = wb.Sheets[sn];
+        if (!ws) return;
+        const rows = window.XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
+        parseMatrixRowsIntoKeys(rows, outKeys);
+      });
+    } else if (/\.docx$/i.test(name)) {
+      if (typeof window.JSZip === 'undefined') throw new Error('Thư viện đọc Word (JSZip) đang tải.');
+      const zip = await window.JSZip.loadAsync(await file.arrayBuffer());
+      const docEntry = zip.file('word/document.xml');
+      if (!docEntry) throw new Error('File Word (.docx) không hợp lệ.');
+      const xmlDoc = new DOMParser().parseFromString(await docEntry.async('string'), 'application/xml');
+      const body = xmlDoc.getElementsByTagNameNS('*', 'body')[0];
+      const matrixRows = [];
+      const plainLines = [];
+      if (body) {
+        for (const ch of Array.from(body.childNodes || [])) {
+          const ln = (ch.localName || '').toLowerCase();
+          if (ln === 'p') {
+            const t = (ch.textContent || '').replace(/\s+/g, ' ').trim();
+            if (t) { matrixRows.push([t]); plainLines.push(t); }
+          } else if (ln === 'tbl') {
+            for (const tr of Array.from(ch.childNodes || [])) {
+              if ((tr.localName || '').toLowerCase() !== 'tr') continue;
+              const row = [];
+              for (const tc of Array.from(tr.childNodes || [])) {
+                if ((tc.localName || '').toLowerCase() !== 'tc') continue;
+                row.push((tc.textContent || '').replace(/\s+/g, ' ').trim());
+              }
+              if (row.some(Boolean)) matrixRows.push(row);
+            }
+          }
+        }
+      }
+      parseMatrixRowsIntoKeys(matrixRows, outKeys);
+      if (!Object.keys(outKeys).length) parseBlockTextIntoKeys(plainLines.join('\n'), outKeys);
+    } else if (/\.pdf$/i.test(name)) {
+      let pdfjs = window.pdfjsLib;
+      if (!pdfjs) {
+        await new Promise((res, rej) => {
+          const s = document.createElement('script');
+          s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+          s.onload = () => {
+            if (window.pdfjsLib) {
+              window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+              pdfjs = window.pdfjsLib; res();
+            } else rej(new Error('Không khởi tạo được bộ đọc PDF.'));
+          };
+          s.onerror = () => rej(new Error('Không tải được thư viện đọc PDF.'));
+          document.head.appendChild(s);
+        });
+      }
+      const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+      const allMatrixRows = [];
+      const allLines = [];
+      for (let p = 1; p <= pdf.numPages; p++) {
+        const page = await pdf.getPage(p);
+        const content = await page.getTextContent();
+        const buckets = [];
+        for (const it of content.items || []) {
+          const str = String(it.str || '').normalize('NFC').trim();
+          if (!str) continue;
+          const y = it.transform[5], x = it.transform[4];
+          let b = buckets.find((k) => Math.abs(k.y - y) <= 4.0);
+          if (!b) { b = { y, items: [] }; buckets.push(b); }
+          b.items.push({ x, str });
+        }
+        buckets.sort((a, b) => b.y - a.y);
+        for (const b of buckets) {
+          b.items.sort((a, c) => a.x - c.x);
+          const toks = b.items.map((x) => x.str);
+          allMatrixRows.push(toks);
+          allLines.push(toks.join(' '));
+        }
+      }
+      parseMatrixRowsIntoKeys(allMatrixRows, outKeys);
+      if (!Object.keys(outKeys).length) parseBlockTextIntoKeys(allLines.join('\n'), outKeys);
+    } else {
+      throw new Error('Chỉ hỗ trợ định dạng Excel (.xlsx, .xls), Word (.docx) hoặc PDF (.pdf).');
+    }
+
+    // Lọc bỏ mã đề rỗng không có câu nào
+    Object.keys(outKeys).forEach((cd) => {
+      const k = outKeys[cd];
+      if (!Object.keys(k.p1).length && !Object.keys(k.p2).length && !Object.keys(k.p3).length) delete outKeys[cd];
+    });
+    return outKeys;
+  }
+
+  function downloadSampleBulkKeysExcel(st) {
+    if (typeof window.XLSX === 'undefined') return NP.toast('Thư viện Excel đang tải.', 'warn');
+    const p1c = Math.max(1, st.p1_count || 12), p2c = st.p2_count || 2, p3c = st.p3_count || 4;
+    const codes = ['0101', '0102', '0103', '0104', '0105', '0106'];
+    const rows = [
+      ['PHẦN I', ...codes],
+      ...Array.from({ length: p1c }, (_, i) => [`Câu ${i + 1}`, ...codes.map((_, ci) => ['A', 'B', 'C', 'D'][(i + ci) % 4])])
+    ];
+    if (p2c > 0) {
+      rows.push(['PHẦN II', ...codes]);
+      for (let i = 0; i < p2c; i++) rows.push([`Câu ${i + 1}`, ...codes.map(() => 'ĐĐSĐ')]);
+    }
+    if (p3c > 0) {
+      rows.push(['PHẦN III', ...codes]);
+      for (let i = 0; i < p3c; i++) rows.push([`Câu ${i + 1}`, ...codes.map((_, ci) => String(10 + i * 5 + ci))]);
+    }
+    const wb = window.XLSX.utils.book_new();
+    const ws = window.XLSX.utils.aoa_to_sheet(rows);
+    window.XLSX.utils.book_append_sheet(wb, ws, 'BangDapAn');
+    window.XLSX.writeFile(wb, 'Mau_Import_DapAn_NhieuMaDe.xlsx');
+    NP.toast('Đã tải file Excel mẫu (kéo thêm cột cho 24–48 mã đề tùy ý)!', 'success');
+  }
+
+  function openBulkImportKeysModal() {
+    const s = OMR_UI.curSession, st = getStruct(s);
+    let parsedKeys = null;
+
+    NP.openModal({
+      title: `Import hàng loạt Đáp án (24–48 mã đề)`, icon: 'upload', size: 'lg',
+      bodyHtml: `
+        <div class="info-banner teal" style="margin-bottom:10px;">
+          ${NP.icon('fileText', 'ico-sm')}
+          <div>Hỗ trợ <strong>Excel (.xlsx, .xls)</strong>, <strong>Word (.docx)</strong> (kể cả file đáp án từ Đảo đề) và <strong>PDF (.pdf)</strong> — nạp cùng lúc 24, 25 đến 48 mã đề (2 ca thi) trong 1 giây!</div>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px;">
+          <input id="omr-bulk-key-file" class="form-control" type="file" accept=".xlsx,.xls,.docx,.pdf,.csv" style="flex:1; min-width:200px;" />
+          <button type="button" class="btn btn-soft btn-sm" id="btn-dl-key-sample">${NP.icon('download', 'ico-sm')} Tải Excel mẫu</button>
+        </div>
+        <div style="display:flex; gap:10px; margin-bottom:10px; flex-wrap:wrap;">
+          <label style="display:inline-flex; align-items:center; gap:5px; font-size:12.5px; font-weight:700; cursor:pointer;"><input type="radio" name="bk-mode" value="merge" checked /> Gộp thêm vào các mã hiện có</label>
+          <label style="display:inline-flex; align-items:center; gap:5px; font-size:12.5px; font-weight:700; cursor:pointer;"><input type="radio" name="bk-mode" value="replace" /> Thay thế toàn bộ mã đề cũ</label>
+        </div>
+        <div id="omr-bulk-key-preview"></div>`,
+      footerHtml: `<button type="button" class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Đóng</button><button type="button" class="btn btn-primary btn-sm" id="btn-save-bulk-keys" disabled>${NP.icon('check', 'ico-sm')} Nạp &amp; Lưu lên máy chủ</button>`
+    });
+
+    document.getElementById('btn-dl-key-sample').onclick = () => downloadSampleBulkKeysExcel(st);
+    const pv = document.getElementById('omr-bulk-key-preview');
+    const saveBtn = document.getElementById('btn-save-bulk-keys');
+
+    document.getElementById('omr-bulk-key-file').onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      pv.innerHTML = `<div class="info-banner teal"><span class="spinner-sm" style="border-color:var(--bg-soft); border-top-color:var(--primary);"></span><div>Đang đọc bảng đáp án từ <strong>${NP.esc(f.name)}</strong>...</div></div>`;
+      saveBtn.disabled = true;
+      try {
+        parsedKeys = await parseBulkKeysFromFile(f);
+        const codes = Object.keys(parsedKeys).sort();
+        if (!codes.length) {
+          pv.innerHTML = `<div class="info-banner danger">Không nhận diện được mã đề nào trong tệp. Hãy tải <strong>Excel mẫu</strong> để đối chiếu bố cục bảng.</div>`;
+          return;
+        }
+        const first = parsedKeys[codes[0]];
+        const c1 = Object.keys(first.p1).length, c2 = Object.keys(first.p2).length, c3 = Object.keys(first.p3).length;
+        pv.innerHTML = `
+          <div class="info-banner success" style="margin-bottom:8px;">
+            ${NP.icon('check', 'ico-sm')}
+            <div>Đã đọc thành công <strong>${codes.length} mã đề</strong> (Mẫu mã ${codes[0]}: P1=${c1} câu • P2=${c2} câu • P3=${c3} câu)</div>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:5px; max-height:140px; overflow-y:auto; padding:8px; border:1px solid var(--border); border-radius:9px; background:var(--bg-main);">
+            ${codes.map((cd) => `<span class="badge badge-teal code-mono">${NP.esc(cd)}</span>`).join('')}
+          </div>`;
+        saveBtn.disabled = false;
+      } catch (err) {
+        pv.innerHTML = `<div class="info-banner danger">${NP.esc(err.message)}</div>`;
+      }
+    };
+
+    saveBtn.onclick = async () => {
+      if (!parsedKeys) return;
+      const mode = document.querySelector('input[name="bk-mode"]:checked')?.value || 'merge';
+      saveBtn.disabled = true;
+      saveBtn.innerHTML = `<span class="spinner-sm"></span> Đang lưu...`;
+      try {
+        const nextKeys = mode === 'replace' ? {} : Object.assign({}, s.answer_keys || {});
+        Object.keys(parsedKeys).forEach((cd) => { nextKeys[cd] = parsedKeys[cd]; });
+        await NP.rpc('rpc_omr_save_session', {
+          p_token: NP.state.session.token,
+          p_payload: { id: s.id, title: s.title, answer_keys: nextKeys }
+        });
+        s.answer_keys = nextKeys;
+        OMR_UI.activeKeyCode = Object.keys(nextKeys).sort()[0] || '';
+        NP.closeModal();
+        NP.toast(`Đã nạp & lưu thành công ${Object.keys(parsedKeys).length} mã đề!`, 'success');
+        renderCurrentView();
+      } catch (err) {
+        NP.toast(err.message, 'error');
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Nạp & Lưu lên máy chủ';
+      }
+    };
+  }
+
+  // ===================================================================
+  // KHUNG 4 TAB NGANG HÀNG TRUNG TÂM CHẤM CAMERA (KIỂU APP THI ĐUA)
+  // ===================================================================
+  function renderCommandBar(activeMainTab) {
+    const s = OMR_UI.curSession;
+    const sessCnt = OMR_UI.sessions.length;
+    const codeCnt = s ? Object.keys(s.answer_keys || {}).length : 0;
+
+    return `
+      <div class="omr-cmd-shell">
+        <div class="omr-cmd-head">
+          <div class="omr-cmd-title">${NP.icon('camera', 'ico-sm')}<span>Chấm phiếu Camera OMR</span></div>
+          ${s ? `<span class="badge badge-teal" style="max-width:210px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${NP.esc(s.title)}</span>` : '<span class="badge badge-warm">Chưa chọn kỳ chấm</span>'}
+        </div>
+
+        <div class="omr-cmd-tabs">
+          <button type="button" class="omr-cmd-tab ${activeMainTab === 'camera' ? 'active' : ''}" data-cmd-tab="camera">
+            ${NP.icon('camera')}<span>Chấm bài</span>
+          </button>
+          <button type="button" class="omr-cmd-tab ${activeMainTab === 'list' ? 'active' : ''}" data-cmd-tab="list">
+            ${NP.icon('fileText')}<span>Kỳ chấm</span><span class="omr-cmd-badge">${sessCnt}</span>
+          </button>
+          <button type="button" class="omr-cmd-tab" data-cmd-tab="new">
+            ${NP.icon('plus')}<span>Kỳ mới</span>
+          </button>
+          <button type="button" class="omr-cmd-tab ${activeMainTab === 'keys' ? 'active' : ''}" data-cmd-tab="keys">
+            ${NP.icon('key')}<span>Đáp án</span>${codeCnt ? `<span class="omr-cmd-badge">${codeCnt}</span>` : ''}
+          </button>
+        </div>
+
+        ${s ? `
+          <div class="omr-sess-strip">
+            <select id="omr-quick-sess-sel" class="form-control" style="width:auto; flex:1; min-width:160px; max-width:290px; height:32px; padding:3px 8px; font-size:12.2px; font-weight:700;">
+              ${OMR_UI.sessions.map((x) => `<option value="${x.id}" ${x.id === s.id ? 'selected' : ''}>${NP.esc(x.title)} (${x.scanned_count || 0} bài)</option>`).join('')}
+            </select>
+            <div class="omr-sub-pills">
+              <button type="button" class="omr-sub-pill ${OMR_UI.view === 'results' ? 'active' : ''}" data-sub-go="results">${NP.icon('fileText')} Bài đã chấm (${OMR_UI.results.length})</button>
+              <button type="button" class="omr-sub-pill ${OMR_UI.view === 'stats' ? 'active' : ''}" data-sub-go="stats">${NP.icon('chart')} Phổ điểm</button>
+              <button type="button" class="omr-sub-pill" data-sub-go="export">${NP.icon('download')} Xuất KQ</button>
+              <button type="button" class="omr-sub-pill ${OMR_UI.view === 'config' ? 'active' : ''}" data-sub-go="config">${NP.icon('settings')} Cấu hình</button>
+              <button type="button" class="omr-sub-pill" data-sub-go="print">${NP.icon('printer')} In phiếu</button>
+            </div>
+          </div>` : ''}
+      </div>`;
+  }
+
+  function bindCommandBar(container) {
+    container.querySelectorAll('[data-cmd-tab]').forEach((b) => {
+      b.onclick = async () => {
+        const t = b.dataset.cmdTab;
+        if (t === 'new') return openCreateSessionModal();
+        if (t === 'list') { OMR_UI.view = 'list'; renderCurrentView(); return; }
+        if (!OMR_UI.curSession) {
+          if (OMR_UI.sessions.length) {
+            OMR_UI.curSession = OMR_UI.sessions[0];
+            setPinnedSession(OMR_UI.curSession);
+            await loadResults(OMR_UI.curSession.id);
+          } else {
+            NP.toast('Tạo 1 kỳ chấm mới trước khi tiếp tục!', 'info');
+            return openCreateSessionModal();
+          }
+        }
+        OMR_UI.view = t;
+        renderCurrentView();
+      };
+    });
+
+    const qSel = container.querySelector('#omr-quick-sess-sel');
+    if (qSel) qSel.onchange = async (e) => {
+      const pick = OMR_UI.sessions.find((x) => x.id === e.target.value);
+      if (!pick) return;
+      OMR_UI.curSession = pick;
+      setPinnedSession(pick);
+      OMR_UI.activeKeyCode = '';
+      await loadResults(pick.id);
+      renderCurrentView();
+    };
+
+    container.querySelectorAll('[data-sub-go]').forEach((b) => {
+      b.onclick = () => {
+        const g = b.dataset.subGo;
+        if (g === 'export') return openExportHubModal();
+        if (g === 'print') return NP.CV1239.printSheetPdf({ includeBack: true });
+        OMR_UI.view = g;
+        renderCurrentView();
+      };
+    });
+  }
+
   // ===================================================================
   // 1. ĐIỂM VÀO CHÍNH & DANH SÁCH KỲ CHẤM PHIẾU
   // ===================================================================
@@ -216,6 +674,10 @@
         const fresh = OMR_UI.sessions.find((s) => s.id === OMR_UI.curSession.id);
         if (fresh) OMR_UI.curSession = fresh;
         else { OMR_UI.curSession = null; OMR_UI.view = 'list'; }
+      } else if (OMR_UI.sessions.length) {
+        const pin = getPinnedSession();
+        OMR_UI.curSession = (pin && OMR_UI.sessions.find((s) => s.id === pin.id)) || OMR_UI.sessions[0];
+        if (OMR_UI.curSession) await loadResults(OMR_UI.curSession.id);
       }
       renderCurrentView();
     } catch (err) {
@@ -228,22 +690,24 @@
     if (NP.OMR_CAM) NP.OMR_CAM.closeFullscreenCamera();
     const el = OMR_UI.container;
     if (!el) return;
-    const bindSync = () => {
+    const bindPost = () => {
+      bindCommandBar(el);
       const sb = document.getElementById('btn-omr-sync-off');
       if (sb && OMR_UI.curSession) sb.onclick = () => syncSessionOfflineNow(OMR_UI.curSession.id);
     };
-    if (!OMR_UI.curSession || OMR_UI.view === 'list') { renderSessionList(el); return; }
-    if (OMR_UI.view === 'hub') { renderSessionHub(el); bindSync(); return; }
-    if (OMR_UI.view === 'keys') { renderKeysView(el); return; }
-    if (OMR_UI.view === 'camera') { renderCameraHubView(el); bindSync(); return; }
-    if (OMR_UI.view === 'results') { renderResultsView(el).then(bindSync); return; }
-    if (OMR_UI.view === 'stats') { renderStatsView(el); return; }
-    if (OMR_UI.view === 'config') { renderConfigView(el); return; }
+    if (!OMR_UI.curSession || OMR_UI.view === 'list') { renderSessionList(el); bindPost(); return; }
+    if (OMR_UI.view === 'hub') { renderSessionHub(el); bindPost(); return; }
+    if (OMR_UI.view === 'keys') { renderKeysView(el); bindPost(); return; }
+    if (OMR_UI.view === 'camera') { renderCameraHubView(el); bindPost(); return; }
+    if (OMR_UI.view === 'results') { renderResultsView(el).then(bindPost); return; }
+    if (OMR_UI.view === 'stats') { renderStatsView(el); bindPost(); return; }
+    if (OMR_UI.view === 'config') { renderConfigView(el); bindPost(); return; }
   }
 
   function renderSessionList(container) {
     const totalSheets = OMR_UI.sessions.reduce((s, x) => s + Number(x.scanned_count || 0), 0);
     container.innerHTML = `
+      ${renderCommandBar('list')}
       <div class="page-header">
         <div>
           <h1 class="page-title">Chấm phiếu Camera OMR</h1>
@@ -526,7 +990,7 @@
         NP.closeModal();
         await loadSessions();
         OMR_UI.curSession = OMR_UI.sessions.find((x) => x.id === res.id) || OMR_UI.sessions[0]; setPinnedSession(OMR_UI.curSession);
-        OMR_UI.results = []; OMR_UI.view = 'hub';
+        OMR_UI.results = []; OMR_UI.view = 'keys';
         NP.toast('Đã tạo kỳ chấm phiếu mới!', 'success'); renderCurrentView();
       } catch (err) { NP.toast(err.message, 'error'); }
     };
@@ -537,7 +1001,9 @@
   // ===================================================================
   function renderHubHeader(title, showBackToHub = true) {
     const s = OMR_UI.curSession;
-    return `<div class="page-header"><div>
+    const activeTop = OMR_UI.view === 'camera' ? 'camera' : OMR_UI.view === 'keys' ? 'keys' : (OMR_UI.view === 'list' ? 'list' : '');
+    return `${renderCommandBar(activeTop)}
+    <div class="page-header"><div>
       <button class="btn btn-outline btn-sm" id="btn-omr-nav-back" style="margin-bottom:6px;">
         ${NP.icon('arrowLeft', 'ico-sm')} ${showBackToHub ? `Về bảng điều khiển (${NP.esc(s.title)})` : 'Danh sách kỳ chấm'}
       </button>
@@ -594,13 +1060,14 @@
         <div class="class-pills" style="margin-bottom:0;">
           ${codes.map((c) => `<button class="class-pill ${c === curCode ? 'active' : ''}" data-kcode="${NP.esc(c)}">Mã ${NP.esc(c)}</button>`).join('')}
           <button class="btn btn-soft btn-sm" id="btn-add-kcode">${NP.icon('plus', 'ico-sm')} Thêm mã</button>
+          <button class="btn btn-warm btn-sm" id="btn-import-bulk-keys">${NP.icon('upload', 'ico-sm')} Import Excel/Word/PDF (48 mã)</button>
         </div>
         <div class="toolbar-right">
           ${curCode ? `<button class="btn btn-danger-soft btn-sm" id="btn-del-kcode">Xóa ${NP.esc(curCode)}</button>` : ''}
           <button class="btn btn-primary btn-sm" id="btn-save-keys">${NP.icon('check', 'ico-sm')} Lưu đáp án</button>
         </div>
       </div>
-      ${!curCode ? `<div class="card"><div class="empty-state"><h3>Chưa có mã đề nào</h3><p>Bấm <strong>Thêm mã</strong> (VD: 0201) để nhập đáp án.</p></div></div>` : `
+      ${!curCode ? `<div class="card"><div class="empty-state"><h3>Chưa có mã đề nào</h3><p>Bấm <strong>Thêm mã</strong> để nhập tay hoặc bấm <strong>Import Excel/Word/PDF</strong> để nạp nhanh 24–48 mã đề.</p></div></div>` : `
         <div class="card" style="margin-bottom:10px;">
           <div class="card-header"><strong style="font-size:13.5px;">Nhập nhanh Mã ${NP.esc(curCode)}</strong><button class="btn btn-soft btn-sm" id="btn-apply-omr-qk">${NP.icon('check', 'ico-sm')} Áp dụng</button></div>
           <div class="card-body"><div class="form-grid-3">
@@ -647,6 +1114,8 @@
 
     document.getElementById('btn-omr-nav-back').onclick = () => { OMR_UI.view = 'hub'; renderCurrentView(); };
     container.querySelectorAll('[data-kcode]').forEach((b) => { b.onclick = () => { OMR_UI.activeKeyCode = b.dataset.kcode; renderCurrentView(); }; });
+    const bkBtn = document.getElementById('btn-import-bulk-keys');
+    if (bkBtn) bkBtn.onclick = openBulkImportKeysModal;
     document.getElementById('btn-add-kcode').onclick = () => {
       const nc = prompt('Nhập mã đề 4 số mới (VD: 0201):', '0201');
       if (!nc || !nc.trim()) return;
@@ -1289,7 +1758,7 @@
     getAllStudents: async () => (NP.Roster ? NP.Roster.getCombinedStudentsForOmr() : (NP.state?.students || []))
   };
 
-  async function launchPinnedScanner() {
+  async function openOmrCommandCenter(preferredView = 'camera') {
     try {
       await Promise.all([ensureSheet(), ensureEngine(), ensureCamExp()]);
       OMR_UI.camCfg = NP.OMR_CAM.loadCamCfg();
@@ -1297,28 +1766,26 @@
       const pin = getPinnedSession();
       const target = (pin && OMR_UI.sessions.find((x) => x.id === pin.id)) || OMR_UI.curSession || OMR_UI.sessions[0] || null;
       if (!target) {
-        NP.state.teacherTab = 'omr';
-        NP.renderTeacherShell();
-        return NP.toast('Tạo hoặc chọn 1 kỳ chấm trước để ghim quét nhanh.', 'info');
+        OMR_UI.curSession = null;
+        OMR_UI.view = 'list';
+      } else {
+        OMR_UI.curSession = target;
+        setPinnedSession(target);
+        await loadResults(target.id);
+        OMR_UI.view = preferredView;
       }
-      OMR_UI.curSession = target;
-      setPinnedSession(target);
-      await loadResults(target.id);
       if (NP.state.teacherTab !== 'omr') {
-        OMR_UI.view = 'camera';
         NP.state.teacherTab = 'omr';
         NP.renderTeacherShell();
       } else {
-        OMR_UI.view = 'camera';
         renderCurrentView();
       }
-      setTimeout(() => {
-        if (NP.OMR_CAM && OMR_UI.curSession) NP.OMR_CAM.openFullscreenScanner(makeCamCtx());
-      }, 120);
     } catch (err) {
-      NP.toast(err.message || 'Không mở được Camera.', 'error');
+      NP.state.teacherTab = 'omr';
+      NP.renderTeacherShell();
     }
   }
+  const launchPinnedScanner = () => openOmrCommandCenter('camera');
 
   window.addEventListener('online', () => {
     if (NP.OMR_CAM?.loadOfflineResults && NP.OMR_CAM.loadOfflineResults(null).length > 0 && NP.state?.session?.role === 'teacher') {
@@ -1331,5 +1798,5 @@
     }
   });
 
-  NP.Modules.omr = { render, launchPinnedScanner, syncSessionOfflineNow, getPinnedSession };
+  NP.Modules.omr = { render, openOmrCommandCenter, launchPinnedScanner, syncSessionOfflineNow, getPinnedSession };
 })();

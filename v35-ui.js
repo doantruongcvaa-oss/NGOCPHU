@@ -1,5 +1,5 @@
 // =====================================================================
-// NGỌC PHÚ PHYSICS — v35-ui.js (v4.6 Pro — Super-App Minimal-Tap Final)
+// NGỌC PHÚ PHYSICS — v35-ui.js (v4.7 Pro — Super-App Minimal-Tap Final)
 // 1. Màn hình Chọn 6 Phong cách Giao diện Xem thử Trực tiếp (lần đầu)
 // 2. Dải Trạng thái & 3 Nút tắt nhanh dưới Header:
 //    [• Trực tuyến | Giỏ chờ (n) | 1045 HS] ↔ [In phiếu | Dọn rác | Duyệt GV (n)]
@@ -270,10 +270,12 @@
           ${isTch && bioSup ? `<button type="button" class="v45-set-row" id="v45-s-bio"><span class="v45-set-ico">${SVG.bio}</span><span class="v45-set-txt"><strong>${bioOn ? 'Quản lý Vân tay / Khuôn mặt' : 'Bật Vân tay / Khuôn mặt'}</strong><span>${bioOn ? 'Đang bật mở khóa nhanh' : 'Mở khóa 1 chạm, không lưu mật khẩu'}</span></span><span class="v45-set-arr">›</span></button>` : ''}
           <button type="button" class="v45-set-row" id="v45-s-pw"><span class="v45-set-ico">${SVG.key}</span><span class="v45-set-txt"><strong>Đổi mật khẩu</strong><span>Bảo mật 8–12 ký tự</span></span><span class="v45-set-arr">›</span></button>
           ${isTch ? `
+            <button type="button" class="v45-set-row" id="v45-s-shuf"><span class="v45-set-ico">${SVG.fileText}</span><span class="v45-set-txt"><strong>Đảo đề Word trực tuyến</strong><span>Tạo 4–48 mã đề &amp; đồng bộ sang OMR</span></span><span class="v45-set-arr">›</span></button>
+            ${isAdmin ? `<button type="button" class="v45-set-row" id="v45-s-admin"><span class="v45-set-ico">${SVG.users}</span><span class="v45-set-txt"><strong>Quản lý &amp; Phê duyệt Giáo viên</strong><span>Duyệt tài khoản GV mới đăng ký</span></span><span class="v45-set-arr">›</span></button>` : ''}
             <button type="button" class="v45-set-row" id="v45-s-prof"><span class="v45-set-ico">${SVG.settings}</span><span class="v45-set-txt"><strong>Hồ sơ, Google Drive &amp; Sheets</strong><span>Thông tin đầu đề &amp; đồng bộ điểm</span></span><span class="v45-set-arr">›</span></button>
             <button type="button" class="v45-set-row" id="v45-s-clean"><span class="v45-set-ico">${SVG.trash}</span><span class="v45-set-txt"><strong>Dọn dữ liệu &amp; Bộ nhớ tạm</strong><span>Giải phóng dung lượng máy</span></span><span class="v45-set-arr">›</span></button>` : ''}
           <button type="button" class="v45-set-row" id="v45-s-guide"><span class="v45-set-ico">${SVG.book}</span><span class="v45-set-txt"><strong>Hướng dẫn nhanh &amp; In phiếu</strong><span>Tóm tắt 3 bước thao tác</span></span><span class="v45-set-arr">›</span></button>
-          <button type="button" class="v45-set-row" id="v45-s-update"><span class="v45-set-ico">${SVG.refresh}</span><span class="v45-set-txt"><strong>Cập nhật &amp; Cài ứng dụng (v4.6)</strong><span>Tải bản mới / Thêm ra màn hình chính</span></span><span class="v45-set-arr">›</span></button>
+          <button type="button" class="v45-set-row" id="v45-s-update"><span class="v45-set-ico">${SVG.refresh}</span><span class="v45-set-txt"><strong>Cập nhật &amp; Cài ứng dụng (v4.7)</strong><span>Tải bản mới / Thêm ra màn hình chính</span></span><span class="v45-set-arr">›</span></button>
           <button type="button" class="v45-set-row" id="v45-s-info"><span class="v45-set-ico">${SVG.info}</span><span class="v45-set-txt"><strong>Thông tin Hệ thống &amp; Bản quyền</strong><span>Đặng Ngọc Phú • THPT Chu Văn An A</span></span><span class="v45-set-arr">›</span></button>
           <button type="button" class="v45-set-logout" id="v45-s-out">${SVG.logout}<span>Đăng xuất khỏi thiết bị</span></button>
         </div>
@@ -300,6 +302,8 @@
       } catch (err) { window.NP?.toast?.(err.message, 'error'); }
     };
     bd.querySelector('#v45-s-pw').onclick = () => { close(); window.NP?.openChangePasswordModal?.(false); };
+    const shufB = bd.querySelector('#v45-s-shuf'); if (shufB) shufB.onclick = () => { close(); window.NP.state.teacherTab = 'shuffler'; window.NP.renderTeacherShell(); };
+    const admB = bd.querySelector('#v45-s-admin'); if (admB) admB.onclick = () => { close(); window.NP.state.teacherTab = 'admin'; window.NP.renderTeacherShell(); };
     const profB = bd.querySelector('#v45-s-prof'); if (profB) profB.onclick = () => { close(); window.NP.state.teacherTab = 'profile'; window.NP.renderTeacherShell(); };
     const cleanB = bd.querySelector('#v45-s-clean'); if (cleanB) cleanB.onclick = () => { close(); window.NP.state.teacherTab = 'cleanup'; window.NP.renderTeacherShell(); };
     bd.querySelector('#v45-s-guide').onclick = () => { close(); openQuickGuideModal(); };
@@ -349,15 +353,14 @@
         };
       });
 
-      // TRUE 1-TAP CAMERA: Mở thẳng ống kính toàn màn hình của kỳ chấm gần nhất!
+      // Nút CAMERA giữa: Mở Trung tâm Chấm bài Camera OMR (đủ 4 tab ngang hàng: Chấm bài | Kỳ chấm | Kỳ mới | Đáp án)
       dock.querySelector('#v45-dock-scan').onclick = () => {
-        const fsBtn = document.getElementById('btn-open-fs-cam');
-        if (fsBtn) { fsBtn.click(); return; }
-        if (window.NP?.Modules?.omr?.launchPinnedScanner) {
-          window.NP.Modules.omr.launchPinnedScanner();
+        if (window.NP?.Modules?.omr?.openOmrCommandCenter) {
+          window.NP.Modules.omr.openOmrCommandCenter('camera');
           return;
         }
         window.NP.state.teacherTab = 'omr';
+        window.NP.state.mobileSidebarOpen = false;
         window.NP.renderTeacherShell();
       };
       dock.querySelector('#v45-dock-settings').onclick = openSettingsModal;
@@ -600,6 +603,23 @@
     if (doc.readyState === 'complete') doPrint(); else iframe.onload = doPrint;
   }
 
+  function ensureInlineCopyright() {
+    const main = document.querySelector('#teacher-main, #student-main');
+    if (!main || document.querySelector('#exam-room-paper')) return;
+    let ft = main.querySelector('#v47-inline-copyright');
+    if (!ft) {
+      ft = document.createElement('div');
+      ft.id = 'v47-inline-copyright';
+      ft.className = 'v47-inline-copyright no-print';
+      const c = window.NP?.CONFIG?.COPYRIGHT || { owner: 'Đặng Ngọc Phú', year: '2026' };
+      const ver = window.NP?.CONFIG?.APP_VERSION || 'v4.7';
+      const sch = window.NP?.CONFIG?.SCHOOL_NAME || 'THPT Chu Văn An A';
+      ft.innerHTML = `${ver} Ngọc Phú Physics Pro • Hệ thống Khảo thí &amp; Chấm phiếu OMR ${window.NP ? window.NP.esc(sch) : sch} • © ${c.year} Thiết kế bởi <strong>${window.NP ? window.NP.esc(c.owner) : c.owner}</strong>`;
+      ft.onclick = () => window.NP?.openCopyrightModal?.();
+      main.appendChild(ft);
+    }
+  }
+
   function applyAll() {
     recordCurrentTab();
     enhanceSidebarToggle();
@@ -607,6 +627,7 @@
     ensureQuickStrip();
     enhancePageHeaderBackAndLayouts();
     ensureBottomDock();
+    ensureInlineCopyright();
     optimizeMobileLogin();
     ensureThumbDock();
     maybeShowFirstTimeThemePicker();
@@ -634,14 +655,14 @@
     const obs = new MutationObserver((mutations) => {
       for (const m of mutations) {
         const t = m.target;
-        if (t?.closest?.('#v4-thumb-dock, #v45-bottom-dock, #v46-quick-strip, #v45-set-backdrop, #v45-theme-overlay, #v35-print-iframe, #global-copyright-footer, .toast-container')) return;
+        if (t?.closest?.('#v4-thumb-dock, #v45-bottom-dock, #v46-quick-strip, #v47-inline-copyright, #v45-set-backdrop, #v45-theme-overlay, #v35-print-iframe, #global-copyright-footer, .toast-container')) return;
       }
       scheduleApply();
     });
     obs.observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
   }
 
-  window.NP_V35 = { __loaded: true, version: '4.6', applyAll, goBackSmart, openSettingsModal, openThemePickerOverlay, printHtmlClean, syncThemeUi: applyTheme, syncCustomDockHtml() {} };
+  window.NP_V35 = { __loaded: true, version: '4.7', applyAll, goBackSmart, openSettingsModal, openThemePickerOverlay, printHtmlClean, syncThemeUi: applyTheme, syncCustomDockHtml() {} };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();
