@@ -1,0 +1,633 @@
+// =====================================================================
+// NGỌC PHÚ PHYSICS — v4.0: omr-cam-export.js (BƯỚC 4.1)
+// Động cơ Camera OMR Toàn màn hình 100dvh, Thẻ giữ chép điểm 3 giây,
+// Chấm ảnh hàng loạt, Chia sẻ PDF/ZIP/Ảnh lên Zalo & Đồ thị Phổ điểm SVG
+// (Tự động được module-omr.js nạp — không cần sửa index.html)
+// =====================================================================
+
+(function () {
+  const NP = window.NP;
+  if (!NP) return;
+
+  const CAM_CFG_KEY = 'np_omr_cam_cfg_v4';
+  const DEFAULT_CAM = {
+    beep: true,
+    vibrate: true,
+    holdSec: 3, // 2 | 3 | 4 | 0 (0 = chạm để qua tờ mới)
+    sensitivity: 'normal',
+    requireSbdMatch: true,
+    overwriteDuplicate: true
+  };
+
+  function loadCamCfg() {
+    try { return Object.assign({}, DEFAULT_CAM, JSON.parse(localStorage.getItem(CAM_CFG_KEY) || '{}')); }
+    catch (e) { return Object.assign({}, DEFAULT_CAM); }
+  }
+  function saveCamCfg(c) {
+    try { localStorage.setItem(CAM_CFG_KEY, JSON.stringify(c)); } catch (e) {}
+  }
+
+  const FS = {
+    open: false, stream: null, timer: null, torchOn: false,
+    paused: false, processing: false, stabilizer: null, holdTimer: null,
+    lastSig: '', sawBlank: true
+  };
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 2000);
+  }
+
+  function dataUrlToBase64(dataUrl) {
+    return String(dataUrl || '').split(',')[1] || '';
+  }
+
+  function closeFullscreenCamera() {
+    FS.open = false; FS.paused = false; FS.processing = false; FS.torchOn = false;
+    if (FS.timer) { clearInterval(FS.timer); FS.timer = null; }
+    if (FS.holdTimer) { clearTimeout(FS.holdTimer); FS.holdTimer = null; }
+    const v = document.getElementById('omr-fs-vid');
+    if (NP.OMR) NP.OMR.stopCameraStream(FS.stream, v);
+    FS.stream = null;
+    const ov = document.getElementById('omr-fs-overlay');
+    if (ov) ov.remove();
+    document.body.classList.remove('v35-omr-fullscreen');
+  }
+
+  function computeVideoRois(videoEl, guideEl) {
+    const vw = videoEl.videoWidth, vh = videoEl.videoHeight;
+    if (!vw || !vh || !guideEl) return null;
+    const vR = videoEl.getBoundingClientRect(), gR = guideEl.getBoundingClientRect();
+    const sc = Math.max(vR.width / vw, vR.height / vh);
+    const offX = (vw * sc - vR.width) / 2, offY = (vh * sc - vR.height) / 2;
+    const map = (l, t, w, h) => ({
+      x: Math.max(0, (l - vR.left + offX) / sc),
+      y: Math.max(0, (t - vR.top + offY) / sc),
+      w: Math.min(vw, w / sc), h: Math.min(vh, h / sc)
+    });
+    const rw = gR.width * 0.27, rh = gR.height * 0.21;
+    return {
+      tl: map(gR.left, gR.top, rw, rh),
+      tr: map(gR.left + gR.width - rw, gR.top, rw, rh),
+      bl: map(gR.left, gR.top + gR.height - rh, rw, rh),
+      br: map(gR.left + gR.width - rw, gR.top + gR.height - rh, rw, rh)
+    };
+  }
+
+  // ===================================================================
+  // 1. LƯU BÀI CHẤM 2 TẦNG (INDEXEDDB TỨC THÌ + SUPABASE STORAGE NỀN)
+  // ===================================================================
+  async function saveGradedOutcome(ctx, out, overrideStudent = null, forcedCodeOverride = '') {
+    const s = ctx.session, st = ctx.struct, camCfg = ctx.camCfg;
+    const matched = overrideStudent || out.studentMatch?.matched || null;
+    let graded = out.graded, sheetUrl = out.sheetDataUrl, cropUrl = out.nameCropDataUrl;
+
+    if (forcedCodeOverride && forcedCodeOverride !== graded.examCodeUsed) {
+      graded = NP.OMR.gradeScannedSheet(out.scanned, s.answer_keys || {}, st, forcedCodeOverride);
+    }
+    if (overrideStudent || forcedCodeOverride) {
+      const imgs = NP.OMR.renderAnnotatedSheet(out.warpedCanvas, out.scanned, graded, st, matched, 0);
+      sheetUrl = imgs.sheetDataUrl;
+      cropUrl = imgs.nameCropDataUrl;
+    }
+
+    const res = await NP.rpc('rpc_omr_save_result', {
+      p_token: NP.state.session.token,
+      p_payload: {
+        session_id: s.id,
+        student_id: matched && matched.id ? matched.id : null,
+        roster_student_id: matched && matched.roster_id ? matched.roster_id : null,
+        student_name_manual: matched ? (matched.full_name || '') : '',
+        sbd_scanned: out.scanned.sbd || '',
+        sbd_mode_matched: out.studentMatch?.matchedMode || '',
+        exam_code_scanned: graded.examCodeUsed,
+        id_mode: st.id_mode || 'auto',
+        overwrite_duplicate: !!camCfg.overwriteDuplicate,
+        answers_json: { p1: out.scanned.p1, p2: out.scanned.p2, p3: out.scanned.p3 },
+        score_p1: graded.score_p1,
+        score_p2: graded.score_p2,
+        score_p3: graded.score_p3,
+        score_p4: 0,
+        total_score: graded.total_score
+      }
+    });
+
+    await NP.OMR.ImageVault.put(res.id, sheetUrl, cropUrl);
+    NP.OMR.ImageVault.uploadToCloud(s.id, res.id, sheetUrl, cropUrl).then((urls) => {
+      if (urls.image_url) {
+        NP.rpc('rpc_omr_save_result', {
+          p_token: NP.state.session.token,
+          p_payload: { id: res.id, session_id: s.id, image_url: urls.image_url, name_crop_url: urls.name_crop_url }
+        }).catch(() => {});
+      }
+    }).catch(() => {});
+
+    const results = await ctx.reloadResults();
+    const savedRec = results.find((r) => r.id === res.id) || {
+      id: res.id, total_score: graded.total_score,
+      student_full_name: matched?.full_name || '', class_code: matched?.class_code || '',
+      order_index: matched?.order_index || '', vnedu_code: matched?.vnedu_code || '',
+      exam_sbd: matched?.exam_sbd || '', sbd_scanned: out.scanned.sbd,
+      exam_code_scanned: graded.examCodeUsed
+    };
+    return { savedRec, graded, sheetUrl, cropUrl, totalCount: results.length };
+  }
+
+  // ===================================================================
+  // 2. CAMERA TOÀN MÀN HÌNH 100DVH (4 KHÓA + THẺ GIỮ CHÉP ĐIỂM 3 GIÂY)
+  // ===================================================================
+  async function openFullscreenScanner(ctx) {
+    if (FS.open) return;
+    NP.OMR.unlockAudio();
+    FS.open = true; FS.paused = false; FS.processing = false;
+    FS.lastSig = ''; FS.sawBlank = true;
+    FS.stabilizer = NP.OMR.createCornerStabilizer(2, 20);
+    document.body.classList.add('v35-omr-fullscreen');
+
+    const s = ctx.session, st = ctx.struct, camCfg = ctx.camCfg;
+    const ov = document.createElement('div');
+    ov.id = 'omr-fs-overlay';
+    ov.className = 'omr-fs-ov';
+    ov.innerHTML = `
+      <video id="omr-fs-vid" class="omr-fs-vid" playsinline autoplay muted></video>
+      <div class="omr-fs-hud">
+        <div class="omr-fs-top">
+          <span class="omr-fs-pill" id="fs-corner-pill">Canh 4 góc phiếu CV 1239: 0/4</span>
+          <span class="omr-fs-pill">Đã chấm: <strong id="fs-cnt">${ctx.getCount()}</strong></span>
+        </div>
+        <div id="fs-light-pill" class="omr-fs-pill warn" style="display:none; align-self:flex-start;">Thiếu sáng — Bấm bật Đèn Flash</div>
+      </div>
+      <div class="omr-fs-stage">
+        <div class="omr-fs-guide" id="omr-fs-guide">
+          <div class="omr-fs-c tl" id="fsc-tl"></div>
+          <div class="omr-fs-c tr" id="fsc-tr"></div>
+          <div class="omr-fs-c bl" id="fsc-bl"></div>
+          <div class="omr-fs-c br" id="fsc-br"></div>
+        </div>
+      </div>
+      <div id="omr-fs-hold-slot"></div>
+      <div class="omr-fs-bar">
+        <button type="button" class="omr-fs-btn" id="fs-exit">${NP.icon('x')}<span>Thoát</span></button>
+        <button type="button" class="omr-fs-btn" id="fs-flash">${NP.icon('alert')}<span>Flash</span></button>
+        <div><button type="button" class="omr-fs-snap" id="fs-snap" title="Chụp &amp; chấm ngay">${NP.icon('camera', 'ico-lg')}</button></div>
+        <button type="button" class="omr-fs-btn" id="fs-list">${NP.icon('fileText')}<span>Đã chấm</span></button>
+        <button type="button" class="omr-fs-btn" id="fs-hold-toggle">${NP.icon('clock')}<span id="fs-hold-lbl">${camCfg.holdSec ? camCfg.holdSec + 's' : 'Chạm'}</span></button>
+      </div>
+    `;
+    document.body.appendChild(ov);
+
+    const videoEl = ov.querySelector('#omr-fs-vid');
+    const guideEl = ov.querySelector('#omr-fs-guide');
+    const cPill = ov.querySelector('#fs-corner-pill');
+    const lPill = ov.querySelector('#fs-light-pill');
+    const holdSlot = ov.querySelector('#omr-fs-hold-slot');
+    const workCanvas = document.createElement('canvas');
+    const workCtx = workCanvas.getContext('2d', { willReadFrequently: true });
+
+    const resumeScan = (waitRemoveOld = true) => {
+      if (FS.holdTimer) { clearTimeout(FS.holdTimer); FS.holdTimer = null; }
+      holdSlot.innerHTML = '';
+      FS.paused = false;
+      FS.stabilizer.reset();
+      if (waitRemoveOld) FS.sawBlank = false;
+    };
+
+    const showScoreHoldCard = ({ savedRec, graded, cropUrl, totalCount }) => {
+      FS.paused = true;
+      ov.querySelector('#fs-cnt').textContent = totalCount;
+      const sec = Number(camCfg.holdSec);
+      const stuName = savedRec.student_full_name || savedRec.student_name_manual || 'Chưa gắn tên học sinh';
+      const clsStr = savedRec.class_code ? ` — Lớp ${savedRec.class_code}` : '';
+      const sttStr = savedRec.order_index ? `STT ${savedRec.order_index}. ` : '';
+      const idStr = savedRec.exam_sbd ? `SBD: ${savedRec.exam_sbd}` : `SBD: ${savedRec.sbd_scanned || 'Trống'}`;
+
+      holdSlot.innerHTML = `
+        <div class="omr-hold-card">
+          <div class="omr-hold-box">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
+              <span class="badge badge-success">✓ Đã lưu bài</span>
+              <span class="badge badge-teal code-mono">Mã đề: ${NP.esc(graded.examCodeUsed)}</span>
+            </div>
+            <div class="omr-hold-score">${Number(graded.total_score).toFixed(2)}</div>
+            <div style="font-size:12.5px; font-weight:700; color:#475569;">
+              P1: ${graded.p1Correct}/${graded.p1Count} (${graded.score_p1}đ) • P2: ${graded.p2SummaryText || '0'} (${graded.score_p2}đ) • P3: ${graded.p3Correct}/${graded.p3Count} (${graded.score_p3}đ)
+            </div>
+            <div class="omr-hold-name">${NP.esc(sttStr + stuName + clsStr)}</div>
+            <div style="font-size:12.5px; color:#058391; font-weight:700; margin-top:2px;">
+              ${NP.esc(idStr)}${savedRec.vnedu_code ? ` • vnEdu: ${NP.esc(savedRec.vnedu_code)}` : ''}
+            </div>
+            ${graded.multiCount > 0 ? `<div style="margin-top:6px; font-size:12px; font-weight:800; color:#DC2626;">⚠ Có ${graded.multiCount} vị trí tô đúp (tính 0 điểm)</div>` : ''}
+            ${cropUrl ? `<img src="${cropUrl}" style="height:44px; max-width:100%; object-fit:contain; border:1px solid #CBD5E1; border-radius:6px; margin-top:8px;" />` : ''}
+            <div class="omr-hold-prog"><div class="omr-hold-fill" id="omr-hold-bar"></div></div>
+            <div style="display:flex; gap:8px;">
+              <button type="button" class="btn btn-outline btn-sm" id="btn-hold-pin" style="flex:1;">Giữ xem lâu</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-hold-next" style="flex:1.4;">Quét tờ tiếp →</button>
+            </div>
+          </div>
+        </div>`;
+
+      const bar = document.getElementById('omr-hold-bar');
+      if (sec > 0 && bar) {
+        bar.style.transition = `transform ${sec}s linear`;
+        requestAnimationFrame(() => { bar.style.transform = 'scaleX(0)'; });
+        FS.holdTimer = setTimeout(() => resumeScan(true), sec * 1000);
+      }
+      document.getElementById('btn-hold-pin').onclick = (e) => {
+        if (FS.holdTimer) { clearTimeout(FS.holdTimer); FS.holdTimer = null; }
+        if (bar) { bar.style.transition = 'none'; bar.style.transform = 'scaleX(1)'; }
+        e.currentTarget.textContent = 'Đang giữ màn hình';
+        e.currentTarget.disabled = true;
+      };
+      document.getElementById('btn-hold-next').onclick = () => resumeScan(true);
+    };
+
+    const showInvalidCodePause = (out) => {
+      FS.paused = true;
+      if (camCfg.beep) NP.OMR.playBeep('error');
+      if (camCfg.vibrate) NP.OMR.vibrateFeedback('error');
+      const validCodes = Object.keys(s.answer_keys || {}).sort();
+      holdSlot.innerHTML = `
+        <div class="omr-hold-card">
+          <div class="omr-hold-box" style="text-align:left;">
+            <div style="font-size:15px; font-weight:900; color:#DC2626; margin-bottom:6px;">⚠ Mã đề "${NP.esc(out.examCodeScanned)}" chưa có đáp án!</div>
+            <div style="font-size:12.5px; color:#475569; margin-bottom:10px;">Hệ thống không lưu điểm ảo. Chọn đúng mã đề của phiếu này hoặc quét lại:</div>
+            <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px;">
+              ${validCodes.map((cd) => `<button type="button" class="btn btn-soft btn-sm" data-pick-cd="${NP.esc(cd)}">Chấm Mã ${NP.esc(cd)}</button>`).join('')}
+            </div>
+            <button type="button" class="btn btn-outline btn-block btn-sm" id="btn-inv-retry">Quét lại tờ này</button>
+          </div>
+        </div>`;
+      holdSlot.querySelectorAll('[data-pick-cd]').forEach((b) => {
+        b.onclick = async () => {
+          const saved = await saveGradedOutcome(ctx, out, null, b.dataset.pickCd);
+          FS.lastSig = out.scanned.signature;
+          if (camCfg.beep) NP.OMR.playBeep('success');
+          showScoreHoldCard(saved);
+        };
+      });
+      document.getElementById('btn-inv-retry').onclick = () => resumeScan(false);
+    };
+
+    const showConfirmSbdPause = (out) => {
+      FS.paused = true;
+      if (camCfg.beep) NP.OMR.playBeep('warn');
+      if (camCfg.vibrate) NP.OMR.vibrateFeedback('warn');
+      const sugg = out.studentMatch?.suggestions || [];
+      const pool = NP.Roster ? NP.Roster.getCombinedStudentsForOmr() : (NP.state.students || []);
+
+      holdSlot.innerHTML = `
+        <div class="omr-hold-card">
+          <div class="omr-hold-box" style="text-align:left;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <strong style="color:#B45309; font-size:14px;">Chưa khớp SBD (${NP.esc(out.scanned.sbd || 'Trống')})</strong>
+              <strong style="color:#DC2626; font-size:18px;">${out.graded.total_score.toFixed(2)}đ</strong>
+            </div>
+            <img src="${out.nameCropDataUrl}" style="width:100%; height:56px; object-fit:contain; border:1px solid #CBD5E1; border-radius:8px; background:#F8FAFC; margin-bottom:8px;" />
+            ${sugg.length ? `
+              <div style="font-size:11.5px; font-weight:700; color:#475569; margin-bottom:4px;">Gợi ý gần khớp (chạm để gắn tên &amp; lưu):</div>
+              <div style="display:flex; flex-direction:column; gap:5px; margin-bottom:8px;">
+                ${sugg.map((stItem, idx) => `<button type="button" class="btn btn-soft btn-sm" style="justify-content:space-between;" data-sugg-idx="${idx}"><span>${NP.esc(stItem.full_name)} (${NP.esc(stItem.class_code)})</span><span class="code-mono">${NP.esc(stItem.exam_sbd || stItem.vnedu_last8 || '')}</span></button>`).join('')}
+              </div>` : ''}
+            <input id="fs-stu-search" class="form-control" placeholder="Gõ nhanh tên học sinh để gắn..." style="margin-bottom:6px; font-size:13px;" />
+            <div id="fs-stu-hits" style="max-height:110px; overflow-y:auto; display:flex; flex-direction:column; gap:4px; margin-bottom:10px;"></div>
+            <div style="display:flex; gap:6px;">
+              <button type="button" class="btn btn-outline btn-sm" id="btn-sbd-retry" style="flex:1;">Quét lại</button>
+              <button type="button" class="btn btn-warm btn-sm" id="btn-sbd-save-anon" style="flex:1.2;">Lưu chưa gắn tên</button>
+            </div>
+          </div>
+        </div>`;
+
+      const pickAndSave = async (stuObj) => {
+        const saved = await saveGradedOutcome(ctx, out, stuObj, '');
+        FS.lastSig = out.scanned.signature;
+        if (camCfg.beep) NP.OMR.playBeep('success');
+        showScoreHoldCard(saved);
+      };
+      holdSlot.querySelectorAll('[data-sugg-idx]').forEach((b) => {
+        b.onclick = () => pickAndSave(sugg[Number(b.dataset.suggIdx)]);
+      });
+      const sInp = document.getElementById('fs-stu-search'), hitsBox = document.getElementById('fs-stu-hits');
+      sInp.oninput = () => {
+        const q = NP.removeAccents(sInp.value.trim());
+        if (q.length < 2) { hitsBox.innerHTML = ''; return; }
+        const hits = pool.filter((x) => NP.removeAccents(`${x.full_name} ${x.class_code} ${x.exam_sbd || ''} ${x.vnedu_code || ''}`).includes(q)).slice(0, 6);
+        hitsBox.innerHTML = hits.map((x, i) => `<button type="button" class="btn btn-outline btn-sm" style="justify-content:space-between; font-size:12px;" data-hit-i="${i}"><span>${NP.esc(x.full_name)} (${NP.esc(x.class_code)})</span><span class="code-mono">${NP.esc(x.exam_sbd || x.vnedu_last8 || '')}</span></button>`).join('');
+        hitsBox.querySelectorAll('[data-hit-i]').forEach((b) => { b.onclick = () => pickAndSave(hits[Number(b.dataset.hitI)]); });
+      };
+      document.getElementById('btn-sbd-retry').onclick = () => resumeScan(false);
+      document.getElementById('btn-sbd-save-anon').onclick = () => pickAndSave(null);
+    };
+
+    const tickFrame = async (manual = false) => {
+      if (!FS.open || FS.paused || FS.processing || !videoEl.videoWidth) return;
+      workCanvas.width = videoEl.videoWidth; workCanvas.height = videoEl.videoHeight;
+      workCtx.drawImage(videoEl, 0, 0, workCanvas.width, workCanvas.height);
+
+      const rois = computeVideoRois(videoEl, guideEl);
+      const det = NP.OMR.detectFourCorners(workCanvas, rois);
+      ['tl', 'tr', 'bl', 'br'].forEach((k) => {
+        const el = ov.querySelector(`#fsc-${k}`);
+        if (el) el.classList.toggle('hit', !!(det.corners && det.corners[k]));
+      });
+      lPill.style.display = det.lighting === 'too_dark' ? 'inline-flex' : 'none';
+
+      if (!det.foundAll) {
+        FS.sawBlank = true;
+        cPill.className = 'omr-fs-pill';
+        cPill.textContent = `Canh 4 góc phiếu CV 1239: ${det.foundCount}/4`;
+        FS.stabilizer.reset();
+        if (manual) {
+          if (camCfg.beep) NP.OMR.playBeep('error');
+          NP.toast(`Mới thấy ${det.foundCount}/4 góc. Đặt phẳng phiếu vào 4 ô góc!`, 'warn');
+        }
+        return;
+      }
+
+      cPill.className = 'omr-fs-pill ok';
+      cPill.textContent = '✓ Đủ 4/4 góc — Giữ yên máy...';
+      const stab = FS.stabilizer.push(det);
+      if (!manual && !stab.ready) return;
+
+      FS.processing = true;
+      try {
+        const out = NP.OMR.processCanvas(workCanvas, {
+          structure: st, answerKeys: s.answer_keys || {},
+          forcedExamCode: ctx.forcedExamCode || '',
+          sensitivity: camCfg.sensitivity || 'normal',
+          idMode: st.id_mode || 'auto',
+          preferredClassIds: (NP.state.classes || []).map((c) => c.code),
+          rois, requireValidExamCode: true
+        });
+        if (!out.ok) {
+          if (out.reason === 'invalid_exam_code') showInvalidCodePause(out);
+          else if (manual) {
+            if (camCfg.beep) NP.OMR.playBeep('error');
+            NP.toast(out.reason === 'not_cv1239_sheet' ? `Không phải phiếu CV 1239 hợp lệ (${out.verifiedAnchors}/8 mốc).` : 'Chưa bắt đủ 4 góc.', 'warn');
+          }
+          return;
+        }
+        if (!manual && !FS.sawBlank && out.scanned.signature === FS.lastSig) {
+          cPill.className = 'omr-fs-pill warn';
+          cPill.textContent = 'Tờ này vừa chấm xong — Rút ra đặt tờ mới!';
+          return;
+        }
+        if (camCfg.requireSbdMatch && !out.studentMatch?.matched) {
+          showConfirmSbdPause(out);
+          return;
+        }
+        const saved = await saveGradedOutcome(ctx, out, null, '');
+        FS.lastSig = out.scanned.signature;
+        if (camCfg.beep) NP.OMR.playBeep('success');
+        if (camCfg.vibrate) NP.OMR.vibrateFeedback('success');
+        showScoreHoldCard(saved);
+      } catch (err) {
+        if (manual) NP.toast(err.message, 'error');
+      } finally {
+        FS.processing = false;
+      }
+    };
+
+    ov.querySelector('#fs-exit').onclick = () => { closeFullscreenCamera(); ctx.onExit(); };
+    ov.querySelector('#fs-list').onclick = () => { closeFullscreenCamera(); ctx.onGoResults(); };
+    ov.querySelector('#fs-snap').onclick = () => { NP.OMR.unlockAudio(); tickFrame(true); };
+    ov.querySelector('#fs-flash').onclick = async (e) => {
+      FS.torchOn = !FS.torchOn;
+      const ok = await NP.OMR.toggleTorch(FS.stream, FS.torchOn);
+      if (!ok) { FS.torchOn = false; NP.toast('Trình duyệt máy này chưa hỗ trợ đèn Flash.', 'warn'); }
+      else e.currentTarget.classList.toggle('on', FS.torchOn);
+    };
+    ov.querySelector('#fs-hold-toggle').onclick = () => {
+      const cyc = [2, 3, 4, 0];
+      const nxt = cyc[(cyc.indexOf(Number(camCfg.holdSec)) + 1) % cyc.length];
+      camCfg.holdSec = nxt; saveCamCfg(camCfg);
+      ov.querySelector('#fs-hold-lbl').textContent = nxt ? `${nxt}s` : 'Chạm';
+      NP.toast(nxt ? `Giữ kết quả ${nxt} giây để ghi điểm` : 'Dừng hẳn tới khi bấm Tiếp', 'info');
+    };
+
+    try {
+      const cam = await NP.OMR.openRearCamera(videoEl, { width: 1920, height: 1080 });
+      FS.stream = cam.stream;
+      FS.timer = setInterval(() => tickFrame(false), 280);
+    } catch (err) {
+      closeFullscreenCamera();
+      NP.toast(err.message, 'error');
+    }
+  }
+
+  // ===================================================================
+  // 3. CHẤM HÀNG LOẠT TỪ ẢNH CHỤP SẴN / CAMERA GỐC
+  // ===================================================================
+  async function handlePhotoBatch(ctx, fileList, statusEl) {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    const s = ctx.session, st = ctx.struct, camCfg = ctx.camCfg;
+    let okCnt = 0; const fails = [];
+
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      if (statusEl) {
+        statusEl.style.display = 'block';
+        statusEl.innerHTML = `<div class="info-banner teal"><span class="spinner-sm" style="border-color:var(--bg-soft); border-top-color:var(--primary);"></span><div>Đang chấm ảnh ${i + 1}/${files.length}: <strong>${NP.esc(f.name)}</strong>...</div></div>`;
+      }
+      try {
+        const img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(f); });
+        const sc = img.width > 1600 ? (1600 / img.width) : 1;
+        const cv = document.createElement('canvas');
+        cv.width = Math.round(img.width * sc); cv.height = Math.round(img.height * sc);
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        URL.revokeObjectURL(img.src);
+
+        const out = NP.OMR.processCanvas(cv, {
+          structure: st, answerKeys: s.answer_keys || {},
+          forcedExamCode: ctx.forcedExamCode || '',
+          sensitivity: camCfg.sensitivity || 'normal',
+          idMode: st.id_mode || 'auto',
+          requireValidExamCode: false
+        });
+        if (out.ok) { await saveGradedOutcome(ctx, out, null, ''); okCnt++; }
+        else fails.push(`${f.name} (${out.reason === 'not_cv1239_sheet' ? 'Không khớp mốc CV 1239' : `${out.foundCount || 0}/4 góc`})`);
+      } catch (e) { fails.push(`${f.name} (Lỗi ảnh)`); }
+    }
+
+    if (camCfg.beep && okCnt > 0) NP.OMR.playBeep('success');
+    if (statusEl) {
+      statusEl.style.display = 'block';
+      statusEl.innerHTML = `<div class="info-banner ${fails.length ? 'warm' : 'success'}">${NP.icon(fails.length ? 'alert' : 'check', 'ico-sm')}<div><strong>Hoàn tất: Chấm thành công ${okCnt}/${files.length} ảnh!</strong>${fails.length ? `<div style="margin-top:4px; font-size:12px;">Ảnh cần chụp lại: ${NP.esc(fails.join('; '))}</div>` : ''}</div></div>`;
+    }
+    if (ctx.onAfterBatch) ctx.onAfterBatch();
+  }
+
+  // ===================================================================
+  // 4. XUẤT & CHIA SẺ HỒ SƠ (PDF GỘP ZALO, ZIP, ẢNH, EXCEL VNEDU, SHEETS)
+  // ===================================================================
+  async function collectSheetPages(session, results, ids) {
+    const items = [];
+    for (const id of ids) {
+      const rec = results.find((r) => r.id === id);
+      if (!rec) continue;
+      const best = await NP.OMR.ImageVault.getBest(id, rec.image_url || '', rec.name_crop_url || '');
+      const sheetDataUrl = best?.sheetDataUrl || NP.OMR.buildFallbackSummarySheetDataUrl(rec, session);
+      items.push({ rec, sheetDataUrl });
+    }
+    return items;
+  }
+
+  async function exportOrSharePdf(session, results, ids) {
+    NP.toast(`Đang đóng gói ${ids.length} phiếu thành 1 file PDF A4...`, 'info');
+    const items = await collectSheetPages(session, results, ids);
+    if (!items.length) return NP.toast('Không có dữ liệu bài chấm để xuất.', 'warn');
+    const pdfBlob = NP.CV1239.buildImagesPdfBlob(items.map((x) => x.sheetDataUrl));
+    const safeTitle = String(session.title || 'HoSoBaiLam').replace(/[^\w\u00C0-\u1EF9]+/g, '_').slice(0, 36);
+    const fname = `${safeTitle}_${items.length}Bai.pdf`;
+    const res = await NP.CV1239.shareOrDownloadFile(pdfBlob, fname, `Hồ sơ bài chấm ${session.title}`);
+    if (res.downloaded) NP.toast(`Đã tải file PDF gộp ${items.length} bài (${fname})!`, 'success');
+  }
+
+  async function exportOrShareZip(session, results, ids) {
+    if (typeof window.JSZip === 'undefined') return NP.toast('Thư viện nén ZIP đang tải.', 'warn');
+    NP.toast(`Đang nén ${ids.length} ảnh phiếu chấm...`, 'info');
+    const items = await collectSheetPages(session, results, ids);
+    if (!items.length) return NP.toast('Không có bài nào để nén.', 'warn');
+    const zip = new window.JSZip();
+    items.forEach(({ rec, sheetDataUrl }, idx) => {
+      const nm = (rec.student_full_name || rec.student_name_manual || rec.sbd_scanned || rec.id.slice(0, 6)).replace(/[^\w\u00C0-\u1EF9]+/g, '_');
+      zip.file(`${String(idx + 1).padStart(2, '0')}_${nm}_${rec.total_score ?? 0}d.jpg`, dataUrlToBase64(sheetDataUrl), { base64: true });
+    });
+    const blob = await zip.generateAsync({ type: 'blob' });
+    const safeTitle = String(session.title || 'PhieuCham').replace(/[^\w\u00C0-\u1EF9]+/g, '_').slice(0, 36);
+    const res = await NP.CV1239.shareOrDownloadFile(blob, `${safeTitle}_${items.length}Anh.zip`, 'Gói ảnh phiếu chấm');
+    if (res.downloaded) NP.toast(`Đã tải gói ZIP gồm ${items.length} ảnh!`, 'success');
+  }
+
+  async function exportOrShareImages(session, results, ids, tryShare = true) {
+    const items = await collectSheetPages(session, results, ids);
+    if (!items.length) return;
+    if (items.length > 3) {
+      NP.toast(`Đang nén ${items.length} ảnh thành 1 gói ZIP để lưu nhanh...`, 'info');
+      return await exportOrShareZip(session, results, ids);
+    }
+    for (const { rec, sheetDataUrl } of items) {
+      const nm = (rec.student_full_name || rec.sbd_scanned || rec.id.slice(0, 6)).replace(/[^\w\u00C0-\u1EF9]+/g, '_');
+      const bin = atob(dataUrlToBase64(sheetDataUrl)), arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      const blob = new Blob([arr], { type: 'image/jpeg' });
+      if (tryShare) await NP.CV1239.shareOrDownloadFile(blob, `Phieu_${nm}.jpg`, `Bài làm ${nm}`);
+      else downloadBlob(blob, `Phieu_${nm}.jpg`);
+    }
+    NP.toast(`Đã xử lý ${items.length} ảnh phiếu chấm!`, 'success');
+  }
+
+  function exportOmrExcelVnEdu(session, results) {
+    if (typeof window.XLSX === 'undefined') return NP.toast('Thư viện Excel đang tải.', 'warn');
+    const wb = window.XLSX.utils.book_new();
+    const pool = NP.Roster ? NP.Roster.getCombinedStudentsForOmr() : (NP.state.students || []).filter((x) => !x.is_archived);
+    const resByVn = new Map(), resBySbd = new Map(), used = new Set();
+
+    results.forEach((r) => {
+      if (r.vnedu_code) resByVn.set(String(r.vnedu_code), r);
+      const sbd8 = String(r.exam_sbd || r.sbd_scanned || '').replace(/\D/g, '');
+      if (sbd8.length >= 6) resBySbd.set(sbd8, r);
+    });
+
+    const touchedCls = new Set(results.map((r) => r.class_code).filter(Boolean));
+    const byCls = new Map();
+    pool.forEach((st) => {
+      if (touchedCls.size && !touchedCls.has(st.class_code)) return;
+      if (!byCls.has(st.class_code)) byCls.set(st.class_code, []);
+      byCls.get(st.class_code).push(st);
+    });
+
+    [...byCls.keys()].sort().forEach((clsCode) => {
+      const rows = byCls.get(clsCode).sort((a, b) => (a.order_index || 999) - (b.order_index || 999)).map((st) => {
+        const r = (st.vnedu_code && resByVn.get(st.vnedu_code)) || (st.exam_sbd && resBySbd.get(st.exam_sbd)) || null;
+        if (r) used.add(r.id);
+        return {
+          'STT': st.order_index, 'Mã học sinh (vnEdu)': st.vnedu_code, 'SBD (8 số)': st.exam_sbd || '',
+          'Họ và tên đệm': st.last_name, 'Tên': st.first_name, 'Lớp': clsCode,
+          'Mã đề': r ? r.exam_code_scanned : '', 'Điểm tổng': r ? Number(r.total_score) : '',
+          'Phần I': r ? Number(r.score_p1) : '', 'Phần II': r ? Number(r.score_p2) : '',
+          'Phần III': r ? Number(r.score_p3) : '', 'Tự luận': r ? Number(r.score_p4 || 0) : ''
+        };
+      });
+      window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(rows), clsCode.slice(0, 31));
+    });
+
+    const unmatched = results.filter((r) => !used.has(r.id));
+    if (unmatched.length) {
+      window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(unmatched.map((r, i) => ({
+        'STT': i + 1, 'SBD quét được': r.sbd_scanned, 'Tên ghi tay': r.student_name_manual,
+        'Mã đề': r.exam_code_scanned, 'Điểm tổng': Number(r.total_score),
+        'P1': Number(r.score_p1), 'P2': Number(r.score_p2), 'P3': Number(r.score_p3), 'P4': Number(r.score_p4 || 0)
+      }))), 'ChuaGanTen');
+    }
+    window.XLSX.writeFile(wb, `BangDiem_OMR_vnEdu_${session.title.replace(/\s+/g, '_')}.xlsx`);
+    NP.toast('Đã xuất bảng điểm Excel chuẩn 100% STT vnEdu!', 'success');
+  }
+
+  async function pushOmrGoogleSheet(session, results) {
+    const hook = NP.state?.session?.user?.google_sheet_webhook;
+    if (!hook) return NP.toast('Gắn link Web App Google Sheets ở mục "Tài khoản & Drive" trước nhé!', 'warn');
+    const headers = ['STT', 'Lớp', 'Mã vnEdu', 'SBD', 'Họ và tên', 'Mã đề', 'Điểm tổng', 'P1', 'P2', 'P3', 'Tự luận'];
+    const rows = results.map((r, i) => [
+      r.order_index || (i + 1), r.class_code || '', r.vnedu_code || '', r.exam_sbd || r.sbd_scanned || '',
+      r.student_full_name || r.student_name_manual || '', r.exam_code_scanned,
+      Number(r.total_score), Number(r.score_p1), Number(r.score_p2), Number(r.score_p3), Number(r.score_p4 || 0)
+    ]);
+    try {
+      await NP.pushToGoogleSheet(hook, `OMR_${session.title}`, headers, rows);
+      NP.toast('Đã đẩy điểm chấm phiếu sang Google Sheets!', 'success');
+    } catch (err) { NP.toast(err.message, 'error'); }
+  }
+
+  // ===================================================================
+  // 5. ĐỒ THỊ CỘT PHỔ ĐIỂM 10 KHOẢNG VECTOR SVG (< 2 KB)
+  // ===================================================================
+  function buildScoreHistogramSvg(scores, avgNum) {
+    const bins = new Array(10).fill(0);
+    scores.forEach((v) => { bins[v >= 10 ? 9 : Math.max(0, Math.min(9, Math.floor(v)))]++; });
+    const maxV = Math.max(1, ...bins);
+    const W = 540, H = 220, pL = 34, pR = 12, pT = 26, pB = 34, plotW = W - pL - pR, plotH = H - pT - pB;
+    const labels = ['0-1', '1-2', '2-3', '3-4', '4-5', '5-6', '6-7', '7-8', '8-9', '9-10'];
+    const colW = plotW / 10, barW = colW * 0.64;
+
+    let bars = '';
+    for (let i = 0; i <= 4; i++) {
+      const y = (pT + plotH - (i / 4) * plotH).toFixed(1);
+      bars += `<line x1="${pL}" y1="${y}" x2="${W - pR}" y2="${y}" stroke="#E2E8F0" stroke-width="1"/>` +
+        `<text x="${pL - 5}" y="${Number(y) + 4}" text-anchor="end" font-size="10" fill="#64748B">${Math.round((maxV * i) / 4)}</text>`;
+    }
+    bins.forEach((cnt, idx) => {
+      const bh = (cnt / maxV) * plotH, x = pL + idx * colW + (colW - barW) / 2, y = pT + plotH - bh;
+      const fill = idx < 5 ? '#EF4444' : idx === 5 ? '#F59E0B' : idx < 8 ? '#07A4B5' : '#16A34A';
+      bars += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="4" fill="${fill}"/>`;
+      if (cnt > 0) bars += `<text x="${(x + barW / 2).toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="800" fill="currentColor">${cnt}</text>`;
+      bars += `<text x="${(x + barW / 2).toFixed(1)}" y="${H - 12}" text-anchor="middle" font-size="10" font-weight="700" fill="#475569">${labels[idx]}</text>`;
+    });
+
+    let avgLine = '';
+    if (!isNaN(avgNum) && scores.length) {
+      const ax = (pL + (Math.min(10, Math.max(0, avgNum)) / 10) * plotW).toFixed(1);
+      avgLine = `<line x1="${ax}" y1="${pT - 6}" x2="${ax}" y2="${pT + plotH}" stroke="#0F172A" stroke-width="1.8" stroke-dasharray="4,3"/>` +
+        `<text x="${ax}" y="${pT - 10}" text-anchor="middle" font-size="10.5" font-weight="800" fill="#0F172A">TB: ${avgNum.toFixed(2)}</text>`;
+    }
+    return `<svg viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; display:block; color:var(--text-main);">${bars}<line x1="${pL}" y1="${pT + plotH}" x2="${W - pR}" y2="${pT + plotH}" stroke="#64748B" stroke-width="1.4"/>${avgLine}</svg>`;
+  }
+
+  NP.OMR_CAM = {
+    version: '4.0',
+    loadCamCfg,
+    saveCamCfg,
+    closeFullscreenCamera,
+    openFullscreenScanner,
+    handlePhotoBatch,
+    exportOrSharePdf,
+    exportOrShareZip,
+    exportOrShareImages,
+    exportOmrExcelVnEdu,
+    pushOmrGoogleSheet,
+    buildScoreHistogramSvg
+  };
+})();
