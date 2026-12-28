@@ -1,5 +1,5 @@
 // =====================================================================
-// NGỌC PHÚ PHYSICS — v4.0: module-omr.js (BƯỚC 4.2 — Hoàn tất Giai đoạn 4)
+// NGỌC PHÚ PHYSICS — v4.6 Pro: module-omr.js (Offline 100% + Ghim 1 chạm + Đồ thị tương tác)
 // Giao diện Chấm Phiếu Camera OMR Chuẩn QM 2025 - CV 1239:
 // 1. Tự nạp omr-sheet-cv1239.js, omr-engine.js & omr-cam-export.js (v4.0)
 // 2. Tạo/Cấu hình kỳ chấm phân cấp 3 khối màu (Phần I -> II -> III),
@@ -25,9 +25,9 @@
     });
   }
 
-  const ensureSheet = () => loadScriptOnce('omr-sheet-cv1239.js?v=4.0', () => !!NP.CV1239);
-  const ensureEngine = () => loadScriptOnce('omr-engine.js?v=4.0', () => !!NP.OMR);
-  const ensureCamExp = () => loadScriptOnce('omr-cam-export.js?v=4.0', () => !!NP.OMR_CAM);
+  const ensureSheet = () => loadScriptOnce('omr-sheet-cv1239.js?v=4.6', () => !!NP.CV1239);
+  const ensureEngine = () => loadScriptOnce('omr-engine.js?v=4.6', () => !!NP.OMR);
+  const ensureCamExp = () => loadScriptOnce('omr-cam-export.js?v=4.6', () => !!NP.OMR_CAM);
 
   const OMR_UI = {
     view: 'list', // 'list' | 'hub' | 'keys' | 'camera' | 'results' | 'stats' | 'config'
@@ -41,8 +41,17 @@
     sortMode: 'newest',
     forcedExamCode: '',
     camCfg: null,
+    selectedBin: -1,
     container: null
   };
+  const PIN_SESS_KEY = 'np_pinned_omr_session_v46';
+  function setPinnedSession(sess) {
+    if (!sess || !sess.id) return;
+    try { localStorage.setItem(PIN_SESS_KEY, JSON.stringify({ id: sess.id, title: sess.title || '' })); } catch (e) {}
+  }
+  function getPinnedSession() {
+    try { return JSON.parse(localStorage.getItem(PIN_SESS_KEY) || 'null'); } catch (e) { return null; }
+  }
 
   function injectOmrStyles() {
     if (document.getElementById('omr-v4-style')) return;
@@ -148,12 +157,45 @@
   }
 
   async function loadResults(sessionId) {
-    const res = await NP.rpc('rpc_omr_get_results', {
-      p_token: NP.state.session.token,
-      p_session_id: sessionId
-    });
-    OMR_UI.results = res.results || [];
+    let cloudList = [];
+    try {
+      const res = await NP.rpc('rpc_omr_get_results', {
+        p_token: NP.state.session.token,
+        p_session_id: sessionId
+      }, 9000);
+      cloudList = res.results || [];
+    } catch (e) {
+      cloudList = (OMR_UI.results || []).filter((r) => !r._offline && r.session_id === sessionId);
+    }
+    const offList = NP.OMR_CAM?.loadOfflineResults ? NP.OMR_CAM.loadOfflineResults(sessionId) : [];
+    const seen = new Set(cloudList.map((x) => x.id));
+    OMR_UI.results = [...offList.filter((x) => !seen.has(x.id)), ...cloudList];
     return OMR_UI.results;
+  }
+
+  async function syncSessionOfflineNow(sessionId) {
+    if (!NP.OMR_CAM?.syncOfflineResults) return 0;
+    const pend = NP.OMR_CAM.loadOfflineResults(sessionId);
+    if (!pend.length) return 0;
+    NP.toast(`Đang đồng bộ ${pend.length} bài chấm Offline...`, 'info');
+    const r = await NP.OMR_CAM.syncOfflineResults(sessionId);
+    if (r.synced > 0) {
+      NP.toast(`Đã đồng bộ xong ${r.synced} bài lên máy chủ!`, 'success');
+      if (OMR_UI.curSession) await loadResults(OMR_UI.curSession.id);
+      renderCurrentView();
+    } else if (r.remaining > 0) {
+      NP.toast('Mạng đang yếu — bài vẫn lưu an toàn trong máy.', 'warn');
+    }
+    return r.synced;
+  }
+
+  function buildOfflineBannerHtml(sessionId) {
+    const cnt = NP.OMR_CAM?.loadOfflineResults ? NP.OMR_CAM.loadOfflineResults(sessionId).length : 0;
+    if (!cnt) return '';
+    return `<div class="info-banner warm" style="align-items:center; justify-content:space-between; flex-wrap:wrap; margin-bottom:10px;">
+      <div><strong>${cnt} bài chấm Offline</strong> đang lưu an toàn trong máy, chờ đẩy lên đám mây.</div>
+      <button type="button" class="btn btn-primary btn-sm" id="btn-omr-sync-off">${NP.icon('refresh', 'ico-sm')} Đồng bộ ngay</button>
+    </div>`;
   }
 
   // ===================================================================
@@ -186,13 +228,17 @@
     if (NP.OMR_CAM) NP.OMR_CAM.closeFullscreenCamera();
     const el = OMR_UI.container;
     if (!el) return;
-    if (!OMR_UI.curSession || OMR_UI.view === 'list') return renderSessionList(el);
-    if (OMR_UI.view === 'hub') return renderSessionHub(el);
-    if (OMR_UI.view === 'keys') return renderKeysView(el);
-    if (OMR_UI.view === 'camera') return renderCameraHubView(el);
-    if (OMR_UI.view === 'results') return renderResultsView(el);
-    if (OMR_UI.view === 'stats') return renderStatsView(el);
-    if (OMR_UI.view === 'config') return renderConfigView(el);
+    const bindSync = () => {
+      const sb = document.getElementById('btn-omr-sync-off');
+      if (sb && OMR_UI.curSession) sb.onclick = () => syncSessionOfflineNow(OMR_UI.curSession.id);
+    };
+    if (!OMR_UI.curSession || OMR_UI.view === 'list') { renderSessionList(el); return; }
+    if (OMR_UI.view === 'hub') { renderSessionHub(el); bindSync(); return; }
+    if (OMR_UI.view === 'keys') { renderKeysView(el); return; }
+    if (OMR_UI.view === 'camera') { renderCameraHubView(el); bindSync(); return; }
+    if (OMR_UI.view === 'results') { renderResultsView(el).then(bindSync); return; }
+    if (OMR_UI.view === 'stats') { renderStatsView(el); return; }
+    if (OMR_UI.view === 'config') { renderConfigView(el); return; }
   }
 
   function renderSessionList(container) {
@@ -200,11 +246,11 @@
     container.innerHTML = `
       <div class="page-header">
         <div>
-          <h1 class="page-title">Chấm Phiếu Camera OMR (CV 1239)</h1>
+          <h1 class="page-title">Chấm phiếu Camera OMR</h1>
           <p class="page-sub">Quét siêu tốc 4 khóa chống điểm ảo • Hỗ trợ cả SBD 8 số riêng &amp; Mã vnEdu • Xuất PDF Zalo &amp; Excel.</p>
         </div>
         <div class="toolbar-right">
-          <button class="btn btn-soft btn-sm" id="btn-omr-print-blank">${NP.icon('printer', 'ico-sm')} In Phiếu CV 1239</button>
+          <button class="btn btn-soft btn-sm" id="btn-omr-print-blank">${NP.icon('printer', 'ico-sm')} In phiếu tô</button>
           <button class="btn btn-primary btn-sm" id="btn-omr-new-sess">${NP.icon('plus', 'ico-sm')} Tạo kỳ chấm</button>
         </div>
       </div>
@@ -212,7 +258,7 @@
       <div class="stats-grid v4-stats-3">
         <div class="stat-card"><div class="stat-ico teal">${NP.icon('camera', 'ico-lg')}</div><div><div class="stat-num">${OMR_UI.sessions.length}</div><div class="stat-label">Kỳ chấm phiếu</div></div></div>
         <div class="stat-card"><div class="stat-ico success">${NP.icon('check', 'ico-lg')}</div><div><div class="stat-num">${totalSheets}</div><div class="stat-label">Phiếu đã chấm</div></div></div>
-        <div class="stat-card"><div class="stat-ico warm">${NP.icon('shield', 'ico-lg')}</div><div><div class="stat-num">CV 1239</div><div class="stat-label">Mã đề 4 số</div></div></div>
+        <div class="stat-card"><div class="stat-ico warm">${NP.icon('shield', 'ico-lg')}</div><div><div class="stat-num">Offline</div><div class="stat-label">Chấm không cần mạng</div></div></div>
       </div>
 
       ${!OMR_UI.sessions.length ? `
@@ -257,7 +303,7 @@
         if (e.target.closest('[data-del-sess]') || e.target.closest('[data-fast-cam]')) return;
         const s = OMR_UI.sessions.find((x) => x.id === el.dataset.openSess);
         if (!s) return;
-        OMR_UI.curSession = s; await loadResults(s.id); OMR_UI.view = 'hub'; renderCurrentView();
+        OMR_UI.curSession = s; setPinnedSession(s); await loadResults(s.id); OMR_UI.view = 'hub'; renderCurrentView();
       };
     });
     container.querySelectorAll('[data-fast-cam]').forEach((b) => {
@@ -265,7 +311,7 @@
         e.stopPropagation();
         const s = OMR_UI.sessions.find((x) => x.id === b.dataset.fastCam);
         if (!s) return;
-        OMR_UI.curSession = s; await loadResults(s.id); OMR_UI.view = 'camera'; renderCurrentView();
+        OMR_UI.curSession = s; setPinnedSession(s); await loadResults(s.id); OMR_UI.view = 'camera'; renderCurrentView();
       };
     });
     container.querySelectorAll('[data-del-sess]').forEach((b) => {
@@ -404,7 +450,7 @@
   function openCreateSessionModal() {
     const u = NP.state?.session?.user || {}, st = defaultStructure();
     NP.openModal({
-      title: 'Tạo kỳ chấm phiếu mới (Chuẩn CV 1239)', icon: 'camera', size: 'lg',
+      title: 'Tạo kỳ chấm mới', icon: 'camera', size: 'lg',
       bodyHtml: `
         <div class="form-group"><label class="form-label">Tên kỳ chấm *</label><input id="ns-title" class="form-control" placeholder="VD: Cuối HKI — Vật lí 12" /></div>
         <div class="form-grid-3">
@@ -412,9 +458,10 @@
           <div class="form-group"><label class="form-label">Khối</label><select id="ns-grade" class="form-control"><option value="12">Khối 12</option><option value="11">Khối 11</option><option value="10">Khối 10</option></select></div>
           <div class="form-group"><label class="form-label">Mẫu nhanh</label>
             <select id="ns-preset" class="form-control">
-              <option value="7991">CV 7991 (12; 2; 4 + TL)</option>
-              <option value="tn">TN THPT (18; 4; 6)</option>
+              <option value="7991">Chuẩn 3 phần (12; 2; 4 + TL)</option>
+              <option value="tn">Thi THPT (18; 4; 6)</option>
               <option value="mcq40">40 câu ABCD (0,25đ)</option>
+              <option value="custom">Tùy chỉnh thủ công (Mọi môn)</option>
             </select>
           </div>
         </div>
@@ -478,7 +525,7 @@
         });
         NP.closeModal();
         await loadSessions();
-        OMR_UI.curSession = OMR_UI.sessions.find((x) => x.id === res.id) || OMR_UI.sessions[0];
+        OMR_UI.curSession = OMR_UI.sessions.find((x) => x.id === res.id) || OMR_UI.sessions[0]; setPinnedSession(OMR_UI.curSession);
         OMR_UI.results = []; OMR_UI.view = 'hub';
         NP.toast('Đã tạo kỳ chấm phiếu mới!', 'success'); renderCurrentView();
       } catch (err) { NP.toast(err.message, 'error'); }
@@ -511,6 +558,7 @@
 
     container.innerHTML = `
       ${renderHubHeader(s.title, false)}
+      ${buildOfflineBannerHtml(s.id)}
       <div class="info-banner teal">${NP.icon('shield', 'ico-sm')}
         <div><strong>${NP.esc(s.subject)} – Khối ${s.grade}</strong> • <strong>P1:${st.p1_count} | P2:${st.p2_count} | P3:${st.p3_count}</strong> • Định danh: <strong>${NP.esc(getIdModeLabel(st.id_mode))}</strong></div>
       </div>
@@ -671,6 +719,7 @@
 
     container.innerHTML = `
       ${renderHubHeader(`Chấm bài Camera — ${s.title}`, true)}
+      ${buildOfflineBannerHtml(s.id)}
       ${!codes.length ? `<div class="info-banner danger">${NP.icon('alert', 'ico-sm')}<div>Chưa có bảng đáp án nào! Vào mục <strong>1. Đáp án &amp; Mã đề</strong> nhập đáp án trước khi quét chấm.</div></div>` : ''}
 
       <div class="omr-act-list">
@@ -800,6 +849,7 @@
     const selCnt = OMR_UI.selectedIds.size;
     container.innerHTML = `
       ${renderHubHeader(`Bài đã chấm (${OMR_UI.results.length}) — ${s.title}`, true)}
+      ${buildOfflineBannerHtml(s.id)}
       ${OMR_UI.selectMode ? `
         <div class="omr-sel-bar">
           <div style="display:flex; align-items:center; gap:8px;">
@@ -846,7 +896,7 @@
               </div>
               <div class="omr-res-right">
                 <div class="omr-res-sbd">SBD: ${NP.esc(sbdTxt)}</div>
-                <div class="omr-res-code">Mã đề: <strong>${NP.esc(r.exam_code_scanned)}</strong></div>
+                <div class="omr-res-code">Mã đề: <strong>${NP.esc(r.exam_code_scanned)}</strong>${r._offline ? ' <span class="badge badge-warm" style="padding:1px 5px;font-size:10px;">Offline</span>' : ''}</div>
                 <div class="omr-res-score">${Number(r.total_score).toFixed(2).replace(/\.00$/, '')} đ</div>
               </div>
             </div>`;
@@ -1118,10 +1168,41 @@
         </div>
       </div></div>
       <div class="card">
-        <div class="card-header"><strong>Đồ thị Phổ điểm (10 khoảng điểm)</strong><span class="badge badge-teal">N = ${scores.length}</span></div>
-        <div class="card-body">${scores.length ? NP.OMR_CAM.buildScoreHistogramSvg(scores, avgNum) : '<div style="text-align:center; padding:18px; color:var(--text-muted); font-size:13px;">Chấm ít nhất 1 phiếu để hiển thị đồ thị phổ điểm.</div>'}</div>
+        <div class="card-header"><strong>Đồ thị Phổ điểm (Chạm cột để lọc học sinh)</strong><span class="badge badge-teal">N = ${scores.length}</span></div>
+        <div class="card-body">
+          ${scores.length ? NP.OMR_CAM.buildScoreHistogramSvg(scores, avgNum) : '<div style="text-align:center; padding:18px; color:var(--text-muted); font-size:13px;">Chấm ít nhất 1 phiếu để hiển thị đồ thị phổ điểm.</div>'}
+          <div id="omr-bin-filter-list" style="margin-top:10px;"></div>
+        </div>
       </div>`;
     document.getElementById('btn-omr-nav-back').onclick = () => { OMR_UI.view = 'hub'; renderCurrentView(); };
+    container.querySelectorAll('.omr-hist-bar').forEach((gEl) => {
+      gEl.onclick = () => {
+        const bi = Number(gEl.dataset.bin);
+        const slot = document.getElementById('omr-bin-filter-list');
+        if (!slot) return;
+        const hits = OMR_UI.results.filter((r) => {
+          const v = Number(r.total_score);
+          if (isNaN(v)) return false;
+          const b = v >= 10 ? 9 : Math.max(0, Math.min(9, Math.floor(v)));
+          return b === bi;
+        }).sort((a, b) => Number(b.total_score) - Number(a.total_score));
+        const lbl = bi === 9 ? '9,0 – 10,0' : `${bi},0 – ${bi + 1},0`;
+        slot.innerHTML = `<div style="padding:10px 12px; border-radius:11px; background:var(--bg-main); border:1px solid var(--border-strong);">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <strong style="font-size:13px;">Nhóm điểm ${lbl} (${hits.length} HS)</strong>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-close-bin">Đóng</button>
+          </div>
+          ${!hits.length ? '<div style="font-size:12.5px; color:var(--text-muted);">Không có học sinh nào ở mức điểm này.</div>' : `
+            <div style="display:flex; flex-direction:column; gap:4px; max-height:200px; overflow-y:auto;">
+              ${hits.map((r) => `<div style="display:flex; justify-content:space-between; font-size:12.8px; padding:4px 6px; border-bottom:1px solid var(--border);">
+                <span><strong>${NP.esc(r.student_full_name || r.student_name_manual || 'Chưa gắn tên')}</strong> ${r.class_code ? `(${NP.esc(r.class_code)})` : ''}</span>
+                <strong style="color:var(--primary-hover);">${Number(r.total_score).toFixed(2)} đ</strong>
+              </div>`).join('')}
+            </div>`}
+        </div>`;
+        const cb = document.getElementById('btn-close-bin'); if (cb) cb.onclick = () => { slot.innerHTML = ''; };
+      };
+    });
   }
 
   function renderConfigView(container) {
@@ -1208,5 +1289,47 @@
     getAllStudents: async () => (NP.Roster ? NP.Roster.getCombinedStudentsForOmr() : (NP.state?.students || []))
   };
 
-  NP.Modules.omr = { render };
+  async function launchPinnedScanner() {
+    try {
+      await Promise.all([ensureSheet(), ensureEngine(), ensureCamExp()]);
+      OMR_UI.camCfg = NP.OMR_CAM.loadCamCfg();
+      if (!OMR_UI.sessions.length) await loadSessions().catch(() => {});
+      const pin = getPinnedSession();
+      const target = (pin && OMR_UI.sessions.find((x) => x.id === pin.id)) || OMR_UI.curSession || OMR_UI.sessions[0] || null;
+      if (!target) {
+        NP.state.teacherTab = 'omr';
+        NP.renderTeacherShell();
+        return NP.toast('Tạo hoặc chọn 1 kỳ chấm trước để ghim quét nhanh.', 'info');
+      }
+      OMR_UI.curSession = target;
+      setPinnedSession(target);
+      await loadResults(target.id);
+      if (NP.state.teacherTab !== 'omr') {
+        OMR_UI.view = 'camera';
+        NP.state.teacherTab = 'omr';
+        NP.renderTeacherShell();
+      } else {
+        OMR_UI.view = 'camera';
+        renderCurrentView();
+      }
+      setTimeout(() => {
+        if (NP.OMR_CAM && OMR_UI.curSession) NP.OMR_CAM.openFullscreenScanner(makeCamCtx());
+      }, 120);
+    } catch (err) {
+      NP.toast(err.message || 'Không mở được Camera.', 'error');
+    }
+  }
+
+  window.addEventListener('online', () => {
+    if (NP.OMR_CAM?.loadOfflineResults && NP.OMR_CAM.loadOfflineResults(null).length > 0 && NP.state?.session?.role === 'teacher') {
+      NP.OMR_CAM.syncOfflineResults(null).then((r) => {
+        if (r.synced > 0) {
+          NP.toast(`Đã tự đồng bộ ${r.synced} bài chấm Offline lên đám mây!`, 'success');
+          if (OMR_UI.curSession) loadResults(OMR_UI.curSession.id).then(() => renderCurrentView());
+        }
+      }).catch(() => {});
+    }
+  });
+
+  NP.Modules.omr = { render, launchPinnedScanner, syncSessionOfflineNow, getPinnedSession };
 })();

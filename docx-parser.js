@@ -1,5 +1,5 @@
 // =====================================================================
-// THẦY PHÚ VẬT LÝ — ĐỢT 3.1: docx-parser.js (V3)
+// NGỌC PHÚ PHYSICS — v4.6: docx-parser.js
 // - Đọc .docx chuẩn CV 7991 (4 phần I, II, III, IV linh hoạt)
 // - Tự bung bảng đáp án A-D & bảng 2 cột Câu hỏi + Hình vẽ
 // - Chuyển công thức Word Equation (OMML) -> LaTeX sắc nét
@@ -693,7 +693,7 @@
 
   async function downloadSampleDocx() {
     const parts = [
-      makeWordPara('ĐỀ KIỂM TRA MẪU CHUẨN — THẦY PHÚ VẬT LÝ', { bold: true, size: 28, align: 'center', color: '058391' }),
+      makeWordPara('ĐỀ KIỂM TRA MẪU CHUẨN — NGỌC PHÚ PHYSICS', { bold: true, size: 28, align: 'center', color: '058391' }),
       makeWordPara('Đề sạch không cần gạch chân — Soạn câu hỏi ở trên, điền Bảng Đáp án & Hướng dẫn giải ở dưới rồi kéo thả lên hệ thống', { italic: true, size: 21, align: 'center', color: '475871', after: 160 }),
 
       makeWordPara('PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn.', { bold: true, size: 24, color: '18223A' }),
@@ -750,7 +750,7 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'Mau_De_Thi_Chuan_ThayPhuVatLy.docx';
+    a.download = 'Mau_De_Thi_Chuan_NgocPhuPhysics.docx';
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
   }

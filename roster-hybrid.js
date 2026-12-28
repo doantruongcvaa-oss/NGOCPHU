@@ -1,5 +1,5 @@
 // =====================================================================
-// NGỌC PHÚ PHYSICS v4.2 — BƯỚC 7.3A: roster-hybrid.js
+// NGỌC PHÚ PHYSICS v4.6 Pro: roster-hybrid.js
 // Danh bạ toàn trường + Bộ đệm Offline (~76 KB) cho đa giáo viên:
 // 1. Sửa triệt để lỗi trống cột SBD khi xuất Excel:
 //    - Bộ đọc PDF thông minh đa bố cục (chuẩn hóa NFC, hỗ trợ cột Giới
@@ -494,14 +494,14 @@
       const tok = nm[1];
       if (tok.length >= 9 && !vnedu) vnedu = tok;
       else if (tok.length >= 6 && tok.length <= 8 && !sbd) {
-        sbd = tok;
+        sbd = (tok.length === 7 && /^2000/.test(tok)) ? ('1' + tok) : tok;
         sbdEndIdx = nm.index + tok.length;
       }
     }
     if (!sbd) return null;
 
     let namePart = beforeDob.slice(sbdEndIdx).trim();
-    namePart = namePart.replace(/\b\d{9,12}\b/g, ' ');
+    namePart = namePart.replace(/^[|\s]+/, '').replace(/\b\d{9,12}\b/g, ' ');
     namePart = namePart.replace(/\b(nam|nữ|nu)\b$/i, '').trim();
     namePart = namePart.replace(/\s+/g, ' ').trim();
     if (namePart.length < 3) return null;
@@ -982,7 +982,7 @@
   }
 
   NP.Roster = {
-    version: '4.2',
+    version: '4.6',
     state: RSTATE,
     syncFromCloud,
     getSummary,

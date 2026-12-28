@@ -1,5 +1,5 @@
 // =====================================================================
-// NGỌC PHÚ PHYSICS — v4.1: omr-cam-export.js (BƯỚC 6.5A)
+// NGỌC PHÚ PHYSICS — v4.6 Pro: omr-cam-export.js (BƯỚC 6.5A)
 // Động cơ Camera OMR Toàn màn hình 100dvh, Chấm Offline hoàn toàn &
 // Chia sẻ hồ sơ bài chấm lên Zalo / Máy tính (PDF / ZIP / JPG / Excel):
 // 1. Đồng bộ 6 Lớp Khóa Vân tay Phiếu Thật (ổn định 3 khung <= 14px,
@@ -51,6 +51,7 @@
       if (idx >= 0) all[idx] = rec;
       else all.unshift(rec);
       localStorage.setItem(OFFLINE_Q_KEY, JSON.stringify(all));
+      window.dispatchEvent(new CustomEvent('np:omr-offline-changed', { detail: { count: all.length } }));
       return true;
     } catch (e) { return false; }
   }
@@ -59,6 +60,7 @@
     try {
       const all = loadOfflineResults(null).filter((x) => x.id !== id);
       localStorage.setItem(OFFLINE_Q_KEY, JSON.stringify(all));
+      window.dispatchEvent(new CustomEvent('np:omr-offline-changed', { detail: { count: all.length } }));
     } catch (e) {}
   }
 
@@ -421,7 +423,10 @@
               <div style="display:flex; flex-direction:column; gap:5px; margin-bottom:8px;">
                 ${sugg.map((stItem, idx) => `<button type="button" class="btn btn-soft btn-sm" style="justify-content:space-between;" data-sugg-idx="${idx}"><span>${NP.esc(stItem.full_name)} (${NP.esc(stItem.class_code)})</span><span class="code-mono">${NP.esc(stItem.exam_sbd || stItem.vnedu_last8 || '')}</span></button>`).join('')}
               </div>` : ''}
-            <input id="fs-stu-search" class="form-control" placeholder="Tìm nhanh tên học sinh..." style="margin-bottom:6px; font-size:13px;" />
+            <div style="display:flex; gap:6px; margin-bottom:6px;">
+              <input id="fs-stu-search" class="form-control" placeholder="Gõ hoặc bấm Micro đọc tên / 4 số cuối..." style="font-size:13px; flex:1;" />
+              <button type="button" class="btn btn-soft btn-sm" id="fs-stu-mic" title="Đọc tên hoặc 4 số cuối bằng giọng nói" style="flex-shrink:0; padding:0 10px;">${NP.icon('mic', 'ico-sm')}</button>
+            </div>
             <div id="fs-stu-hits" style="max-height:110px; overflow-y:auto; display:flex; flex-direction:column; gap:4px; margin-bottom:10px;"></div>
             <div style="display:flex; gap:6px;">
               <button type="button" class="btn btn-outline btn-sm" id="btn-sbd-retry" style="flex:1;">Quét lại</button>
@@ -437,14 +442,33 @@
         showScoreHoldCard(saved);
       };
       holdSlot.querySelectorAll('[data-sugg-idx]').forEach((b) => { b.onclick = () => pickAndSave(sugg[Number(b.dataset.suggIdx)]); });
-      const sInp = document.getElementById('fs-stu-search'), hitsBox = document.getElementById('fs-stu-hits');
-      sInp.oninput = () => {
+      const sInp = document.getElementById('fs-stu-search'), hitsBox = document.getElementById('fs-stu-hits'), micBtn = document.getElementById('fs-stu-mic');
+      const runStuSearch = () => {
         const q = NP.removeAccents(sInp.value.trim());
         if (q.length < 2) { hitsBox.innerHTML = ''; return; }
         const hits = pool.filter((x) => NP.removeAccents(`${x.full_name} ${x.class_code} ${x.exam_sbd || ''} ${x.vnedu_code || ''}`).includes(q)).slice(0, 6);
         hitsBox.innerHTML = hits.map((x, i) => `<button type="button" class="btn btn-outline btn-sm" style="justify-content:space-between; font-size:12px;" data-hit-i="${i}"><span>${NP.esc(x.full_name)} (${NP.esc(x.class_code)})</span><span class="code-mono">${NP.esc(x.exam_sbd || x.vnedu_last8 || '')}</span></button>`).join('');
         hitsBox.querySelectorAll('[data-hit-i]').forEach((b) => { b.onclick = () => pickAndSave(hits[Number(b.dataset.hitI)]); });
       };
+      sInp.oninput = runStuSearch;
+      if (micBtn) {
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) micBtn.style.display = 'none';
+        else micBtn.onclick = () => {
+          try {
+            const rec = new SR();
+            rec.lang = 'vi-VN'; rec.interimResults = false; rec.maxAlternatives = 1;
+            micBtn.style.background = '#DC2626'; micBtn.style.color = '#fff';
+            rec.onresult = (ev) => {
+              const txt = (ev.results?.[0]?.[0]?.transcript || '').trim();
+              if (txt) { sInp.value = txt; runStuSearch(); }
+            };
+            rec.onend = () => { micBtn.style.background = ''; micBtn.style.color = ''; };
+            rec.onerror = () => { micBtn.style.background = ''; micBtn.style.color = ''; };
+            rec.start();
+          } catch (e) {}
+        };
+      }
       document.getElementById('btn-sbd-retry').onclick = () => resumeScan(false);
       document.getElementById('btn-sbd-save-anon').onclick = () => pickAndSave(null);
     };
@@ -744,7 +768,7 @@
     bins.forEach((cnt, idx) => {
       const bh = (cnt / maxV) * plotH, x = pL + idx * colW + (colW - barW) / 2, y = pT + plotH - bh;
       const fill = idx < 5 ? '#EF4444' : idx === 5 ? '#F59E0B' : idx < 8 ? '#07A4B5' : '#16A34A';
-      bars += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="4" fill="${fill}"/>`;
+      bars += `<g class="omr-hist-bar" data-bin="${idx}" style="cursor:pointer;"><rect x="${(x - 3).toFixed(1)}" y="${pT}" width="${(barW + 6).toFixed(1)}" height="${plotH}" fill="transparent"/><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(2, bh).toFixed(1)}" rx="5" fill="${fill}"/></g>`;
       if (cnt > 0) bars += `<text x="${(x + barW / 2).toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="800" fill="currentColor">${cnt}</text>`;
       bars += `<text x="${(x + barW / 2).toFixed(1)}" y="${H - 12}" text-anchor="middle" font-size="10" font-weight="700" fill="#475569">${labels[idx]}</text>`;
     });
@@ -759,7 +783,7 @@
   }
 
   NP.OMR_CAM = {
-    version: '4.1',
+    version: '4.6',
     loadCamCfg,
     saveCamCfg,
     loadOfflineResults,

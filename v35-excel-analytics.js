@@ -1240,16 +1240,21 @@
   function boot() {
     hookMonitorRpc();
     injectAnalyticsButton();
-    const obs = new MutationObserver(() => {
-      hookMonitorRpc();
-      injectAnalyticsButton();
+    let tDeb = null;
+    const obs = new MutationObserver((muts) => {
+      for (const m of muts) {
+        if (m.target?.closest?.('#floating-exam-timer, .toast-container, #v45-bottom-dock, #v46-quick-strip')) continue;
+        clearTimeout(tDeb);
+        tDeb = setTimeout(() => { hookMonitorRpc(); injectAnalyticsButton(); }, 140);
+        return;
+      }
     });
     obs.observe(document.body, { childList: true, subtree: true });
   }
 
   window.NP_V35_EXCEL = {
     __loaded: true,
-    version: '4.0',
+    version: '4.6',
     exportOmrAnalyticsExcel,
     exportOnlineAnalyticsExcel,
     buildAndDownloadAnalyticsExcel

@@ -1,5 +1,5 @@
 // =====================================================================
-// NGỌC PHÚ PHYSICS — v4.0: app-core.js (International Edition)
+// NGỌC PHÚ PHYSICS — v4.6 Pro: app-core.js
 // - Đăng nhập/Đăng ký GV + Duyệt Admin, Vân tay/Face ID, Sidebar kiểu Gemini
 // - Tích hợp Mô hình Lai Danh bạ Trường (vnEdu + SBD 8 số + Đệm Offline)
 // - Nhập Excel linh hoạt (tự nhận cả Mã vnEdu + SBD 8 số) & Đồng bộ 1 chạm
@@ -86,7 +86,9 @@
       b.textContent = state.pendingTeacherCount;
       b.style.display = state.pendingTeacherCount > 0 ? 'inline-flex' : 'none';
     }
+    window.dispatchEvent(new CustomEvent('np:admin-pending-updated', { detail: { count: state.pendingTeacherCount } }));
   }
+  NP.reloadAdminPendingBadge = loadAdminPendingBadge;
 
   // ===================================================================
   // 1. MÀN HÌNH ĐĂNG NHẬP / ĐĂNG KÝ GIÁO VIÊN + VÂN TAY / FACE ID
@@ -137,7 +139,7 @@
       const isStu = tab === 'student';
       formBody = `
         <h2 class="login-heading">${isStu ? 'Đăng nhập Học sinh' : 'Đăng nhập Giáo viên'}</h2>
-        <p class="login-desc">${isStu ? 'Nhập Mã học sinh vnEdu để vào phòng thi trực tuyến.' : 'Quản lý lớp, đảo đề, xuất phiếu CV 1239 và chấm Camera.'}</p>
+        <p class="login-desc">${isStu ? 'Nhập Mã học sinh vnEdu để vào phòng thi trực tuyến.' : 'Quản lý lớp, đảo đề, in phiếu tô và chấm Camera.'}</p>
         ${examNotice}
         ${isStu ? `<div class="info-banner warm">${NP.icon('key', 'ico-sm')}<div><strong>Mật khẩu mặc định:</strong> 8 chữ số ngày sinh <code>ddmmyyyy</code> (VD: 17/09/2009 nhập <strong>17092009</strong>).</div></div>` : ''}
         <div id="login-error-box" class="info-banner danger" style="display:none;"></div>
@@ -161,10 +163,10 @@
           <div>
             <div class="brand-mark"><div class="brand-logo-box">${NP.icon('logo', 'ico-lg')}</div><div><div class="brand-title brand-wordmark on-dark">${NP.CONFIG.APP_NAME}</div><div class="brand-sub">${NP.CONFIG.APP_TAGLINE}</div></div></div>
             <div class="brand-hero">
-              <h1>Khảo thí Thông minh Chuẩn Công văn 7991 &amp; GDPT 2018</h1>
-              <p>Tích hợp trọn bộ công cụ dạy học hiện đại: thi trực tuyến chống gian lận, đảo đề Word nguyên bản, xuất phiếu CV 1239 và chấm phiếu Camera tốc độ cao.</p>
+              <h1>Khảo thí Thông minh — Thi Online &amp; Chấm Camera</h1>
+              <p>Thi trực tuyến, đảo đề Word và chấm phiếu Camera tốc độ cao trên điện thoại.</p>
               <ul class="brand-features">
-                <li><span class="dot-pill">${NP.icon('check', 'ico-sm')}</span> Linh hoạt 4 phần CV 7991: ABCD, Đúng/Sai, Trả lời ngắn, Tự luận</li>
+                <li><span class="dot-pill">${NP.icon('check', 'ico-sm')}</span> Thi trực tuyến chống gian lận, chấm điểm tức thì</li>
                 <li><span class="dot-pill">${NP.icon('check', 'ico-sm')}</span> Đảo đề giữ nguyên công thức &amp; Chấm phiếu Camera OMR</li>
                 <li><span class="dot-pill">${NP.icon('check', 'ico-sm')}</span> Định danh kép Mã vnEdu / SBD 8 số &amp; Xuất Excel 100% STT vnEdu</li>
               </ul>
@@ -511,7 +513,7 @@
     container.innerHTML = `
       <div class="page-header">
         <div>
-          <h1 class="page-title">Quản lý Lớp &amp; Học sinh (vnEdu + SBD)</h1>
+          <h1 class="page-title">Danh sách Học sinh</h1>
           <p class="page-sub">
             ${curClass
               ? `Lớp <strong>${NP.esc(curClass.code)}</strong> • GVCN: ${NP.esc(curClass.homeroom_teacher || '—')}`
@@ -519,7 +521,7 @@
           </p>
         </div>
         <div class="toolbar-right">
-          ${NP.Roster ? `<button class="btn btn-primary btn-sm" id="btn-school-roster">${NP.icon('cloudCheck', 'ico-sm')} Danh bạ Trường (SBD)</button>` : ''}
+          ${NP.Roster ? `<button class="btn btn-primary btn-sm" id="btn-school-roster">${NP.icon('cloudCheck', 'ico-sm')} Danh bạ trường</button>` : ''}
           <button class="btn btn-outline btn-sm" id="btn-import-excel">${NP.icon('upload', 'ico-sm')} Nhập Excel</button>
           <button class="btn btn-soft btn-sm" id="btn-export-accounts">${NP.icon('download', 'ico-sm')} Xuất Excel</button>
           <button class="btn btn-outline btn-sm" id="btn-add-student">${NP.icon('plus', 'ico-sm')} Thêm HS</button>
@@ -667,7 +669,7 @@
           const wb = window.XLSX.read(await f.arrayBuffer(), { type: 'array' });
           parsedSheets = [];
           wb.SheetNames.forEach((sn) => {
-            const rows = window.XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: false });
+            const rows = window.XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: false, defval: '' });
             let gvcn = ''; const list = [];
             rows.forEach((r) => {
               if (!Array.isArray(r)) return;
@@ -762,7 +764,7 @@
 
       container.innerHTML = `
         <div class="page-header">
-          <div><h1 class="page-title">Quản trị &amp; Phê duyệt Giáo viên</h1><p class="page-sub">Duyệt giáo viên đăng ký mới. Dữ liệu từng giáo viên tách biệt, dùng chung Danh bạ Trường tiết kiệm dung lượng.</p></div>
+          <div><h1 class="page-title">Quản lý giáo viên</h1><p class="page-sub">Duyệt giáo viên đăng ký mới. Dữ liệu từng giáo viên tách biệt, dùng chung Danh bạ Trường tiết kiệm dung lượng.</p></div>
           <button class="btn btn-outline btn-sm" id="btn-adm-ref">${NP.icon('refresh', 'ico-sm')} Làm mới</button>
         </div>
         <div class="stats-grid">
@@ -821,7 +823,7 @@
       const exams = exRes.exams || [], omrs = omrRes.sessions || [];
       container.innerHTML = `
         <div class="page-header">
-          <div><h1 class="page-title">Trung tâm Dọn sạch Dữ liệu</h1><p class="page-sub">Giải phóng dung lượng máy chủ &amp; trình duyệt. Xuất PDF/Excel lưu hồ sơ trước khi dọn.</p></div>
+          <div><h1 class="page-title">Dọn dữ liệu</h1><p class="page-sub">Giải phóng dung lượng máy chủ &amp; trình duyệt. Xuất PDF/Excel lưu hồ sơ trước khi dọn.</p></div>
           <button class="btn btn-outline btn-sm" id="btn-cl-ref">${NP.icon('refresh', 'ico-sm')} Làm mới</button>
         </div>
         <div class="stats-grid">
@@ -874,7 +876,7 @@
 
     container.innerHTML = `
       <div class="page-header">
-        <div><h1 class="page-title">Tài khoản, Vân tay/Face ID &amp; Google Drive</h1><p class="page-sub">Thông tin đơn vị in lên đầu đề đảo, sinh trắc học và đồng bộ bảng điểm Google Sheets.</p></div>
+        <div><h1 class="page-title">Tài khoản &amp; Google Drive</h1><p class="page-sub">Thông tin đơn vị in lên đầu đề đảo, sinh trắc học và đồng bộ bảng điểm Google Sheets.</p></div>
         <button class="btn btn-soft btn-sm" id="btn-prof-cpw">${NP.icon('key', 'ico-sm')} Đổi mật khẩu</button>
       </div>
       <div class="form-grid-2" style="align-items:start;">

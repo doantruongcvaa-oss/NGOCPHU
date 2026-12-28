@@ -1,60 +1,402 @@
 // =====================================================================
-// NGỌC PHÚ PHYSICS — v35-ui.js (v4.2 International Edition)
-// 1. Dọn sạch thanh 4 nút chủ đề trùng lặp cũ; thay bằng 1 nút Bảng màu
-//    mở hộp thẻ UI mini xem trước 4 chủ đề (Ngọc lam / Tím / Lục bảo / Tối)
-// 2. Nút Cài đặt App (PWA) gọn trên Topbar & trong Menu Avatar di động
-// 3. Nút cứng Quay về nhỏ gọn đặt sát lề phải mọi trang + Nút ảo SVG
-//    góc dưới-phải hiện 2 giây khi kéo/lăn chuột ở cả PC & Mobile
-// 4. Lịch sử điều hướng thông minh + Động cơ in sạch iframe cô lập
+// NGỌC PHÚ PHYSICS — v35-ui.js (v4.6 Pro — Super-App Minimal-Tap Final)
+// 1. Màn hình Chọn 6 Phong cách Giao diện Xem thử Trực tiếp (lần đầu)
+// 2. Dải Trạng thái & 3 Nút tắt nhanh dưới Header:
+//    [• Trực tuyến | Giỏ chờ (n) | 1045 HS] ↔ [In phiếu | Dọn rác | Duyệt GV (n)]
+// 3. Thanh Bottom Dock 5 nút với nút CAMERA TRÒN GIỮA mở thẳng 1 chạm
+//    kỳ chấm đang ghim (giảm 5 chạm -> 1 chạm)
+// 4. Hộp Cài đặt & Tài khoản gọn 1 chạm (Âm + Rung, Vân tay, MK, Hướng dẫn)
 // =====================================================================
 
 (function () {
   if (window.NP_V35 && window.NP_V35.__loaded) return;
 
+  const THEME_PICKED_KEY = 'np_theme_picked_v45';
+  const CAM_CFG_KEY = 'np_omr_cam_cfg_v4';
+
+  const THEMES = [
+    { id: 'teal', name: '1. Ngọc Lam Khoa Học', tag: 'Chuẩn NP • Sắc nét', desc: 'Sắc xanh ngọc tiệp huy hiệu NP, rõ nét ngoài phòng thi.', orb: 'conic-gradient(from 140deg, #083A54, #07A4B5, #22D3EE, #F5C860, #083A54)' },
+    { id: 'berry', name: '2. Berry Pop', tag: 'Năng động • Mềm mại', desc: 'Tông hồng dâu pha tím hiện đại, nút bo tròn mềm mại.', orb: 'conic-gradient(from 140deg, #EC4899, #C026D3, #7C3AED, #FB7185, #EC4899)' },
+    { id: 'titanium', name: '3. Titanium Blaze', tag: 'Tối giản • Mạnh mẽ', desc: 'Thép đen tối giản, góc gọn sắc nét, điểm nhấn cam rực.', orb: 'conic-gradient(from 140deg, #0F172A, #334155, #EA580C, #F97316, #0F172A)' },
+    { id: 'prism', name: '4. Prism Harmony', tag: 'Đa sắc • Sáng tạo', desc: 'Dải tím lam hài hòa giàu cảm hứng, dịu mắt khi soạn đề.', orb: 'conic-gradient(from 140deg, #EC4899, #7C3AED, #2563EB, #06B6D4, #EC4899)' },
+    { id: 'sage', name: '5. Calm Sage', tag: 'Dịu mắt • Tập trung', desc: 'Xanh lá trà dịu nhẹ, thoải mái khi chấm và rà soát bài lâu.', orb: 'conic-gradient(from 140deg, #064E3B, #0D9488, #34D399, #A7F3D0, #064E3B)' },
+    { id: 'cyber', name: '6. Cyber Arena Neon', tag: 'Nền tối • Ban đêm', desc: 'Nền đêm Cyber chống chói, phát sáng Neon Cyan nổi bật.', orb: 'conic-gradient(from 140deg, #090F1D, #06B6D4, #8B5CF6, #EC4899, #090F1D)' }
+  ];
+  const LEGACY_MAP = { indigo: 'prism', emerald: 'sage', dark: 'cyber', lab: 'teal', ivory: 'teal' };
+
   const SVG = {
     palette: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="1.15" fill="currentColor" stroke="none"/><circle cx="17.5" cy="10.5" r="1.15" fill="currentColor" stroke="none"/><circle cx="8.5" cy="7.5" r="1.15" fill="currentColor" stroke="none"/><circle cx="6.5" cy="12.5" r="1.15" fill="currentColor" stroke="none"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.75 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"/></svg>`,
     check: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
+    x: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+    users: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
+    fileText: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>`,
+    scanCam: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3.2"/><path d="M9.5 7.5h5"/></svg>`,
+    chart: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/><line x1="2" y1="20" x2="22" y2="20"/></svg>`,
+    settings: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
+    volume: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
+    bio: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg>`,
+    key: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>`,
+    trash: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`,
+    book: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
+    printer: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>`,
+    refresh: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg>`,
+    info: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`,
     download: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`,
     sidebar: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="9" y1="4" x2="9" y2="20"/></svg>`,
     back: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>`,
     arrowUp: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>`,
-    settings: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
-    logout: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>`
+    logout: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>`
   };
 
-  const THEMES = [
-    { id: 'teal', name: 'Ngọc lam', bar: '#07A4B5', bg: '#F4F9FB', accent: '#0E5A6D' },
-    { id: 'indigo', name: 'Tím xanh', bar: '#4F46E5', bg: '#F5F6FC', accent: '#312E81' },
-    { id: 'emerald', name: 'Lục bảo', bar: '#059669', bg: '#F2FAF7', accent: '#064E3B' },
-    { id: 'dark', name: 'Chế độ tối', bar: '#1E293B', bg: '#0F172A', accent: '#22D3EE' }
-  ];
-
   const NAV_HISTORY = [];
-  let lastRecordedTab = null;
-  let dockHideTimer = null;
-  let dockHovering = false;
-  let applyDebounce = null;
-  let customDockHtml = '';
+  let lastRecordedTab = null, dockHideTimer = null, dockHovering = false, applyDebounce = null, onboardingChecked = false;
 
+  function normalizeThemeId(raw) {
+    const id = LEGACY_MAP[raw] || raw;
+    return THEMES.some((t) => t.id === id) ? id : 'teal';
+  }
   function getActiveTheme() {
-    try { return document.documentElement.getAttribute('data-theme') || localStorage.getItem('np_theme_v3') || 'teal'; }
+    try { return normalizeThemeId(document.documentElement.getAttribute('data-theme') || localStorage.getItem('np_theme_v3') || 'teal'); }
     catch (e) { return 'teal'; }
   }
+  function applyTheme(id) {
+    const t = normalizeThemeId(id);
+    document.documentElement.setAttribute('data-theme', t);
+    try { localStorage.setItem('np_theme_v3', t); } catch (e) {}
+    document.querySelectorAll('.v45-to-card').forEach((c) => c.classList.toggle('active', c.dataset.themeId === t));
+  }
+  if (window.NP) window.NP.setTheme = applyTheme;
 
-  function syncThemeUi(themeId) {
-    const t = themeId || getActiveTheme();
-    document.querySelectorAll('.v4-tp-card').forEach((card) => {
-      card.classList.toggle('active', card.dataset.tpTheme === t);
-    });
+  function loadCamSoundCfg() {
+    try { return Object.assign({ beep: true, vibrate: true, holdSec: 3, sensitivity: 'normal', requireSbdMatch: true, overwriteDuplicate: true }, JSON.parse(localStorage.getItem(CAM_CFG_KEY) || '{}')); }
+    catch (e) { return { beep: true, vibrate: true }; }
+  }
+  function saveCamSoundMode(mode) {
+    const c = loadCamSoundCfg();
+    c.beep = mode === 'both'; c.vibrate = mode === 'both' || mode === 'vibrate';
+    try { localStorage.setItem(CAM_CFG_KEY, JSON.stringify(c)); } catch (e) {}
+    if (window.NP?.OMR_CAM?.saveCamCfg) window.NP.OMR_CAM.saveCamCfg(c);
+    if (c.beep && window.NP?.OMR?.playBeep) window.NP.OMR.playBeep('success');
+    if (c.vibrate && window.NP?.OMR?.vibrateFeedback) window.NP.OMR.vibrateFeedback('success');
+  }
+  function getSoundMode(c) { return (c.beep && c.vibrate) ? 'both' : (!c.beep && c.vibrate) ? 'vibrate' : 'off'; }
+
+  // ===================================================================
+  // 1. DẢI TRẠNG THÁI & 3 NÚT TẮT NHANH DƯỚI HEADER (SUPER-APP RIBBON)
+  // ===================================================================
+  function ensureQuickStrip() {
+    const isTeacher = window.NP?.state?.session?.role === 'teacher';
+    const isLogin = !!document.querySelector('.login-page');
+    const topbar = document.querySelector('.app-layout > header.topbar');
+    let strip = document.getElementById('v46-quick-strip');
+
+    if (!isTeacher || isLogin || !topbar) {
+      if (strip) strip.remove();
+      return;
+    }
+
+    const isOnline = navigator.onLine !== false;
+    const offCnt = window.NP?.OMR_CAM?.loadOfflineResults ? window.NP.OMR_CAM.loadOfflineResults(null).length : 0;
+    const rosterCnt = window.NP?.Roster?.getSummary?.()?.total_students || (window.NP?.state?.students?.length || 0);
+    const isAdmin = window.NP?.state?.session?.user?.teacher_role === 'super_admin';
+    const pendGv = Number(window.NP?.state?.pendingTeacherCount || 0);
+
+    if (!strip) {
+      strip = document.createElement('div');
+      strip.id = 'v46-quick-strip';
+      strip.className = 'v46-quick-strip no-print';
+      topbar.insertAdjacentElement('afterend', strip);
+    }
+
+    strip.innerHTML = `
+      <div class="v46-qs-left">
+        <span class="v46-qs-chip ${isOnline ? 'is-live' : 'is-off'}"><span class="v46-qs-dot"></span>${isOnline ? 'Trực tuyến' : 'Offline'}</span>
+        <button type="button" class="v46-qs-chip ${offCnt > 0 ? 'is-warn' : ''}" id="v46-qs-off" title="Đồng bộ bài chấm Offline">Giỏ chờ (${offCnt})</button>
+        <button type="button" class="v46-qs-chip" id="v46-qs-roster" title="Mở Danh bạ toàn trường">${SVG.refresh}<span>${rosterCnt} HS</span></button>
+      </div>
+      <div class="v46-qs-right">
+        <button type="button" class="v46-qs-chip" id="v46-qs-print" title="In / Tải phiếu tô A4">${SVG.printer}<span>In phiếu</span></button>
+        <button type="button" class="v46-qs-chip" id="v46-qs-clean" title="Dọn dữ liệu &amp; bộ nhớ tạm">${SVG.trash}<span>Dọn rác</span></button>
+        ${isAdmin ? `<button type="button" class="v46-qs-chip ${pendGv > 0 ? 'is-warn' : ''}" id="v46-qs-gv" title="Phê duyệt giáo viên mới">Duyệt GV (${pendGv})</button>` : ''}
+      </div>
+    `;
+
+    strip.querySelector('#v46-qs-off').onclick = async () => {
+      if (!offCnt) return window.NP?.toast?.('Giỏ chờ Offline đang trống — mọi bài chấm đã lên đám mây.', 'info');
+      if (window.NP?.OMR_CAM?.syncOfflineResults) {
+        const r = await window.NP.OMR_CAM.syncOfflineResults(null);
+        window.NP?.toast?.(r.synced ? `Đã đồng bộ ${r.synced} bài Offline!` : 'Chưa thể đồng bộ, kiểm tra mạng.', r.synced ? 'success' : 'warn');
+        ensureQuickStrip();
+      }
+    };
+    strip.querySelector('#v46-qs-roster').onclick = () => {
+      if (window.NP?.Roster?.openSchoolRosterModal) {
+        window.NP.Roster.openSchoolRosterModal(async () => {
+          if (window.NP.reloadStudents) await window.NP.reloadStudents();
+          ensureQuickStrip();
+          if (window.NP.state.teacherTab === 'students') window.NP.renderTeacherShell();
+        });
+      }
+    };
+    strip.querySelector('#v46-qs-print').onclick = () => {
+      if (window.NP?.CV1239?.printSheetPdf) window.NP.CV1239.printSheetPdf({ includeBack: true });
+      else window.NP?.toast?.('Đang nạp mẫu phiếu tô...', 'info');
+    };
+    strip.querySelector('#v46-qs-clean').onclick = () => {
+      window.NP.state.teacherTab = 'cleanup'; window.NP.renderTeacherShell();
+    };
+    const gvB = strip.querySelector('#v46-qs-gv');
+    if (gvB) gvB.onclick = () => { window.NP.state.teacherTab = 'admin'; window.NP.renderTeacherShell(); };
   }
 
-  function applyTheme(id) {
-    if (window.NP && typeof window.NP.setTheme === 'function') window.NP.setTheme(id);
-    else {
-      document.documentElement.setAttribute('data-theme', id);
-      try { localStorage.setItem('np_theme_v3', id); } catch (e) {}
+  // ===================================================================
+  // 2. MÀN HÌNH CHỌN 6 PHONG CÁCH GIAO DIỆN XEM THỬ TRỰC TIẾP
+  // ===================================================================
+  function openThemePickerOverlay(isFirstTime = false) {
+    const old = document.getElementById('v45-theme-overlay');
+    if (old) old.remove();
+    const userName = window.NP?.state?.session?.user?.full_name || 'Giáo viên';
+    const cur = getActiveTheme();
+    document.body.classList.add('v4-modal-open');
+
+    const ov = document.createElement('div');
+    ov.id = 'v45-theme-overlay';
+    ov.className = 'v45-theme-overlay no-print';
+    ov.innerHTML = `
+      <div class="v45-to-inner">
+        <div class="v45-to-head">
+          <div class="v45-to-pill">${isFirstTime ? 'Chào mừng' : 'Đổi giao diện'} • ${window.NP ? window.NP.esc(userName) : userName}</div>
+          <div class="v45-to-title">6 Phong Cách Giao Diện</div>
+          <div class="v45-to-sub">Chạm từng mục để xem thử trực tiếp nền, nút bấm &amp; bo góc</div>
+        </div>
+        <div class="v45-live-sample">
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            <span class="badge badge-teal">Xem thử trực tiếp</span>
+            <button type="button" class="btn btn-primary btn-sm" style="pointer-events:none;">Nút chính</button>
+            <button type="button" class="btn btn-outline btn-sm" style="pointer-events:none;">Nút phụ</button>
+          </div>
+          <span style="font-size:12px; font-weight:800; color:var(--primary-hover);">Aa 123</span>
+        </div>
+        ${THEMES.map((t) => `
+          <button type="button" class="v45-to-card ${cur === t.id ? 'active' : ''}" data-theme-id="${t.id}">
+            <div class="v45-to-orb" style="background:${t.orb};"></div>
+            <div class="v45-to-info">
+              <div class="v45-to-name">${t.name}</div>
+              <div class="v45-to-tag">${t.tag}</div>
+              <div class="v45-to-desc">${t.desc}</div>
+            </div>
+            <span class="v45-to-chk">${SVG.check}</span>
+          </button>`).join('')}
+      </div>
+      <div class="v45-to-footer">
+        <button type="button" class="v45-to-go" id="v45-to-done">${isFirstTime ? 'Vào Hệ thống ngay →' : 'Áp dụng & Quay lại →'}</button>
+      </div>`;
+    document.body.appendChild(ov);
+
+    ov.querySelectorAll('.v45-to-card').forEach((btn) => { btn.onclick = () => applyTheme(btn.dataset.themeId); });
+    ov.querySelector('#v45-to-done').onclick = () => {
+      try { localStorage.setItem(THEME_PICKED_KEY, '1'); } catch (e) {}
+      ov.remove(); document.body.classList.remove('v4-modal-open');
+    };
+  }
+
+  function maybeShowFirstTimeThemePicker() {
+    if (onboardingChecked || !window.NP?.state?.session) return;
+    if (document.querySelector('.login-page, #exam-room-paper, #omr-fs-overlay')) return;
+    onboardingChecked = true;
+    try {
+      if (localStorage.getItem(THEME_PICKED_KEY) !== '1') {
+        setTimeout(() => { if (!document.querySelector('#exam-room-paper, #omr-fs-overlay')) openThemePickerOverlay(true); }, 260);
+      }
+    } catch (e) {}
+  }
+
+  // ===================================================================
+  // 3. HỘP THOẠI "CÀI ĐẶT & TÀI KHOẢN" TẬP TRUNG GỌN SẠCH
+  // ===================================================================
+  function openQuickGuideModal() {
+    if (!window.NP?.openModal) return;
+    window.NP.openModal({
+      title: 'Hướng dẫn nhanh', icon: 'info',
+      bodyHtml: `
+        <div style="display:flex; flex-direction:column; gap:9px; font-size:13px; line-height:1.45;">
+          <div style="padding:9px 11px; border-radius:10px; background:var(--bg-soft-light); border-left:3px solid var(--primary);">
+            <strong>1. Chấm phiếu Camera 1 chạm</strong><br/>Bấm nút <strong>Camera tròn ở giữa</strong> thanh dưới để mở thẳng ống kính kỳ chấm gần nhất → canh 4 góc → giữ yên 1 giây tự chấm &amp; lưu (chấm được cả khi mất mạng).
+          </div>
+          <div style="padding:9px 11px; border-radius:10px; background:var(--bg-main); border-left:3px solid #6366F1;">
+            <strong>2. Thi trực tuyến &amp; Chiếu TV lớp</strong><br/>Vào <strong>Thi Online</strong> → Tạo đề từ Word → Bấm <strong>Link &amp; QR</strong> → chọn <strong>Chiếu TV phòng thi</strong> để học sinh quét vào phòng thi ngay.
+          </div>
+          <div style="padding:9px 11px; border-radius:10px; background:var(--bg-main); border-left:3px solid #10B981;">
+            <strong>3. Chia sẻ PDF Zalo &amp; Phân tích điểm</strong><br/>Nhấn giữ 1 phiếu đã chấm để chọn nhiều bài → gửi 1 file PDF lên Zalo. Trong Phổ điểm, chạm cột điểm bất kỳ để lọc nhanh danh sách học sinh.
+          </div>
+        </div>`,
+      footerHtml: `<button type="button" class="btn btn-soft btn-sm" id="v45-guide-print">In phiếu tô</button><button type="button" class="btn btn-primary btn-sm" onclick="window.NP.closeModal()">Đã hiểu</button>`
+    });
+    const pb = document.getElementById('v45-guide-print');
+    if (pb) pb.onclick = () => { window.NP.closeModal(); window.NP.CV1239?.printSheetPdf?.({ includeBack: true }); };
+  }
+
+  function openSettingsModal() {
+    const old = document.getElementById('v45-set-backdrop');
+    if (old) old.remove();
+    const sess = window.NP?.state?.session || {}, u = sess.user || {};
+    const isTch = sess.role === 'teacher', isAdmin = u.teacher_role === 'super_admin';
+    const curThemeObj = THEMES.find((t) => t.id === getActiveTheme()) || THEMES[0];
+    const sMode = getSoundMode(loadCamSoundCfg());
+    const bioSup = !!window.NP?.Biometric?.isSupported?.(), bioOn = !!window.NP?.Biometric?.isEnabled?.();
+
+    document.body.classList.add('v4-modal-open');
+    const bd = document.createElement('div');
+    bd.id = 'v45-set-backdrop';
+    bd.className = 'v45-set-backdrop no-print';
+    bd.innerHTML = `
+      <div class="v45-set-sheet" role="dialog" aria-modal="true">
+        <div class="v45-set-head"><strong>Cài đặt &amp; Tài khoản</strong><button type="button" class="v45-set-close" id="v45-set-x">${SVG.x}</button></div>
+        <div class="v45-set-body">
+          <div class="v45-set-user">
+            <div style="font-size:14.5px; font-weight:900;">${window.NP ? window.NP.esc(u.full_name || 'Tài khoản') : ''}</div>
+            <div style="font-size:11.8px; color:var(--text-sub); margin-top:2px;">${isTch ? (isAdmin ? 'ADMIN' : 'Giáo viên') + ' • ' + (u.subject_specialty || 'Vật lí') : 'Học sinh • Lớp ' + (u.class_code || '')}</div>
+          </div>
+          <button type="button" class="v45-set-row" id="v45-s-theme"><span class="v45-set-ico">${SVG.palette}</span><span class="v45-set-txt"><strong>6 Phong cách Giao diện</strong><span>Đang dùng: ${curThemeObj.name}</span></span><span class="v45-set-arr">›</span></button>
+          ${isTch ? `
+            <div class="v45-sound-block">
+              <div style="display:flex; align-items:center; gap:11px;"><span class="v45-set-ico">${SVG.volume}</span><span class="v45-set-txt"><strong>Thông báo khi quét bài</strong><span id="v45-s-mode-lbl">Hiện tại: ${sMode === 'both' ? 'Âm bíp + Rung' : sMode === 'vibrate' ? 'Chỉ rung' : 'Tắt'}</span></span></div>
+              <div class="v45-sound-pills">
+                <button type="button" class="v45-sound-pill ${sMode === 'both' ? 'active' : ''}" data-smode="both">Âm + Rung</button>
+                <button type="button" class="v45-sound-pill ${sMode === 'vibrate' ? 'active' : ''}" data-smode="vibrate">Chỉ rung</button>
+                <button type="button" class="v45-sound-pill ${sMode === 'off' ? 'active' : ''}" data-smode="off">Tắt</button>
+              </div>
+            </div>` : ''}
+          ${isTch && bioSup ? `<button type="button" class="v45-set-row" id="v45-s-bio"><span class="v45-set-ico">${SVG.bio}</span><span class="v45-set-txt"><strong>${bioOn ? 'Quản lý Vân tay / Khuôn mặt' : 'Bật Vân tay / Khuôn mặt'}</strong><span>${bioOn ? 'Đang bật mở khóa nhanh' : 'Mở khóa 1 chạm, không lưu mật khẩu'}</span></span><span class="v45-set-arr">›</span></button>` : ''}
+          <button type="button" class="v45-set-row" id="v45-s-pw"><span class="v45-set-ico">${SVG.key}</span><span class="v45-set-txt"><strong>Đổi mật khẩu</strong><span>Bảo mật 8–12 ký tự</span></span><span class="v45-set-arr">›</span></button>
+          ${isTch ? `
+            <button type="button" class="v45-set-row" id="v45-s-prof"><span class="v45-set-ico">${SVG.settings}</span><span class="v45-set-txt"><strong>Hồ sơ, Google Drive &amp; Sheets</strong><span>Thông tin đầu đề &amp; đồng bộ điểm</span></span><span class="v45-set-arr">›</span></button>
+            <button type="button" class="v45-set-row" id="v45-s-clean"><span class="v45-set-ico">${SVG.trash}</span><span class="v45-set-txt"><strong>Dọn dữ liệu &amp; Bộ nhớ tạm</strong><span>Giải phóng dung lượng máy</span></span><span class="v45-set-arr">›</span></button>` : ''}
+          <button type="button" class="v45-set-row" id="v45-s-guide"><span class="v45-set-ico">${SVG.book}</span><span class="v45-set-txt"><strong>Hướng dẫn nhanh &amp; In phiếu</strong><span>Tóm tắt 3 bước thao tác</span></span><span class="v45-set-arr">›</span></button>
+          <button type="button" class="v45-set-row" id="v45-s-update"><span class="v45-set-ico">${SVG.refresh}</span><span class="v45-set-txt"><strong>Cập nhật &amp; Cài ứng dụng (v4.6)</strong><span>Tải bản mới / Thêm ra màn hình chính</span></span><span class="v45-set-arr">›</span></button>
+          <button type="button" class="v45-set-row" id="v45-s-info"><span class="v45-set-ico">${SVG.info}</span><span class="v45-set-txt"><strong>Thông tin Hệ thống &amp; Bản quyền</strong><span>Đặng Ngọc Phú • THPT Chu Văn An A</span></span><span class="v45-set-arr">›</span></button>
+          <button type="button" class="v45-set-logout" id="v45-s-out">${SVG.logout}<span>Đăng xuất khỏi thiết bị</span></button>
+        </div>
+      </div>`;
+    document.body.appendChild(bd);
+
+    const close = () => { bd.remove(); document.body.classList.remove('v4-modal-open'); };
+    bd.querySelector('#v45-set-x').onclick = close;
+    bd.onclick = (e) => { if (e.target === bd) close(); };
+    bd.querySelector('#v45-s-theme').onclick = () => { close(); openThemePickerOverlay(false); };
+    bd.querySelectorAll('[data-smode]').forEach((b) => {
+      b.onclick = () => {
+        const m = b.dataset.smode; saveCamSoundMode(m);
+        bd.querySelectorAll('[data-smode]').forEach((x) => x.classList.toggle('active', x.dataset.smode === m));
+        const lbl = bd.querySelector('#v45-s-mode-lbl');
+        if (lbl) lbl.textContent = 'Hiện tại: ' + (m === 'both' ? 'Âm bíp + Rung' : m === 'vibrate' ? 'Chỉ rung' : 'Tắt');
+      };
+    });
+    const bioB = bd.querySelector('#v45-s-bio');
+    if (bioB) bioB.onclick = async () => {
+      try {
+        if (bioOn) { if (confirm('Tắt đăng nhập Vân tay / Khuôn mặt?')) { window.NP.Biometric.disable(); window.NP.toast('Đã tắt sinh trắc học.', 'info'); openSettingsModal(); } }
+        else { await window.NP.Biometric.register(sess); window.NP.toast('Đã bật Vân tay / Khuôn mặt!', 'success'); openSettingsModal(); }
+      } catch (err) { window.NP?.toast?.(err.message, 'error'); }
+    };
+    bd.querySelector('#v45-s-pw').onclick = () => { close(); window.NP?.openChangePasswordModal?.(false); };
+    const profB = bd.querySelector('#v45-s-prof'); if (profB) profB.onclick = () => { close(); window.NP.state.teacherTab = 'profile'; window.NP.renderTeacherShell(); };
+    const cleanB = bd.querySelector('#v45-s-clean'); if (cleanB) cleanB.onclick = () => { close(); window.NP.state.teacherTab = 'cleanup'; window.NP.renderTeacherShell(); };
+    bd.querySelector('#v45-s-guide').onclick = () => { close(); openQuickGuideModal(); };
+    bd.querySelector('#v45-s-update').onclick = async () => {
+      close();
+      if (window.__NP_INSTALL_PROMPT__ && window.NP?.promptInstallPwa) return window.NP.promptInstallPwa();
+      try { if ('caches' in window) { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } } catch (e) {}
+      window.NP?.toast?.('Đang tải phiên bản mới nhất...', 'info');
+      setTimeout(() => location.reload(), 450);
+    };
+    bd.querySelector('#v45-s-info').onclick = () => { close(); window.NP?.openCopyrightModal?.(); };
+    bd.querySelector('#v45-s-out').onclick = () => { close(); window.NP?.logout?.(); };
+  }
+
+  // ===================================================================
+  // 4. THANH BOTTOM DOCK 5 NÚT — CAMERA GIỮA NHẢY THẲNG 1 CHẠM KỲ ĐANG GHIM
+  // ===================================================================
+  function ensureBottomDock() {
+    const isTeacher = window.NP?.state?.session?.role === 'teacher';
+    const isLogin = !!document.querySelector('.login-page');
+    const shouldShow = isTeacher && !isLogin;
+    document.body.classList.toggle('v45-has-dock', shouldShow);
+
+    let dock = document.getElementById('v45-bottom-dock');
+    if (!shouldShow) { if (dock) dock.remove(); return; }
+
+    if (!dock) {
+      dock = document.createElement('nav');
+      dock.id = 'v45-bottom-dock';
+      dock.className = 'v45-bottom-dock no-print';
+      dock.innerHTML = `
+        <button type="button" class="v45-dock-btn" data-dtab="students">${SVG.users}<span>Lớp học</span></button>
+        <button type="button" class="v45-dock-btn" data-dtab="exams">${SVG.fileText}<span>Thi Online</span></button>
+        <div class="v45-dock-cam-wrap">
+          <button type="button" class="v45-dock-cam" id="v45-dock-scan" title="Quét phiếu 1 chạm (Kỳ đang ghim)">${SVG.scanCam}</button>
+        </div>
+        <button type="button" class="v45-dock-btn" data-dtab="monitor">${SVG.chart}<span>Điểm số</span></button>
+        <button type="button" class="v45-dock-btn" id="v45-dock-settings">${SVG.settings}<span>Cài đặt</span></button>`;
+      document.body.appendChild(dock);
+
+      dock.querySelectorAll('[data-dtab]').forEach((b) => {
+        b.onclick = () => {
+          if (!window.NP?.renderTeacherShell) return;
+          window.NP.state.teacherTab = b.dataset.dtab;
+          window.NP.state.mobileSidebarOpen = false;
+          window.NP.renderTeacherShell();
+        };
+      });
+
+      // TRUE 1-TAP CAMERA: Mở thẳng ống kính toàn màn hình của kỳ chấm gần nhất!
+      dock.querySelector('#v45-dock-scan').onclick = () => {
+        const fsBtn = document.getElementById('btn-open-fs-cam');
+        if (fsBtn) { fsBtn.click(); return; }
+        if (window.NP?.Modules?.omr?.launchPinnedScanner) {
+          window.NP.Modules.omr.launchPinnedScanner();
+          return;
+        }
+        window.NP.state.teacherTab = 'omr';
+        window.NP.renderTeacherShell();
+      };
+      dock.querySelector('#v45-dock-settings').onclick = openSettingsModal;
     }
-    syncThemeUi(id);
+
+    const curTab = window.NP?.state?.teacherTab || 'students';
+    dock.querySelectorAll('[data-dtab]').forEach((b) => b.classList.toggle('active', b.dataset.dtab === curTab));
+  }
+
+  // ===================================================================
+  // 5. RÚT GỌN CÂU TỪ THỪA, TOPBAR, SIDEBAR, QUAY VỀ CỨNG/ẢO & IN SẠCH
+  // ===================================================================
+  const SHORT_TITLES = [
+    [/Kho đề\s*&\s*Soạn đề\s*chuẩn\s*CV\s*7991/i, 'Kho đề & Thi Online'],
+    [/Đảo\s*Đề\s*Word\s*Giữ\s*Nguyên\s*Công\s*Thức\s*\(CV\s*7991\)/i, 'Đảo đề Word'],
+    [/Giám thị Pro,\s*Phổ điểm\s*&\s*Xuất Báo cáo/i, 'Giám thị & Bảng điểm'],
+    [/Quản trị\s*&\s*Phê duyệt Giáo viên/i, 'Quản lý giáo viên'],
+    [/Chấm bài Camera\s*[—–-]\s*/i, 'Chấm Camera — ']
+  ];
+
+  function declutterPageTexts(main) {
+    if (!main) return;
+    const h1 = main.querySelector('.page-title');
+    if (h1 && !h1.dataset.v45Clean) {
+      let txt = h1.textContent.trim();
+      for (const [re, rep] of SHORT_TITLES) txt = txt.replace(re, rep);
+      h1.textContent = txt;
+      h1.dataset.v45Clean = '1';
+    }
+    main.querySelectorAll('.page-sub').forEach((p) => {
+      if ((p.textContent || '').trim().length > 62) p.classList.add('v45-verbose-sub');
+    });
+    main.querySelectorAll('button').forEach((b) => {
+      if (b.dataset.v45BtnClean) return;
+      if (/In Phiếu CV 1239/i.test(b.textContent || '')) {
+        b.innerHTML = b.innerHTML.replace(/In Phiếu CV 1239/gi, 'In phiếu tô');
+        b.dataset.v45BtnClean = '1';
+      }
+    });
   }
 
   function recordCurrentTab() {
@@ -70,283 +412,89 @@
   }
 
   function findNativeBackButton() {
-    return (
-      document.getElementById('btn-omr-nav-back') ||
-      document.getElementById('btn-back-exam-list') ||
-      document.getElementById('btn-lobby-back') ||
-      document.getElementById('btn-rev-back')
-    );
+    return document.getElementById('btn-omr-nav-back') || document.getElementById('btn-back-exam-list') || document.getElementById('btn-lobby-back') || document.getElementById('btn-rev-back');
   }
 
   function goBackSmart() {
-    if (document.querySelector('#modal-root .modal-backdrop') && window.NP?.closeModal) {
-      window.NP.closeModal();
-      return;
-    }
+    if (document.getElementById('v45-set-backdrop')) { document.getElementById('v45-set-backdrop').remove(); document.body.classList.remove('v4-modal-open'); return; }
+    if (document.querySelector('#modal-root .modal-backdrop') && window.NP?.closeModal) { window.NP.closeModal(); return; }
     const nativeBtn = findNativeBackButton();
     if (nativeBtn) { nativeBtn.click(); return; }
     if (window.NP?.state?.session?.role === 'teacher' && typeof window.NP.renderTeacherShell === 'function') {
       const cur = window.NP.state.teacherTab;
       let prev = null;
-      while (NAV_HISTORY.length) {
-        const cand = NAV_HISTORY.pop();
-        if (cand && cand !== cur) { prev = cand; break; }
-      }
+      while (NAV_HISTORY.length) { const cand = NAV_HISTORY.pop(); if (cand && cand !== cur) { prev = cand; break; } }
       if (!prev && cur !== 'students') prev = 'students';
-      if (prev) {
-        lastRecordedTab = prev;
-        window.NP.state.teacherTab = prev;
-        window.NP.renderTeacherShell();
-        return;
-      }
+      if (prev) { lastRecordedTab = prev; window.NP.state.teacherTab = prev; window.NP.renderTeacherShell(); return; }
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    document.querySelectorAll('.main-content').forEach((el) => {
-      if (el.scrollTop > 0) el.scrollTo({ top: 0, behavior: 'smooth' });
-    });
   }
 
-  // ===================================================================
-  // 1. MỘT NÚT BẢNG MÀU TINH GỌN (MỞ THẺ 4 CHỦ ĐỀ) + CÀI ĐẶT APP PWA
-  // ===================================================================
-  function ensureThemePopover() {
-    let pop = document.getElementById('v4-theme-popover');
-    if (pop) return pop;
-    pop = document.createElement('div');
-    pop.id = 'v4-theme-popover';
-    pop.className = 'v4-theme-popover no-print';
-    pop.innerHTML = `
-      <div class="v4-tp-title">Chọn chủ đề giao diện</div>
-      <div class="v4-tp-grid">
-        ${THEMES.map((t) => `
-          <button type="button" class="v4-tp-card" data-tp-theme="${t.id}">
-            <span class="v4-tp-check">${SVG.check}</span>
-            <div class="v4-tp-preview" style="background:${t.bg};">
-              <div class="v4-tp-prev-top" style="background:${t.bar};"></div>
-              <div class="v4-tp-prev-body">
-                <span class="v4-tp-prev-pill" style="background:${t.accent};"></span>
-                <span class="v4-tp-prev-dot" style="background:${t.bar};"></span>
-              </div>
-            </div>
-            <div class="v4-tp-name">${t.name}</div>
-          </button>`).join('')}
-      </div>
-    `;
-    document.body.appendChild(pop);
-
-    pop.querySelectorAll('.v4-tp-card').forEach((btn) => {
-      btn.onclick = (e) => {
-        e.stopPropagation();
-        applyTheme(btn.dataset.tpTheme);
-        pop.classList.remove('open');
-      };
-    });
-
-    document.addEventListener('click', (e) => {
-      if (!pop.classList.contains('open')) return;
-      if (pop.contains(e.target) || (e.target.closest && e.target.closest('#v4-theme-trigger'))) return;
-      pop.classList.remove('open');
-    });
-
-    syncThemeUi(getActiveTheme());
-    return pop;
-  }
-
-  function enhanceTopbarThemesAndAvatar() {
+  function enhanceTopbar() {
     const topbar = document.querySelector('.topbar, header.topbar');
     if (!topbar) return;
-
-    const sub = topbar.querySelector('.topbar-subtitle');
-    if (sub && !sub.dataset.v4Trimmed) {
-      const txt = (sub.textContent || '').trim();
-      if (txt.includes('•') && /TRƯỜNG\s+/i.test(txt)) {
-        sub.textContent = txt.split('•')[0].trim();
-        sub.dataset.v4Trimmed = '1';
-      }
-    }
-
     const right = topbar.querySelector('.topbar-right');
     if (!right) return;
-
-    // Xóa sạch mọi thanh 4 nút chủ đề cũ nếu còn sót trong cache
     document.querySelectorAll('.theme-switcher-pill, #theme-switcher-pill, .v4-theme-pill, #v4-theme-pill').forEach((el) => el.remove());
 
-    // Nút Cài đặt App (PWA) gọn — chỉ hiển thị khi chưa chạy dạng App độc lập và được trình duyệt hỗ trợ
-    const canInstallNow = !!window.__NP_INSTALL_PROMPT__;
     if (!right.querySelector('#v4-pwa-install-btn')) {
       const pwaBtn = document.createElement('button');
-      pwaBtn.id = 'v4-pwa-install-btn';
-      pwaBtn.type = 'button';
-      pwaBtn.className = 'v4-pwa-btn';
-      pwaBtn.title = 'Cài đặt ứng dụng';
-      pwaBtn.style.display = (canInstallNow && !(window.NP?.isStandalonePwa && window.NP.isStandalonePwa())) ? 'inline-flex' : 'none';
+      pwaBtn.id = 'v4-pwa-install-btn'; pwaBtn.type = 'button'; pwaBtn.className = 'v4-pwa-btn'; pwaBtn.title = 'Cài ứng dụng';
+      pwaBtn.style.display = (!!window.__NP_INSTALL_PROMPT__ && !(window.NP?.isStandalonePwa?.())) ? 'inline-flex' : 'none';
       pwaBtn.innerHTML = `${SVG.download}<span>Cài App</span>`;
-      pwaBtn.onclick = () => window.NP?.promptInstallPwa && window.NP.promptInstallPwa();
-      const userPill = right.querySelector('.user-pill');
-      right.insertBefore(pwaBtn, userPill || right.firstChild);
+      pwaBtn.onclick = () => window.NP?.promptInstallPwa?.();
+      right.insertBefore(pwaBtn, right.querySelector('.user-pill') || right.firstChild);
     }
-
-    // Thay toàn bộ 4 nút cũ bằng đúng 1 nút Bảng màu hiện đại
     if (!right.querySelector('#v4-theme-trigger')) {
       const trig = document.createElement('button');
-      trig.id = 'v4-theme-trigger';
-      trig.type = 'button';
-      trig.className = 'v4-theme-trigger';
-      trig.title = 'Đổi chủ đề giao diện';
-      trig.setAttribute('aria-label', 'Đổi chủ đề giao diện');
-      trig.innerHTML = `${SVG.palette}<span class="v4-cur-swatch"></span>`;
-      trig.onclick = (e) => {
-        e.stopPropagation();
-        const dd = document.getElementById('v35-avatar-dropdown');
-        if (dd) dd.classList.remove('open');
-        const pop = ensureThemePopover();
-        syncThemeUi(getActiveTheme());
-        pop.classList.toggle('open');
-      };
-      const userPill = right.querySelector('.user-pill');
-      right.insertBefore(trig, userPill || right.firstChild);
+      trig.id = 'v4-theme-trigger'; trig.type = 'button'; trig.className = 'v4-theme-trigger'; trig.title = '6 Phong cách Giao diện';
+      trig.innerHTML = SVG.palette;
+      trig.onclick = (e) => { e.stopPropagation(); openThemePickerOverlay(false); };
+      right.insertBefore(trig, right.querySelector('.user-pill') || right.firstChild);
     }
 
-    if (topbar.dataset.v35TopbarReady === '1') return;
-    topbar.dataset.v35TopbarReady = '1';
-
+    if (topbar.dataset.v45TopbarReady === '1') return;
+    topbar.dataset.v45TopbarReady = '1';
     const userTrigger = right.querySelector('.user-pill');
-    let settingsBtn = null, logoutBtn = null;
     [...right.querySelectorAll('button')].forEach((b) => {
       if ((userTrigger && userTrigger.contains(b)) || b.id === 'v4-theme-trigger' || b.id === 'v4-pwa-install-btn') return;
       const t = ((b.textContent || '') + ' ' + (b.title || '') + ' ' + (b.id || '')).toLowerCase();
-      if (t.includes('thoát') || t.includes('logout')) {
-        logoutBtn = b;
-        b.classList.add('v35-hide-mobile');
-      } else if (t.includes('tài khoản') || t.includes('profile') || t.includes('đổi mật khẩu') || b.id === 'btn-stu-cpw') {
-        settingsBtn = b;
-        b.classList.add('v35-hide-mobile');
-      }
+      if (t.includes('thoát') || t.includes('logout') || t.includes('tài khoản') || t.includes('profile') || t.includes('đổi mật khẩu') || b.id === 'btn-stu-cpw') b.classList.add('v35-hide-mobile');
     });
-    if (!userTrigger) return;
-
-    let dd = document.getElementById('v35-avatar-dropdown');
-    if (!dd) {
-      dd = document.createElement('div');
-      dd.id = 'v35-avatar-dropdown';
-      dd.className = 'v35-avatar-dropdown no-print';
-      document.body.appendChild(dd);
-      document.addEventListener('click', (e) => {
-        if (!dd.classList.contains('open')) return;
-        if (dd.contains(e.target) || (userTrigger && userTrigger.contains(e.target))) return;
-        dd.classList.remove('open');
-      });
+    if (userTrigger) {
+      userTrigger.title = 'Cài đặt & Tài khoản';
+      userTrigger.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); openSettingsModal(); });
     }
-
-    userTrigger.addEventListener('click', (e) => {
-      if (window.innerWidth > 860) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const pop = document.getElementById('v4-theme-popover');
-      if (pop) pop.classList.remove('open');
-
-      const u = window.NP?.state?.session?.user || {};
-      const isStu = window.NP?.state?.session?.role === 'student';
-      const name = u.full_name || 'Tài khoản';
-      const subTxt = isStu
-        ? `Lớp ${u.class_code || ''} • ${u.vnedu_code || ''}`
-        : `${u.school_name || 'Giáo viên'}${u.subject_specialty ? ' • ' + u.subject_specialty : ''}`;
-
-      dd.innerHTML = `
-        <div class="v35-av-head">
-          <div class="v35-av-name">${window.NP ? window.NP.esc(name) : name}</div>
-          <div class="v35-av-sub">${window.NP ? window.NP.esc(subTxt) : subTxt}</div>
-        </div>
-        ${!(window.NP?.isStandalonePwa && window.NP.isStandalonePwa()) ? `<button type="button" class="v35-av-item" id="v35-av-pwa">${SVG.download}<span>Cài đặt ứng dụng</span></button>` : ''}
-        ${settingsBtn ? `<button type="button" class="v35-av-item" id="v35-av-acc">${SVG.settings}<span>${isStu ? 'Đổi mật khẩu' : 'Tài khoản &amp; Drive'}</span></button>` : ''}
-        ${logoutBtn ? `<button type="button" class="v35-av-item danger" id="v35-av-out">${SVG.logout}<span>Đăng xuất</span></button>` : ''}
-      `;
-      const pwaB = dd.querySelector('#v35-av-pwa');
-      if (pwaB) pwaB.onclick = () => { dd.classList.remove('open'); window.NP?.promptInstallPwa && window.NP.promptInstallPwa(); };
-      const accBtn = dd.querySelector('#v35-av-acc');
-      if (accBtn) accBtn.onclick = () => { dd.classList.remove('open'); settingsBtn.click(); };
-      const outBtn = dd.querySelector('#v35-av-out');
-      if (outBtn) outBtn.onclick = () => { dd.classList.remove('open'); logoutBtn.click(); };
-      dd.classList.toggle('open');
-    });
-  }
-
-  // ===================================================================
-  // 2. SIDEBAR THU GỌN KIỂU GEMINI
-  // ===================================================================
-  function restoreSidebarState() {
-    try {
-      const key = window.NP?.CONFIG?.SIDEBAR_PREF_KEY || 'np_sidebar_collapsed_v3';
-      if (window.innerWidth > 860 && localStorage.getItem(key) === '1') {
-        document.body.classList.add('v35-sb-collapsed');
-      }
-    } catch (e) {}
-  }
-
-  function toggleSidebarSmart() {
-    const sb = document.getElementById('teacher-sidebar') || document.querySelector('.sidebar');
-    const bd = document.getElementById('sidebar-backdrop');
-    if (window.innerWidth <= 860) {
-      if (sb) {
-        const isOpen = sb.classList.toggle('open');
-        if (bd) bd.classList.toggle('show', isOpen);
-        if (window.NP?.state) window.NP.state.mobileSidebarOpen = isOpen;
-      }
-      return;
-    }
-    const collapsed = document.body.classList.toggle('v35-sb-collapsed');
-    if (sb) sb.classList.toggle('collapsed', collapsed);
-    if (window.NP?.state) window.NP.state.sidebarCollapsed = collapsed;
-    try { localStorage.setItem(window.NP?.CONFIG?.SIDEBAR_PREF_KEY || 'np_sidebar_collapsed_v3', collapsed ? '1' : '0'); } catch (e) {}
-    setTimeout(() => { if (window.NP_V35_EXAM?.reflowExamOptions) window.NP_V35_EXAM.reflowExamOptions(document); }, 200);
   }
 
   function enhanceSidebarToggle() {
-    const oldFab = document.getElementById('v35-sb-reopen-fab');
-    if (oldFab) oldFab.remove();
     const sb = document.getElementById('teacher-sidebar') || document.querySelector('.sidebar');
     if (!sb || sb.querySelector('.v35-sb-toggle-btn')) return;
-
     const labels = [...sb.querySelectorAll('.nav-section-label')];
     const firstLbl = labels[0] || null;
     labels.slice(1).forEach((el) => el.classList.add('v35-sb-extra-cap'));
-
     const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'v35-sb-toggle-btn';
-    btn.title = 'Thu gọn / Đóng thanh bên';
-    btn.innerHTML = SVG.sidebar;
-    btn.onclick = toggleSidebarSmart;
-
+    btn.type = 'button'; btn.className = 'v35-sb-toggle-btn'; btn.title = 'Thu gọn thanh bên'; btn.innerHTML = SVG.sidebar;
+    btn.onclick = () => {
+      const bd = document.getElementById('sidebar-backdrop');
+      if (window.innerWidth <= 860) { const isOpen = sb.classList.toggle('open'); if (bd) bd.classList.toggle('show', isOpen); return; }
+      const collapsed = document.body.classList.toggle('v35-sb-collapsed');
+      sb.classList.toggle('collapsed', collapsed);
+      try { localStorage.setItem(window.NP?.CONFIG?.SIDEBAR_PREF_KEY || 'np_sidebar_collapsed_v3', collapsed ? '1' : '0'); } catch (e) {}
+    };
     if (firstLbl) {
-      const capText = firstLbl.textContent.trim();
+      const cap = firstLbl.textContent.trim();
       firstLbl.classList.add('v35-sb-inline-row');
-      firstLbl.innerHTML = `<span class="v35-sb-cap-txt">${capText}</span>`;
+      firstLbl.innerHTML = `<span class="v35-sb-cap-txt">${cap}</span>`;
       firstLbl.appendChild(btn);
-    } else {
-      const row = document.createElement('div');
-      row.className = 'v35-sb-inline-row';
-      row.style.justifyContent = 'flex-end';
-      row.appendChild(btn);
-      sb.insertBefore(row, sb.firstChild);
     }
   }
 
-  // ===================================================================
-  // 3. NÚT CỨNG QUAY VỀ NHỎ GỌN SÁT LỀ PHẢI TRÊN MỌI TRANG
-  // ===================================================================
   function enhancePageHeaderBackAndLayouts() {
     const main = document.querySelector('#teacher-main, #student-main, .main-content');
     if (!main) return;
-
-    const oldBottomRow = main.querySelector('.v4-bottom-back-row');
-    if (oldBottomRow) oldBottomRow.remove();
-
-    main.querySelectorAll('.stats-grid').forEach((grid) => {
-      const cards = grid.querySelectorAll(':scope > .stat-card');
-      grid.classList.toggle('v4-stats-3', cards.length === 3);
-    });
-
+    declutterPageTexts(main);
+    main.querySelectorAll('.stats-grid').forEach((g) => g.classList.toggle('v4-stats-3', g.querySelectorAll(':scope > .stat-card').length === 3));
     main.querySelectorAll('.exam-card-grid').forEach((grid) => {
       const hubCards = grid.querySelectorAll(':scope > button[data-hub-go]');
       if (hubCards.length >= 4) {
@@ -365,43 +513,25 @@
         });
       }
     });
-
     const nativeTopBack = document.getElementById('btn-omr-nav-back') || document.getElementById('btn-back-exam-list');
     if (nativeTopBack) nativeTopBack.style.display = 'none';
-
     const hdr = main.querySelector('.page-header');
     if (hdr && !hdr.querySelector('.v4-top-back-btn')) {
       let tr = hdr.querySelector('.toolbar-right');
-      if (!tr) {
-        tr = document.createElement('div');
-        tr.className = 'toolbar-right';
-        hdr.appendChild(tr);
-      }
+      if (!tr) { tr = document.createElement('div'); tr.className = 'toolbar-right'; hdr.appendChild(tr); }
       const backBtn = document.createElement('button');
-      backBtn.type = 'button';
-      backBtn.className = 'v4-top-back-btn';
-      backBtn.title = 'Quay về';
-      backBtn.innerHTML = `${SVG.back}<span>Quay về</span>`;
-      backBtn.onclick = goBackSmart;
+      backBtn.type = 'button'; backBtn.className = 'v4-top-back-btn'; backBtn.title = 'Quay về';
+      backBtn.innerHTML = `${SVG.back}<span>Quay về</span>`; backBtn.onclick = goBackSmart;
       tr.appendChild(backBtn);
     }
   }
 
-  // ===================================================================
-  // 4. NÚT QUAY VỀ ẢO SVG GÓC DƯỚI-PHẢI (HIỆN 2S TRÊN CẢ PC & MOBILE)
-  // ===================================================================
   function ensureThumbDock() {
     let dock = document.getElementById('v4-thumb-dock');
     if (dock) return dock;
-
-    const oldDock = document.getElementById('v35-ghost-dock');
-    if (oldDock) oldDock.remove();
-
     dock = document.createElement('div');
-    dock.id = 'v4-thumb-dock';
-    dock.className = 'v4-thumb-dock no-print';
+    dock.id = 'v4-thumb-dock'; dock.className = 'v4-thumb-dock no-print';
     document.body.appendChild(dock);
-
     dock.addEventListener('mouseenter', () => { dockHovering = true; clearTimeout(dockHideTimer); });
     dock.addEventListener('mouseleave', () => { dockHovering = false; scheduleHideDock(); });
     dock.addEventListener('touchstart', () => { dockHovering = true; clearTimeout(dockHideTimer); }, { passive: true });
@@ -410,225 +540,108 @@
     let lastTrig = 0;
     const triggerDock = (e) => {
       const now = Date.now();
-      if (now - lastTrig < 90) return;
-      lastTrig = now;
-
-      if (document.body.classList.contains('v4-modal-open')) return;
-      if (document.body.classList.contains('v35-omr-fullscreen')) return;
-      if (document.querySelector('#modal-root .modal-backdrop')) return;
-      if (document.querySelector('.login-page')) return;
-      if (e && e.target && e.target.closest && e.target.closest('.modal-box, .sidebar')) return;
-
-      renderThumbDockButtons(dock);
-      if (dock.children.length > 0) {
-        dock.classList.add('is-visible');
-        scheduleHideDock();
+      if (now - lastTrig < 90) return; lastTrig = now;
+      if (document.body.classList.contains('v4-modal-open') || document.body.classList.contains('v35-omr-fullscreen') || document.querySelector('#modal-root .modal-backdrop, .login-page')) return;
+      if (e?.target?.closest?.('.modal-box, .sidebar, .v45-bottom-dock')) return;
+      const mainEl = document.querySelector('.main-content');
+      const scrolled = window.scrollY > 110 || (mainEl && mainEl.scrollTop > 110);
+      dock.innerHTML = '';
+      if (scrolled) {
+        const topB = document.createElement('button');
+        topB.type = 'button'; topB.className = 'v4-thumb-btn'; topB.title = 'Lên đầu trang'; topB.innerHTML = SVG.arrowUp;
+        topB.onclick = () => { window.scrollTo({ top: 0, behavior: 'smooth' }); document.querySelectorAll('.main-content').forEach((el) => { if (el.scrollTop > 0) el.scrollTo({ top: 0, behavior: 'smooth' }); }); scheduleHideDock(); };
+        dock.appendChild(topB);
       }
+      const backB = document.createElement('button');
+      backB.type = 'button'; backB.className = 'v4-thumb-btn is-back'; backB.title = 'Quay về'; backB.innerHTML = SVG.back;
+      backB.onclick = () => { dock.classList.remove('is-visible'); goBackSmart(); };
+      dock.appendChild(backB);
+      dock.classList.add('is-visible'); scheduleHideDock();
     };
-
     document.addEventListener('scroll', triggerDock, { passive: true, capture: true });
     window.addEventListener('wheel', triggerDock, { passive: true });
     window.addEventListener('touchmove', triggerDock, { passive: true });
-    window.addEventListener('keydown', (e) => {
-      if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp'].includes(e.key)) triggerDock(e);
-    }, { passive: true });
-
     return dock;
-  }
-
-  function renderThumbDockButtons(dock) {
-    const mainEl = document.querySelector('.main-content');
-    const scrolled = window.scrollY > 110 || (mainEl && mainEl.scrollTop > 110);
-    dock.innerHTML = '';
-
-    if (scrolled) {
-      const topB = document.createElement('button');
-      topB.type = 'button';
-      topB.className = 'v4-thumb-btn';
-      topB.setAttribute('aria-label', 'Lên đầu trang');
-      topB.title = 'Lên đầu trang';
-      topB.innerHTML = SVG.arrowUp;
-      topB.onclick = () => {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        document.querySelectorAll('.main-content').forEach((el) => {
-          if (el.scrollTop > 0) el.scrollTo({ top: 0, behavior: 'smooth' });
-        });
-        scheduleHideDock();
-      };
-      dock.appendChild(topB);
-    }
-
-    const backB = document.createElement('button');
-    backB.type = 'button';
-    backB.className = 'v4-thumb-btn is-back';
-    backB.setAttribute('aria-label', 'Quay về');
-    backB.title = 'Quay về';
-    backB.innerHTML = SVG.back;
-    backB.onclick = () => {
-      dock.classList.remove('is-visible');
-      goBackSmart();
-    };
-    dock.appendChild(backB);
   }
 
   function scheduleHideDock() {
     clearTimeout(dockHideTimer);
-    dockHideTimer = setTimeout(() => {
-      if (dockHovering) return;
-      const dock = document.getElementById('v4-thumb-dock');
-      if (dock) dock.classList.remove('is-visible');
-    }, 2000);
+    dockHideTimer = setTimeout(() => { if (!dockHovering) { const d = document.getElementById('v4-thumb-dock'); if (d) d.classList.remove('is-visible'); } }, 2000);
   }
 
-  // ===================================================================
-  // 5. ĐĂNG NHẬP MOBILE & ĐỘNG CƠ IN SẠCH QUA IFRAME CÔ LẬP
-  // ===================================================================
   function optimizeMobileLogin() {
     const btns = [...document.querySelectorAll('#app button')];
-    const stuBtn = btns.find((b) => (b.textContent || '').trim().includes('Học sinh'));
-    const tchBtn = btns.find((b) => (b.textContent || '').trim().includes('Giáo viên'));
-    const regBtn = btns.find((b) => (b.textContent || '').trim().includes('Đăng ký GV'));
-    if (stuBtn && tchBtn && regBtn && stuBtn.parentElement === tchBtn.parentElement) {
-      stuBtn.parentElement.classList.add('v35-role-tabs-1row');
-    }
-
+    const stu = btns.find((b) => (b.textContent || '').trim().includes('Học sinh'));
+    const tch = btns.find((b) => (b.textContent || '').trim().includes('Giáo viên'));
+    const reg = btns.find((b) => (b.textContent || '').trim().includes('Đăng ký GV'));
+    if (stu && tch && reg && stu.parentElement === tch.parentElement) stu.parentElement.classList.add('v35-role-tabs-1row');
     document.querySelectorAll('#app h1, #app h2').forEach((h) => {
-      if ((h.textContent || '').includes('Khảo thí Thông minh')) {
-        h.classList.add('v35-hide-hero-title');
-        const banner = h.parentElement;
-        if (banner) {
-          banner.classList.add('v35-auth-banner');
-          const p = banner.querySelector('p');
-          if (p && (p.textContent || '').includes('Tích hợp trọn bộ')) {
-            p.classList.add('v35-hero-short-desc');
-            if (window.innerWidth <= 680 && !p.dataset.v35Short) {
-              p.dataset.v35Short = '1';
-              p.textContent = 'Thi trực tuyến, đảo đề Word & chấm phiếu Camera.';
-            }
-          }
-        }
-      }
+      if ((h.textContent || '').includes('Khảo thí Thông minh')) { h.classList.add('v35-hide-hero-title'); if (h.parentElement) h.parentElement.classList.add('v35-auth-banner'); }
     });
   }
 
   function printHtmlClean(bodyHtml, docTitle = 'Tài liệu in', extraCss = '') {
     const old = document.getElementById('v35-print-iframe');
     if (old) old.remove();
-
     const iframe = document.createElement('iframe');
     iframe.id = 'v35-print-iframe';
     iframe.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
     document.body.appendChild(iframe);
-
-    const katexLinks = [...document.querySelectorAll('link[rel="stylesheet"]')]
-      .filter((l) => /katex/i.test(l.href || ''))
-      .map((l) => `<link rel="stylesheet" href="${l.href}" />`)
-      .join('\n');
-
+    const katexLinks = [...document.querySelectorAll('link[rel="stylesheet"]')].filter((l) => /katex/i.test(l.href || '')).map((l) => `<link rel="stylesheet" href="${l.href}" />`).join('\n');
     const doc = iframe.contentWindow.document;
     doc.open();
-    doc.write(`<!DOCTYPE html>
-<html lang="vi">
-<head>
-  <meta charset="UTF-8" />
-  <title>${docTitle}</title>
-  ${katexLinks}
-  <style>
-    @page { size: A4 portrait; margin: 14mm 15mm; }
-    * { box-sizing: border-box; }
-    body { font-family: "Times New Roman", Times, serif; font-size: 12.5pt; line-height: 1.45; color: #000; background: #fff; margin: 0; padding: 0; }
-    img { max-width: 100%; height: auto; }
-    table { border-collapse: collapse; width: 100%; }
-    ${extraCss}
-  </style>
-</head>
-<body>${bodyHtml}</body>
-</html>`);
+    doc.write(`<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8" /><title>${docTitle}</title>${katexLinks}<style>@page{size:A4 portrait;margin:14mm 15mm;}*{box-sizing:border-box;}body{font-family:"Times New Roman",Times,serif;font-size:12.5pt;line-height:1.45;color:#000;background:#fff;margin:0;padding:0;}img{max-width:100%;height:auto;}table{border-collapse:collapse;width:100%;}${extraCss}</style></head><body>${bodyHtml}</body></html>`);
     doc.close();
-
     const cleanup = () => { try { iframe.remove(); } catch (e) {} };
     const doPrint = () => {
-      try {
-        if (window.renderMathInElement) {
-          window.renderMathInElement(doc.body, {
-            delimiters: [
-              { left: '$$', right: '$$', display: true },
-              { left: '$', right: '$', display: false },
-              { left: '\\(', right: '\\)', display: false },
-              { left: '\\[', right: '\\]', display: true }
-            ],
-            throwOnError: false
-          });
-        }
-      } catch (e) {}
-      setTimeout(() => {
-        try {
-          iframe.contentWindow.addEventListener('afterprint', cleanup, { once: true });
-          iframe.contentWindow.focus();
-          iframe.contentWindow.print();
-        } catch (e) {}
-        setTimeout(cleanup, 15000);
-      }, 320);
+      try { if (window.renderMathInElement) window.renderMathInElement(doc.body, { delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }, { left: '\\(', right: '\\)', display: false }, { left: '\\[', right: '\\]', display: true }], throwOnError: false }); } catch (e) {}
+      setTimeout(() => { try { iframe.contentWindow.addEventListener('afterprint', cleanup, { once: true }); iframe.contentWindow.focus(); iframe.contentWindow.print(); } catch (e) {} setTimeout(cleanup, 15000); }, 320);
     };
-
-    if (doc.readyState === 'complete') doPrint();
-    else iframe.onload = doPrint;
+    if (doc.readyState === 'complete') doPrint(); else iframe.onload = doPrint;
   }
 
   function applyAll() {
     recordCurrentTab();
     enhanceSidebarToggle();
-    enhanceTopbarThemesAndAvatar();
+    enhanceTopbar();
+    ensureQuickStrip();
     enhancePageHeaderBackAndLayouts();
+    ensureBottomDock();
     optimizeMobileLogin();
     ensureThumbDock();
+    maybeShowFirstTimeThemePicker();
   }
 
-  function scheduleApply() {
-    clearTimeout(applyDebounce);
-    applyDebounce = setTimeout(applyAll, 80);
-  }
+  function scheduleApply() { clearTimeout(applyDebounce); applyDebounce = setTimeout(applyAll, 80); }
 
   function boot() {
     applyTheme(getActiveTheme());
-    restoreSidebarState();
-    if (window.NP && typeof window.NP.renderGlobalCopyrightFooter === 'function') {
-      window.NP.renderGlobalCopyrightFooter();
-    }
+    try { const key = window.NP?.CONFIG?.SIDEBAR_PREF_KEY || 'np_sidebar_collapsed_v3'; if (window.innerWidth > 860 && localStorage.getItem(key) === '1') document.body.classList.add('v35-sb-collapsed'); } catch (e) {}
     if (window.NP) {
+      window.NP.setTheme = applyTheme;
       window.NP.printCleanHtml = printHtmlClean;
       window.NP.goBackSmart = goBackSmart;
+      window.NP.openSettingsModal = openSettingsModal;
+      window.NP.openThemePicker = () => openThemePickerOverlay(false);
     }
     applyAll();
+
+    window.addEventListener('online', ensureQuickStrip);
+    window.addEventListener('offline', ensureQuickStrip);
+    window.addEventListener('np:omr-offline-changed', ensureQuickStrip);
+    window.addEventListener('np:admin-pending-updated', ensureQuickStrip);
 
     const obs = new MutationObserver((mutations) => {
       for (const m of mutations) {
         const t = m.target;
-        if (t && t.closest && t.closest('#v4-thumb-dock, #v35-avatar-dropdown, #v4-theme-popover, #v35-print-iframe, #global-copyright-footer, .toast-container')) {
-          return;
-        }
+        if (t?.closest?.('#v4-thumb-dock, #v45-bottom-dock, #v46-quick-strip, #v45-set-backdrop, #v45-theme-overlay, #v35-print-iframe, #global-copyright-footer, .toast-container')) return;
       }
       scheduleApply();
     });
     obs.observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
-
-    let resizeT = null;
-    window.addEventListener('resize', () => {
-      clearTimeout(resizeT);
-      resizeT = setTimeout(optimizeMobileLogin, 160);
-    });
   }
 
-  window.NP_V35 = {
-    __loaded: true,
-    version: '4.2',
-    applyAll,
-    syncThemeUi,
-    goBackSmart,
-    printHtmlClean,
-    syncCustomDockHtml(html) { customDockHtml = html || ''; }
-  };
-
+  window.NP_V35 = { __loaded: true, version: '4.6', applyAll, goBackSmart, openSettingsModal, openThemePickerOverlay, printHtmlClean, syncThemeUi: applyTheme, syncCustomDockHtml() {} };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();

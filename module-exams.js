@@ -17,7 +17,7 @@
     if (parserPromise) return parserPromise;
     parserPromise = new Promise((resolve, reject) => {
       const s = document.createElement('script');
-      s.src = 'docx-parser.js';
+      s.src = 'docx-parser.js?v=4.6';
       s.onload = () => (NP.DocxParser ? resolve(NP.DocxParser) : reject(new Error('Không khởi tạo được docx-parser.js.')));
       s.onerror = () => reject(new Error('Chưa tìm thấy docx-parser.js trên GitHub.'));
       document.head.appendChild(s);
@@ -174,7 +174,7 @@
     container.innerHTML = `
       <div class="page-header">
         <div>
-          <h1 class="page-title">Kho đề &amp; Soạn đề chuẩn CV 7991</h1>
+          <h1 class="page-title">Kho đề &amp; Thi trực tuyến</h1>
           <p class="page-sub">Kéo thả file Word (.docx) đề sạch + bảng đáp án 3 cột, hệ thống tự nhận câu hỏi, công thức và lời giải chi tiết.</p>
         </div>
         <div class="toolbar-right">
@@ -339,7 +339,7 @@
           <div id="np-qr-box" style="display:inline-block; padding:10px; background:#fff; border-radius:10px; border:1px solid var(--border);"></div>
           <div style="margin-top:10px;"><button class="btn btn-soft btn-sm" id="btn-dl-qr">${NP.icon('download', 'ico-sm')} Tải ảnh mã QR</button></div>
         </div>`,
-      footerHtml: `<button class="btn btn-outline" onclick="window.NP.closeModal()">Đóng</button>`
+      footerHtml: `<button class="btn btn-primary btn-sm" id="btn-open-tv-projector">${NP.icon('play', 'ico-sm')} Chiếu TV phòng thi</button><button class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Đóng</button>`
     });
     const qrBox = document.getElementById('np-qr-box');
     if (typeof window.QRCode !== 'undefined') new window.QRCode(qrBox, { text: url, width: 185, height: 185, colorDark: '#18223A', colorLight: '#ffffff' });
@@ -353,6 +353,88 @@
       if (!d) return;
       const a = document.createElement('a'); a.href = d; a.download = `QR_${ex.short_code}.png`; a.click();
     };
+    const tvBtn = document.getElementById('btn-open-tv-projector');
+    if (tvBtn) tvBtn.onclick = () => { NP.closeModal(); openClassroomProjector(ex); };
+  }
+
+  function openClassroomProjector(ex) {
+    const old = document.getElementById('v46-tv-projector');
+    if (old) old.remove();
+    const url = getShareUrl(ex.short_code);
+    const ov = document.createElement('div');
+    ov.id = 'v46-tv-projector';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:480;background:radial-gradient(circle at 20% 20%,#0E4A66 0%,#091C30 60%,#050E1A 100%);color:#fff;display:flex;flex-direction:column;justify-content:space-between;padding:24px 28px;overflow:auto;';
+    ov.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:12px;">
+          <div style="width:50px;height:50px;border-radius:50%;overflow:hidden;border:2px solid rgba(245,200,96,0.7);">${NP.icon('logo')}</div>
+          <div>
+            <div style="font-size:13px;opacity:.8;letter-spacing:.08em;font-weight:700;">${NP.esc(NP.CONFIG.SCHOOL_NAME)}</div>
+            <div style="font-size:22px;font-weight:900;">${NP.esc(ex.title)}</div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span id="tv-live-clock" style="font-size:24px;font-weight:900;font-variant-numeric:tabular-nums;padding:6px 16px;border-radius:999px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);">--:--:--</span>
+          <button type="button" id="tv-close-btn" class="btn btn-outline btn-sm" style="background:rgba(255,255,255,.15);color:#fff;border-color:rgba(255,255,255,.35);">Thoát chiếu (ESC)</button>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:center;gap:42px;flex-wrap:wrap;margin:auto 0;padding:18px 0;">
+        <div style="background:#fff;padding:18px;border-radius:22px;box-shadow:0 24px 60px rgba(0,0,0,.45);text-align:center;">
+          <div id="tv-big-qr" style="width:280px;height:280px;display:flex;align-items:center;justify-content:center;"></div>
+          <div style="margin-top:10px;color:#0F2A3F;font-size:13.5px;font-weight:800;">Quét mã QR bằng Camera hoặc Zalo để vào thi</div>
+        </div>
+        <div style="max-width:440px;display:flex;flex-direction:column;gap:14px;">
+          <div style="font-size:14px;opacity:.82;text-transform:uppercase;letter-spacing:.08em;font-weight:700;">Mã đề thi trực tuyến</div>
+          <div style="font-size:52px;font-weight:900;letter-spacing:.12em;color:#FDE047;line-height:1;font-family:ui-monospace,monospace;">${NP.esc(ex.short_code)}</div>
+          <div style="font-size:15px;opacity:.92;">Môn: <strong>${NP.esc(ex.subject || 'Vật lí')}</strong> • Khối <strong>${ex.grade || 12}</strong> • Thời gian: <strong>${ex.duration_minutes > 0 ? ex.duration_minutes + ' phút' : 'Tự do'}</strong></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:6px;">
+            <div style="padding:14px 16px;border-radius:16px;background:rgba(34,211,238,.14);border:1px solid rgba(34,211,238,.38);">
+              <div style="font-size:12px;opacity:.85;">Đang làm bài</div>
+              <div id="tv-cnt-doing" style="font-size:34px;font-weight:900;color:#67E8F9;">${ex.in_progress_count || 0}</div>
+            </div>
+            <div style="padding:14px 16px;border-radius:16px;background:rgba(16,185,129,.16);border:1px solid rgba(52,211,153,.42);">
+              <div style="font-size:12px;opacity:.85;">Đã nộp bài</div>
+              <div id="tv-cnt-done" style="font-size:34px;font-weight:900;color:#6EE7B7;">${ex.submitted_count || 0}</div>
+            </div>
+          </div>
+          <div style="font-size:12.5px;opacity:.75;">Mật khẩu mặc định học sinh: 8 số ngày sinh (ddmmyyyy) • Tự cập nhật số bài mỗi 12 giây</div>
+        </div>
+      </div>
+
+      <div style="text-align:center;font-size:12.5px;opacity:.68;">${NP.esc(url)}</div>
+    `;
+    document.body.appendChild(ov);
+    try { if (ov.requestFullscreen) ov.requestFullscreen().catch(() => {}); } catch (e) {}
+    if (typeof window.QRCode !== 'undefined') {
+      new window.QRCode(ov.querySelector('#tv-big-qr'), { text: url, width: 270, height: 270, colorDark: '#0F2A3F', colorLight: '#ffffff' });
+    }
+    const clkEl = ov.querySelector('#tv-live-clock');
+    const tickClk = () => { if (clkEl) clkEl.textContent = new Date().toLocaleTimeString('vi-VN'); };
+    tickClk();
+    const clkTimer = setInterval(tickClk, 1000);
+    const pollStats = async () => {
+      try {
+        const res = await NP.rpc('rpc_teacher_list_exams', { p_token: NP.state.session.token });
+        const fresh = (res.exams || []).find((x) => x.id === ex.id);
+        if (fresh) {
+          const d1 = ov.querySelector('#tv-cnt-doing'), d2 = ov.querySelector('#tv-cnt-done');
+          if (d1) d1.textContent = fresh.in_progress_count || 0;
+          if (d2) d2.textContent = fresh.submitted_count || 0;
+        }
+      } catch (e) {}
+    };
+    pollStats();
+    const pollTimer = setInterval(pollStats, 12000);
+    const closeTv = () => {
+      clearInterval(clkTimer); clearInterval(pollTimer);
+      document.removeEventListener('keydown', onEsc);
+      try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch (e) {}
+      ov.remove();
+    };
+    const onEsc = (e) => { if (e.key === 'Escape') closeTv(); };
+    document.addEventListener('keydown', onEsc);
+    ov.querySelector('#tv-close-btn').onclick = closeTv;
   }
 
   // ===================================================================
@@ -367,7 +449,7 @@
       <div class="page-header">
         <div>
           <button class="btn btn-outline btn-sm" id="btn-back-exam-list" style="margin-bottom:8px;">← Kho đề</button>
-          <h1 class="page-title">${ex.id ? `Biên tập: ${NP.esc(ex.title)}` : 'Soạn đề kiểm tra mới (Chuẩn CV 7991)'}</h1>
+          <h1 class="page-title">${ex.id ? `Biên tập: ${NP.esc(ex.title)}` : 'Soạn đề kiểm tra mới'}</h1>
           <p class="page-sub">
             <strong>${MOD.questions.length} câu hỏi</strong> • Tổng điểm: <strong>${totalPts.toFixed(2)}</strong>
             ${missingCount > 0 ? `• <span style="color:var(--danger); font-weight:800;">Thiếu ${missingCount} đáp án</span>` : '• <span style="color:var(--success); font-weight:800;">Đủ 100% đáp án</span>'}

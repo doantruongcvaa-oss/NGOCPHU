@@ -9,8 +9,19 @@
   "orientation": "any",
   "background_color": "#0F2A3F",
   "theme_color": "#0F2A3F",
+  "lang": "vi",
   "icons": [
-    { "src": "./logo.png?v=4.4", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "./logo.png?v=4.4", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "./logo.png?v=4.6",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./logo.png?v=4.6",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }
