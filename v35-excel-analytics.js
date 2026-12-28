@@ -1,13 +1,14 @@
 // =====================================================================
-// THẦY PHÚ VẬT LÝ — v35-excel-analytics.js (GIAI ĐOẠN 5.2)
+// NGỌC PHÚ PHYSICS — v4.0: v35-excel-analytics.js (BƯỚC 5.2)
 // Báo cáo Excel (.xlsx) Phân tích Giáo dục & Dàn trang Chuyên nghiệp:
-// - Đóng gói OOXML .xlsx chuẩn 100% (màu sắc, khung viền, font, freeze panes,
-//   tự giãn độ rộng cột không cắt chữ, dàn khổ in A4 ngang)
-// - Nhúng trực tiếp Biểu đồ Phổ điểm (Histogram) & So sánh các lớp
-// - Đánh giá độ phù hợp đề thi, độ phân hóa (SD, D), phân tích từng câu hỏi
-// - Theo dõi tiến bộ học sinh & lớp học (Δ so với kỳ kiểm tra trước)
-// - Bảng điểm từng lớp bảo toàn 100% thứ tự STT sổ điểm vnEdu
-// - Hỗ trợ đồng thời Chấm phiếu Camera (OMR) & Giám thị Thi trực tuyến
+// 1. Sửa lỗi sai ID nút ở Giám thị Online (#btn-mon-excel-bulk & modal)
+// 2. Nối dữ liệu Phân tích từng câu hỏi cho CẢ Thi Online lẫn OMR
+//    (tự gọi rpc_teacher_get_item_analysis khi xuất từ Giám thị Online)
+// 3. Hỗ trợ Định danh kép Mô hình Lai (student_id, roster_student_id,
+//    Mã vnEdu, SBD 8 số riêng & 8 số cuối vnEdu) + đủ cột SBD (8 số)
+// 4. Đóng gói OOXML .xlsx chuẩn 100% có style TT22, tự giãn cột, freeze
+//    panes, khổ in A4 ngang, nhúng 2 biểu đồ PNG (Histogram & So sánh lớp)
+// 5. Hỗ trợ Chia sẻ 1 chạm lên Zalo/Drive trên điện thoại (Web Share API)
 // =====================================================================
 
 (function () {
@@ -15,21 +16,24 @@
 
   const HISTORY_KEY = 'np_v35_grade_history_v1';
 
-  // Bộ nhớ đệm thụ động dữ liệu Giám thị Online để xuất 1 chạm không cần gọi lại mạng
   const ONLINE_CACHE = {
     exam: null,
-    rows: []
+    rows: [],
+    itemsByExamId: {}
   };
 
   function hookMonitorRpc() {
     if (!window.NP || typeof window.NP.rpc !== 'function' || window.NP.rpc.__v35ExcelHooked) return;
     const origRpc = window.NP.rpc;
-    const wrapped = async function (fnName) {
+    const wrapped = async function (fnName, params) {
       const res = await origRpc.apply(this, arguments);
       try {
         if (fnName === 'rpc_teacher_get_exam_monitor_and_results' && res && res.rows) {
           ONLINE_CACHE.exam = res.exam || null;
           ONLINE_CACHE.rows = res.rows || [];
+        } else if (fnName === 'rpc_teacher_get_item_analysis' && res && Array.isArray(res.items)) {
+          const eid = params && params.p_exam_id ? String(params.p_exam_id) : (ONLINE_CACHE.exam?.id || '');
+          if (eid) ONLINE_CACHE.itemsByExamId[eid] = res.items;
         }
       } catch (e) {}
       return res;
@@ -52,9 +56,7 @@
     try {
       const list = loadHistory().filter((x) => x.key !== snapshot.key);
       list.push(snapshot);
-      // Giữ tối đa 25 kỳ kiểm tra gần nhất để nhẹ bộ nhớ trình duyệt
-      const trimmed = list.slice(-25);
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(trimmed));
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(-25)));
     } catch (e) {}
   }
 
@@ -71,9 +73,10 @@
   }
 
   // ===================================================================
-  // 2. TIỆN ÍCH THỐNG KÊ KHẢO THÍ & XẾP LOẠI THÔNG TƯ 22
+  // 2. THỐNG KÊ KHẢO THÍ & XẾP LOẠI THÔNG TƯ 22
   // ===================================================================
   const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  const digitsOnly = (s) => String(s ?? '').replace(/\D/g, '');
 
   function classifyTT22(score) {
     if (score === null || score === undefined || isNaN(score)) return '';
@@ -116,7 +119,6 @@
     const variance = arr.reduce((acc, v) => acc + (v - mean) * (v - mean), 0) / n;
     const sd = Math.sqrt(variance);
 
-    // Tính Mốt (làm tròn 0,25)
     const freq = new Map();
     let mode = arr[0], modeCnt = 0;
     arr.forEach((v) => {
@@ -138,13 +140,8 @@
     });
 
     return {
-      n,
-      mean: r2(mean),
-      median: r2(median),
-      mode: r2(mode),
-      sd: r2(sd),
-      min: r2(arr[0]),
-      max: r2(arr[n - 1]),
+      n, mean: r2(mean), median: r2(median), mode: r2(mode), sd: r2(sd),
+      min: r2(arr[0]), max: r2(arr[n - 1]),
       tot, kha, dat, chuaDat,
       passRate: (tot + kha + dat) / n,
       goodRate: (tot + kha) / n,
@@ -156,54 +153,49 @@
     if (!stats.n) return ['Chưa đủ dữ liệu bài làm để phân tích chất lượng đề thi.'];
     const notes = [];
 
-    // 1. Đánh giá độ khó & độ phù hợp với năng lực học sinh
     if (stats.mean >= 8.3 && stats.passRate >= 0.95) {
-      notes.push(`• Độ khó đề thi: Đề TƯƠNG ĐỐI DỄ (TB = ${stats.mean.toFixed(2)}, tỷ lệ đạt ${(stats.passRate * 100).toFixed(1)}%). Cần tăng thêm câu Vận dụng / Vận dụng cao để phân loại nhóm học sinh khá giỏi tốt hơn.`);
+      notes.push(`• Độ khó đề thi: Đề TƯƠNG ĐỐI DỄ (TB = ${stats.mean.toFixed(2)}, tỷ lệ đạt ${(stats.passRate * 100).toFixed(1)}%). Cần tăng thêm câu Vận dụng để phân loại học sinh khá – giỏi tốt hơn.`);
     } else if (stats.mean >= 6.2 && stats.mean < 8.3 && stats.passRate >= 0.72) {
       notes.push(`• Độ khó đề thi: Đề VỪA SỨC & PHÙ HỢP với năng lực học sinh (TB = ${stats.mean.toFixed(2)}, Trung vị = ${stats.median.toFixed(2)}, tỷ lệ đạt ${(stats.passRate * 100).toFixed(1)}%).`);
     } else if (stats.mean >= 5.0) {
-      notes.push(`• Độ khó đề thi: Đề HƠI KHÓ so với mặt bằng chung (TB = ${stats.mean.toFixed(2)}, Chưa đạt ${(100 - stats.passRate * 100).toFixed(1)}%). Nên rà soát các câu Vận dụng và tăng cường củng cố kiến thức cơ bản.`);
+      notes.push(`• Độ khó đề thi: Đề HƠI KHÓ so với mặt bằng chung (TB = ${stats.mean.toFixed(2)}, Chưa đạt ${(100 - stats.passRate * 100).toFixed(1)}%). Nên rà soát các câu Vận dụng và củng cố kiến thức cơ bản.`);
     } else {
-      notes.push(`• Độ khó đề thi: Đề KHÓ / QUÁ SỨC so với năng lực hiện tại (TB = ${stats.mean.toFixed(2)}, dưới TB chiếm ${(100 - stats.passRate * 100).toFixed(1)}%). Cần điều chỉnh ma trận độ khó hoặc tổ chức phụ đạo lại trọng tâm chương.`);
+      notes.push(`• Độ khó đề thi: Đề KHÓ / QUÁ SỨC so với năng lực hiện tại (TB = ${stats.mean.toFixed(2)}, dưới TB chiếm ${(100 - stats.passRate * 100).toFixed(1)}%). Cần điều chỉnh ma trận độ khó hoặc phụ đạo trọng tâm.`);
     }
 
-    // 2. Đánh giá độ phân hóa (SD)
     if (stats.sd < 0.95) {
-      notes.push(`• Độ phân hóa: THẤP (SD = ${stats.sd.toFixed(2)}). Điểm học sinh co cụm hẹp quanh điểm trung bình, chưa tách rõ nhóm học sinh khá – giỏi và trung bình.`);
+      notes.push(`• Độ phân hóa: THẤP (SD = ${stats.sd.toFixed(2)}). Điểm học sinh co cụm hẹp quanh điểm trung bình, chưa tách rõ nhóm khá – giỏi và trung bình.`);
     } else if (stats.sd <= 1.85) {
       notes.push(`• Độ phân hóa: TỐT & CHUẨN KHẢO THÍ (SD = ${stats.sd.toFixed(2)}). Đề phân tách hợp lý giữa các nhóm năng lực Nhận biết – Thông hiểu – Vận dụng.`);
     } else {
-      notes.push(`• Độ phân hóa: PHÂN CỰC MẠNH (SD = ${stats.sd.toFixed(2)}). Khoảng cách giữa nhóm học tốt và nhóm yếu khá lớn — nên chia nhóm ôn tập phân hóa trên lớp.`);
+      notes.push(`• Độ phân hóa: PHÂN CỰC MẠNH (SD = ${stats.sd.toFixed(2)}). Khoảng cách giữa nhóm học tốt và nhóm yếu lớn — nên chia nhóm ôn tập phân hóa trên lớp.`);
     }
 
-    // 3. Đánh giá tiến bộ so với kỳ kiểm tra trước
     if (prevStats && prevStats.overallMean > 0) {
       const diff = r2(stats.mean - prevStats.overallMean);
       const sign = diff > 0 ? '+' : '';
       if (diff >= 0.3) {
-        notes.push(`• Tiến bộ học tập: TĂNG RÕ RỆT (${sign}${diff.toFixed(2)} điểm so với kỳ "${prevStats.title}" đạt TB ${prevStats.overallMean.toFixed(2)}). Phương pháp ôn tập giai đoạn vừa qua phát huy hiệu quả tốt.`);
+        notes.push(`• Tiến bộ học tập: TĂNG RÕ RỆT (${sign}${diff.toFixed(2)} điểm so với kỳ "${prevStats.title}" đạt TB ${prevStats.overallMean.toFixed(2)}).`);
       } else if (diff <= -0.3) {
-        notes.push(`• Tiến bộ học tập: GIẢM (${diff.toFixed(2)} điểm so với kỳ "${prevStats.title}" đạt TB ${prevStats.overallMean.toFixed(2)}). Cần đối chiếu độ khó hai đề và kiểm tra các nội dung kiến thức mới.`);
+        notes.push(`• Tiến bộ học tập: GIẢM (${diff.toFixed(2)} điểm so với kỳ "${prevStats.title}" đạt TB ${prevStats.overallMean.toFixed(2)}). Cần đối chiếu độ khó hai đề và rà soát phần kiến thức mới.`);
       } else {
         notes.push(`• Tiến bộ học tập: ỔN ĐỊNH (${sign}${diff.toFixed(2)} điểm so với kỳ "${prevStats.title}" đạt TB ${prevStats.overallMean.toFixed(2)}).`);
       }
     } else {
-      notes.push(`• Tiến bộ học tập: Đã lưu mốc điểm kỳ này làm chuẩn đối chiếu. Từ lần xuất báo cáo tiếp theo cùng môn, hệ thống sẽ tự tính Δ tiến bộ của từng lớp và từng học sinh.`);
+      notes.push(`• Tiến bộ học tập: Đã lưu mốc điểm kỳ này làm chuẩn đối chiếu. Từ kỳ kiểm tra tiếp theo cùng môn, hệ thống tự tính Δ tiến bộ cho từng lớp và từng học sinh.`);
     }
 
-    // 4. Chỉ rõ các câu học sinh sai nhiều nhất
     if (itemRows && itemRows.length) {
       const hard = itemRows.filter((q) => q.total >= 3 && q.correctRate < 0.45).sort((a, b) => a.correctRate - b.correctRate).slice(0, 5);
       if (hard.length) {
-        const listStr = hard.map((q) => `${q.label} (${(q.correctRate * 100).toFixed(0)}% đúng)`).join(', ');
-        notes.push(`• Trọng tâm cần chữa trên lớp: Các câu tỷ lệ đúng thấp nhất gồm ${listStr}.`);
+        notes.push(`• Trọng tâm cần chữa trên lớp: Các câu tỷ lệ đúng thấp nhất gồm ${hard.map((q) => `${q.label} (${(q.correctRate * 100).toFixed(0)}% đúng)`).join(', ')}.`);
       }
     }
     return notes;
   }
 
   // ===================================================================
-  // 3. VẼ 2 BIỂU ĐỒ PNG SẮC NÉT (RETINA 2X) NHÚNG TRỰC TIẾP VÀO EXCEL
+  // 3. VẼ 2 BIỂU ĐỒ PNG SẮC NÉT NHÚNG TRỰC TIẾP VÀO EXCEL
   // ===================================================================
   function canvasToPngBytes(canvas) {
     const b64 = canvas.toDataURL('image/png').split(',')[1] || '';
@@ -219,14 +211,12 @@
     c.width = W; c.height = H;
     const ctx = c.getContext('2d');
 
-    // Nền trắng + khung mảnh
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, W, H);
     ctx.strokeStyle = '#CBD5E1';
     ctx.lineWidth = 2;
     ctx.strokeRect(1, 1, W - 2, H - 2);
 
-    // Tiêu đề
     ctx.fillStyle = '#0F172A';
     ctx.font = 'bold 20px Arial, sans-serif';
     ctx.textAlign = 'center';
@@ -236,13 +226,11 @@
     ctx.fillText(`${title}  •  N = ${stats.n}  |  TB = ${stats.mean.toFixed(2)}  |  SD = ${stats.sd.toFixed(2)}`, W / 2, 56);
 
     const padL = 62, padR = 28, padT = 82, padB = 72;
-    const plotW = W - padL - padR;
-    const plotH = H - padT - padB;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
     const maxVal = Math.max(1, ...stats.bins);
     const stepY = Math.ceil(maxVal / 5);
     const axisMax = Math.max(5, stepY * 5);
 
-    // Lưới ngang & trục Y
     ctx.strokeStyle = '#E2E8F0';
     ctx.lineWidth = 1;
     ctx.font = '13px Arial, sans-serif';
@@ -255,28 +243,23 @@
       ctx.fillText(String(v), padL - 10, y + 5);
     }
 
-    // Trục X & Y đậm
     ctx.strokeStyle = '#334155';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(padL, padT); ctx.lineTo(padL, padT + plotH); ctx.lineTo(padL + plotW, padT + plotH);
     ctx.stroke();
 
-    // Vẽ 10 cột phổ điểm theo bảng màu Thông tư 22
     const labels = ['0–1', '1–2', '2–3', '3–4', '4–5', '5–6', '6–7', '7–8', '8–9', '9–10'];
-    const colW = plotW / 10;
-    const barW = colW * 0.64;
+    const colW = plotW / 10, barW = colW * 0.64;
 
     stats.bins.forEach((cnt, idx) => {
       const h = (cnt / axisMax) * plotH;
       const x = padL + idx * colW + (colW - barW) / 2;
       const y = padT + plotH - h;
 
-      // Màu theo ngưỡng điểm: <5 đỏ, 5-6 cam, 6-8 xanh teal, >=8 xanh lá
       ctx.fillStyle = idx < 5 ? '#EF4444' : idx === 5 ? '#F59E0B' : idx < 8 ? '#07A4B5' : '#16A34A';
       ctx.fillRect(x, y, barW, h);
 
-      // Số lượng trên đỉnh cột
       if (cnt > 0) {
         ctx.fillStyle = '#0F172A';
         ctx.font = 'bold 13px Arial, sans-serif';
@@ -284,14 +267,12 @@
         ctx.fillText(String(cnt), x + barW / 2, y - 6);
       }
 
-      // Nhãn khoảng điểm trục X
       ctx.fillStyle = '#334155';
       ctx.font = 'bold 13px Arial, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(labels[idx], x + barW / 2, padT + plotH + 22);
     });
 
-    // Chú thích màu chân biểu đồ
     const legends = [
       { c: '#EF4444', t: 'Chưa đạt (<5)' },
       { c: '#F59E0B', t: 'Đạt (5–6,4)' },
@@ -334,10 +315,8 @@
     if (!list.length) return canvasToPngBytes(c);
 
     const padL = 62, padR = 32, padT = 68, padB = 56;
-    const plotW = W - padL - padR;
-    const plotH = H - padT - padB;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
 
-    // Lưới ngang 0..10
     ctx.strokeStyle = '#E2E8F0';
     ctx.lineWidth = 1;
     ctx.font = '13px Arial, sans-serif';
@@ -380,7 +359,6 @@
       ctx.fillText(`Đạt ${(cs.stats.passRate * 100).toFixed(0)}%`, x + barW / 2, padT + plotH + 38);
     });
 
-    // Đường kẻ nét đứt Điểm TB toàn khối
     if (overallMean > 0) {
       const yAvg = padT + plotH - (Math.min(10, overallMean) / 10) * plotH;
       ctx.save();
@@ -399,16 +377,13 @@
   }
 
   // ===================================================================
-  // 4. ĐỘNG CƠ SINH FILE EXCEL (.XLSX) CHUẨN OOXML CÓ STYLE + BIỂU ĐỒ
+  // 4. ĐỘNG CƠ ĐÓNG GÓI FILE EXCEL (.XLSX) CHUẨN OOXML
   // ===================================================================
   function escXml(v) {
     return String(v == null ? '' : v)
       .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&apos;');
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
   }
 
   function colLetters(idx0) {
@@ -422,7 +397,7 @@
   }
 
   function safeSheetName(name, usedSet) {
-    let base = String(name || 'Sheet').replace(/[:\\/?*\[\]]/g, '_').trim().slice(0, 31) || 'Sheet';
+    const base = String(name || 'Sheet').replace(/[:\\/?*\[\]]/g, '_').trim().slice(0, 31) || 'Sheet';
     let cand = base, k = 2;
     while (usedSet.has(cand.toLowerCase())) {
       const suf = `_${k++}`;
@@ -517,7 +492,6 @@
   }
 
   function buildWorksheetXml(sheetSpec) {
-    // sheetSpec: { rows: [{ height, cells: [{ c, v, t, s }] }], colWidths: [..], merges: ['A1:H1'], freezeRow: 0, drawingRelId: null, landscape: true }
     const colWidths = sheetSpec.colWidths || [];
     const colsXml = colWidths.length
       ? `<cols>${colWidths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${Math.max(6, Math.min(68, w)).toFixed(1)}" customWidth="1"/>`).join('')}</cols>`
@@ -529,9 +503,7 @@
       const cellsXml = (rowObj.cells || []).map((cell) => {
         const ref = `${colLetters(cell.c)}${rNum}`;
         const sAttr = cell.s !== undefined ? ` s="${cell.s}"` : '';
-        if (cell.v === '' || cell.v === null || cell.v === undefined) {
-          return `<c r="${ref}"${sAttr}/>`;
-        }
+        if (cell.v === '' || cell.v === null || cell.v === undefined) return `<c r="${ref}"${sAttr}/>`;
         if (cell.t === 'n' && typeof cell.v === 'number' && Number.isFinite(cell.v)) {
           return `<c r="${ref}"${sAttr}><v>${cell.v}</v></c>`;
         }
@@ -548,10 +520,7 @@
       ? `<pane ySplit="${sheetSpec.freezeRow}" topLeftCell="A${sheetSpec.freezeRow + 1}" activePane="bottomLeft" state="frozen"/>`
       : '';
 
-    const drawingXml = sheetSpec.drawingRelId
-      ? `<drawing r:id="${sheetSpec.drawingRelId}"/>`
-      : '';
-
+    const drawingXml = sheetSpec.drawingRelId ? `<drawing r:id="${sheetSpec.drawingRelId}"/>` : '';
     const orient = sheetSpec.landscape === false ? 'portrait' : 'landscape';
 
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -569,23 +538,14 @@
   }
 
   function buildDrawingXml(anchors) {
-    // anchors: [{ rId, name, fromCol, fromRow, toCol, toRow }]
     const pics = anchors.map((a, idx) => `
   <xdr:twoCellAnchor editAs="oneCell">
     <xdr:from><xdr:col>${a.fromCol}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${a.fromRow}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>
     <xdr:to><xdr:col>${a.toCol}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${a.toRow}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>
     <xdr:pic>
-      <xdr:nvPicPr>
-        <xdr:cNvPr id="${idx + 2}" name="${escXml(a.name)}"/>
-        <xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr>
-      </xdr:nvPicPr>
-      <xdr:blipFill>
-        <a:blip r:embed="${a.rId}"/>
-        <a:stretch><a:fillRect/></a:stretch>
-      </xdr:blipFill>
-      <xdr:spPr>
-        <a:prstGeom prst="rect"><a:avLst/></a:prstGeom>
-      </xdr:spPr>
+      <xdr:nvPicPr><xdr:cNvPr id="${idx + 2}" name="${escXml(a.name)}"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>
+      <xdr:blipFill><a:blip r:embed="${a.rId}"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>
+      <xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr>
     </xdr:pic>
     <xdr:clientData/>
   </xdr:twoCellAnchor>`).join('');
@@ -600,10 +560,12 @@
       throw new Error('Thư viện JSZip chưa nạp xong, vui lòng thử lại sau 2 giây.');
     }
     const zip = new window.JSZip();
+    zip.__v35ExamDone = true;
+    zip.__v35KeyDone = true;
+
     const usedNames = new Set();
     const cleanSheets = sheets.map((s) => Object.assign({}, s, { name: safeSheetName(s.name, usedNames) }));
 
-    // [Content_Types].xml
     const overrides = [
       `<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>`,
       `<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>`,
@@ -626,7 +588,6 @@
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
 </Relationships>`);
 
-    // xl/workbook.xml & rels
     zip.file('xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
   <sheets>
@@ -644,21 +605,15 @@
 </Relationships>`);
 
     zip.file('xl/styles.xml', buildStylesXml());
+    cleanSheets.forEach((s, i) => zip.file(`xl/worksheets/sheet${i + 1}.xml`, buildWorksheetXml(s)));
 
-    // Worksheets
-    cleanSheets.forEach((s, i) => {
-      zip.file(`xl/worksheets/sheet${i + 1}.xml`, buildWorksheetXml(s));
-    });
-
-    // Nhúng biểu đồ PNG vào Sheet 1 (TongQuan_PhoDiem)
     if (drawingsMedia && drawingsMedia.length) {
       zip.file('xl/worksheets/_rels/sheet1.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>
 </Relationships>`);
 
-      const anchors = [];
-      const drawRels = [];
+      const anchors = [], drawRels = [];
       drawingsMedia.forEach((m, idx) => {
         const rId = `rId${idx + 1}`;
         zip.file(`xl/media/${m.fileName}`, m.bytes);
@@ -680,13 +635,12 @@
   }
 
   // ===================================================================
-  // 5. PHÂN TÍCH TỪNG CÂU HỎI (ITEM ANALYSIS: TỶ LỆ ĐÚNG P% & PHÂN HÓA D)
+  // 5. PHÂN TÍCH TỪNG CÂU HỎI (CHO CẢ CHẤM CAMERA OMR & THI ONLINE)
   // ===================================================================
   function buildItemAnalysisFromOmrScans(scans) {
     const valid = (scans || []).filter((s) => s && s.graded_detail && typeof s.total_score === 'number');
     if (!valid.length) return [];
 
-    // Phân nhóm 27% điểm cao nhất & 27% điểm thấp nhất để tính độ phân hóa D
     const sorted = [...valid].sort((a, b) => b.total_score - a.total_score);
     const kGroup = Math.max(1, Math.round(sorted.length * 0.27));
     const topSet = new Set(sorted.slice(0, kGroup).map((x) => x.id));
@@ -694,55 +648,37 @@
 
     const map = new Map();
     const ensure = (key, part, label) => {
-      if (!map.has(key)) {
-        map.set(key, { key, part, label, total: 0, correct: 0, blank: 0, topRight: 0, botRight: 0, wrongChoices: {} });
-      }
+      if (!map.has(key)) map.set(key, { key, part, label, total: 0, correct: 0, blank: 0, topRight: 0, botRight: 0, wrongChoices: {} });
       return map.get(key);
     };
 
     valid.forEach((sc) => {
       const det = sc.graded_detail || {};
-      const inTop = topSet.has(sc.id);
-      const inBot = botSet.has(sc.id);
+      const inTop = topSet.has(sc.id), inBot = botSet.has(sc.id);
 
-      // Phần I
       Object.entries(det.p1 || {}).forEach(([q, info]) => {
         const st = ensure(`1_${String(q).padStart(2, '0')}`, 'Phần I', `P.I - Câu ${q}`);
         st.total++;
-        if (info.status === 'correct') {
-          st.correct++;
-          if (inTop) st.topRight++;
-          if (inBot) st.botRight++;
-        } else if (info.status === 'blank') {
-          st.blank++;
-        } else if (info.stu) {
-          st.wrongChoices[info.stu] = (st.wrongChoices[info.stu] || 0) + 1;
-        }
+        if (info.status === 'correct') { st.correct++; if (inTop) st.topRight++; if (inBot) st.botRight++; }
+        else if (info.status === 'blank') st.blank++;
+        else if (info.stu) st.wrongChoices[info.stu] = (st.wrongChoices[info.stu] || 0) + 1;
       });
 
-      // Phần II (tính đạt nếu đúng >= 3/4 ý hoặc theo tỷ lệ ý đúng)
       Object.entries(det.p2 || {}).forEach(([q, info]) => {
         const st = ensure(`2_${String(q).padStart(2, '0')}`, 'Phần II', `P.II - Câu ${q}`);
         st.total++;
-        const ratio = (Number(info.rightSub || 0)) / 4;
+        const ratio = Number(info.rightSub || 0) / 4;
         st.correct += ratio;
         if (inTop) st.topRight += ratio;
         if (inBot) st.botRight += ratio;
       });
 
-      // Phần III
       Object.entries(det.p3 || {}).forEach(([q, info]) => {
         const st = ensure(`3_${String(q).padStart(2, '0')}`, 'Phần III', `P.III - Câu ${q}`);
         st.total++;
-        if (info.status === 'correct') {
-          st.correct++;
-          if (inTop) st.topRight++;
-          if (inBot) st.botRight++;
-        } else if (info.status === 'blank') {
-          st.blank++;
-        } else if (info.stu) {
-          st.wrongChoices[info.stu] = (st.wrongChoices[info.stu] || 0) + 1;
-        }
+        if (info.status === 'correct') { st.correct++; if (inTop) st.topRight++; if (inBot) st.botRight++; }
+        else if (info.status === 'blank') st.blank++;
+        else if (info.stu) st.wrongChoices[info.stu] = (st.wrongChoices[info.stu] || 0) + 1;
       });
     });
 
@@ -755,19 +691,41 @@
         const diffLabel = pRate >= 0.8 ? 'Dễ' : pRate >= 0.5 ? 'Vừa sức' : pRate >= 0.3 ? 'Khó' : 'Rất khó';
         let note = 'Ổn định';
         if (pRate < 0.35) note = 'Sai rất nhiều — cần chữa kỹ trên lớp';
-        else if (dIndex < 0.1 && st.total >= 6) note = 'Độ phân hóa thấp — kiểm tra lại độ rõ đề/đáp án';
+        else if (dIndex < 0.1 && st.total >= 6) note = 'Độ phân hóa thấp — kiểm tra lại đề/đáp án';
         else if (dIndex >= 0.35) note = 'Câu phân loại học sinh giỏi tốt';
 
         return {
-          part: st.part,
-          label: st.label,
-          total: st.total,
-          correct: r2(st.correct),
-          blank: st.blank,
+          part: st.part, label: st.label, total: st.total, correct: r2(st.correct),
+          blank: st.blank, correctRate: pRate, dIndex, diffLabel,
+          topDistractor: topWrong ? `${topWrong[0]} (${topWrong[1]} HS)` : '—', note
+        };
+      });
+  }
+
+  function buildItemAnalysisFromOnlineItems(rpcItems) {
+    return (rpcItems || [])
+      .filter((it) => Number(it.total_attempts || 0) > 0)
+      .sort((a, b) => (a.section_number - b.section_number) || (a.display_order - b.display_order))
+      .map((it) => {
+        const total = Number(it.total_attempts) || 0;
+        const correct = Number(it.correct_count) || 0;
+        const pRate = total ? correct / total : 0;
+        const diffLabel = pRate >= 0.8 ? 'Dễ' : pRate >= 0.5 ? 'Vừa sức' : pRate >= 0.3 ? 'Khó' : 'Rất khó';
+        const snippet = String(it.preview_text || '').replace(/\s+/g, ' ').trim().slice(0, 68);
+        const note = pRate < 0.4
+          ? `Sai nhiều (TB ${it.avg_points}/${it.points}đ) — cần chữa kỹ${snippet ? `: ${snippet}` : ''}`
+          : `Điểm TB: ${it.avg_points}/${it.points}đ${snippet ? ` — ${snippet}` : ''}`;
+
+        return {
+          part: `Phần ${it.section_number}`,
+          label: `P.${it.section_number} - Câu #${it.display_order}`,
+          total,
+          correct,
+          blank: Number(it.blank_count || 0),
           correctRate: pRate,
-          dIndex,
+          dIndex: '',
           diffLabel,
-          topDistractor: topWrong ? `${topWrong[0]} (${topWrong[1]} HS)` : '—',
+          topDistractor: '—',
           note
         };
       });
@@ -779,15 +737,12 @@
   function autoFitColWidths(rows, minWidths = []) {
     const maxCols = Math.max(minWidths.length, ...rows.map((r) => (r.cells || []).reduce((m, c) => Math.max(m, c.c + 1), 0)));
     const widths = new Array(maxCols).fill(10);
-    for (let i = 0; i < maxCols; i++) {
-      if (minWidths[i]) widths[i] = minWidths[i];
-    }
+    for (let i = 0; i < maxCols; i++) if (minWidths[i]) widths[i] = minWidths[i];
     rows.forEach((r) => {
       if (r.skipAutoFit) return;
       (r.cells || []).forEach((c) => {
         if (c.skipAutoFit) return;
-        const txt = String(c.v == null ? '' : c.v);
-        const len = txt.length + 4;
+        const len = String(c.v == null ? '' : c.v).length + 4;
         if (len > widths[c.c]) widths[c.c] = Math.min(46, len);
       });
     });
@@ -799,8 +754,7 @@
       height,
       skipAutoFit: !!opts.skipAutoFit,
       cells: values.map((v, idx) => ({
-        c: idx,
-        v,
+        c: idx, v,
         t: typeof v === 'number' && Number.isFinite(v) ? 'n' : 's',
         s: Array.isArray(styles) ? (styles[idx] ?? 5) : (styles ?? 5)
       }))
@@ -808,7 +762,6 @@
   }
 
   async function buildAndDownloadAnalyticsExcel(payload) {
-    // payload: { key, title, subject, school, teacher, dateStr, sourceType, studentsRows: [...], itemRows: [...] }
     const allRows = payload.studentsRows || [];
     if (!allRows.length) {
       if (window.NP?.toast) window.NP.toast('Chưa có dữ liệu điểm học sinh để xuất báo cáo Excel.', 'warn');
@@ -818,7 +771,6 @@
     const gradedRows = allRows.filter((r) => typeof r.total_score === 'number' && !isNaN(r.total_score));
     const overallStats = computeStats(gradedRows.map((r) => r.total_score));
 
-    // Nhóm theo từng lớp (giữ nguyên thứ tự STT gốc)
     const byClass = new Map();
     allRows.forEach((r) => {
       const cls = r.class_code || 'ChuaXepLop';
@@ -827,7 +779,6 @@
     });
     const classKeys = [...byClass.keys()].sort();
 
-    // Đối chiếu kỳ kiểm tra trước để đánh giá tiến bộ
     const prevSnap = findPreviousSnapshot(payload.key, payload.subject);
     const prevByStu = (prevSnap && prevSnap.byStudent) || {};
     const prevByCls = (prevSnap && prevSnap.byClassMean) || {};
@@ -844,15 +795,11 @@
     const itemRows = payload.itemRows || [];
     const diagLines = generateExamDiagnosis(overallStats, prevSnap, itemRows);
 
-    // Tạo 2 biểu đồ PNG sắc nét nhúng vào Sheet 1
     const histPng = renderHistogramChartPng(overallStats, payload.title);
     const classPng = renderClassCompareChartPng(classSummaries, overallStats.mean);
 
-    // ----------------------------------------------------------------
-    // SHEET 1: TỔNG QUAN, PHỔ ĐIỂM & ĐÁNH GIÁ ĐỀ THI
-    // ----------------------------------------------------------------
-    const s1Rows = [];
-    const s1Merges = [];
+    // SHEET 1: TỔNG QUAN & PHỔ ĐIỂM
+    const s1Rows = [], s1Merges = [];
     const pushMerged = (text, style, height = 24, endCol = 10) => {
       const rIdx = s1Rows.length + 1;
       const cells = [{ c: 0, v: text, t: 's', s: style }];
@@ -866,7 +813,6 @@
     pushMerged(`Môn: ${payload.subject || 'Vật lí'}  |  Giáo viên: ${payload.teacher || 'Đặng Ngọc Phú'}  |  Nguồn: ${payload.sourceType}  |  Ngày xuất: ${payload.dateStr}`, 2, 20, 10);
     s1Rows.push({ height: 10, cells: [] });
 
-    // Bảng 1: Chỉ số khảo thí tổng quan (Cột A-D) — để trống E-K nhúng Biểu đồ Phổ điểm
     pushMerged('I. CHỈ SỐ THỐNG KÊ KHẢO THÍ & XẾP LOẠI THÔNG TƯ 22', 3, 24, 3);
     s1Rows.push(makeRow(['Chỉ tiêu thống kê', 'Giá trị', 'Xếp loại (Thông tư 22)', 'Số HS / Tỷ lệ'], [4, 4, 4, 4], 24));
     const pStr = (cnt) => overallStats.n ? `${cnt} HS (${((cnt / overallStats.n) * 100).toFixed(1)}%)` : '0 HS';
@@ -881,7 +827,6 @@
 
     s1Rows.push({ height: 10, cells: [] });
 
-    // Bảng 2: Bảng tần số Phổ điểm 10 khoảng (Cột A-D)
     pushMerged('II. PHÂN BỐ PHỔ ĐIỂM CHI TIẾT (10 KHOẢNG)', 3, 24, 3);
     s1Rows.push(makeRow(['Khoảng điểm', 'Số lượng HS', 'Tỷ lệ %', 'Mức đánh giá'], [4, 4, 4, 4], 24));
     const binLabels = ['[0,0 – 1,0)', '[1,0 – 2,0)', '[2,0 – 3,0)', '[3,0 – 4,0)', '[4,0 – 5,0)', '[5,0 – 6,0)', '[6,0 – 7,0)', '[7,0 – 8,0)', '[8,0 – 9,0)', '[9,0 – 10,0]'];
@@ -893,40 +838,27 @@
 
     s1Rows.push({ height: 12, cells: [] });
 
-    // Bảng 3: So sánh giữa các lớp & Tiến bộ
     pushMerged('III. SO SÁNH KẾT QUẢ & TIẾN BỘ GIỮA CÁC LỚP', 3, 24, 10);
     s1Rows.push(makeRow(
       ['Lớp', 'Sĩ số', 'Đã chấm', 'Điểm TB', 'SD', 'Cao nhất', 'Thấp nhất', 'Tốt (≥8)', 'Đạt (≥5)', 'Chưa đạt', 'Δ So kỳ trước'],
-      [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4],
-      26
+      [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4], 26
     ));
     classSummaries.forEach((cs) => {
       const dStyle = cs.delta === null ? 6 : cs.delta > 0.05 ? 22 : cs.delta < -0.05 ? 23 : 24;
       s1Rows.push(makeRow(
-        [
-          cs.classCode, cs.rows.length, cs.stats.n, cs.stats.mean, cs.stats.sd,
-          cs.stats.max, cs.stats.min, cs.stats.tot, cs.stats.passRate, cs.stats.chuaDat,
-          cs.delta === null ? '—' : cs.delta
-        ],
+        [cs.classCode, cs.rows.length, cs.stats.n, cs.stats.mean, cs.stats.sd, cs.stats.max, cs.stats.min, cs.stats.tot, cs.stats.passRate, cs.stats.chuaDat, cs.delta === null ? '—' : cs.delta],
         [26, 7, 7, scoreStyleIdx(cs.stats.mean), 8, 11, 14, 15, 10, cs.stats.chuaDat > 0 ? 18 : 6, dStyle]
       ));
     });
-    // Dòng Tổng toàn khối
-    const overallDelta = (prevSnap && typeof prevSnap.overallMean === 'number' && overallStats.n)
-      ? r2(overallStats.mean - prevSnap.overallMean) : null;
+    const overallDelta = (prevSnap && typeof prevSnap.overallMean === 'number' && overallStats.n) ? r2(overallStats.mean - prevSnap.overallMean) : null;
     s1Rows.push(makeRow(
       ['TOÀN KHỐI', allRows.length, overallStats.n, overallStats.mean, overallStats.sd, overallStats.max, overallStats.min, overallStats.tot, overallStats.passRate, overallStats.chuaDat, overallDelta === null ? '—' : overallDelta],
-      [19, 21, 21, 20, 20, 20, 20, 21, 20, 21, overallDelta === null ? 21 : (overallDelta >= 0 ? 22 : 23)],
-      24
+      [19, 21, 21, 20, 20, 20, 20, 21, 20, 21, overallDelta === null ? 21 : (overallDelta >= 0 ? 22 : 23)], 24
     ));
 
     s1Rows.push({ height: 12, cells: [] });
-
-    // Bảng 4: Nhận định chuyên gia về chất lượng đề & tiến bộ học sinh
     pushMerged('IV. NHẬN ĐỊNH CHUYÊN GIA VỀ CHẤT LƯỢNG ĐỀ THI & KHUYẾN NGHỊ SƯ PHẠM', 3, 24, 10);
-    diagLines.forEach((line) => {
-      pushMerged(line, 25, 34, 10);
-    });
+    diagLines.forEach((line) => pushMerged(line, 25, 34, 10));
 
     const sheet1 = {
       name: 'TongQuan_PhoDiem',
@@ -943,11 +875,8 @@
       { fileName: 'chart_class.png', name: 'SoSanhCacLop', bytes: classPng, fromCol: 4, fromRow: 18, toCol: 11, toRow: 28 }
     ];
 
-    // ----------------------------------------------------------------
-    // SHEET 2: PHÂN TÍCH TỪNG CÂU HỎI (ITEM ANALYSIS)
-    // ----------------------------------------------------------------
-    const s2Rows = [];
-    const s2Merges = [];
+    // SHEET 2: PHÂN TÍCH TỪNG CÂU HỎI
+    const s2Rows = [], s2Merges = [];
     s2Rows.push({ height: 26, skipAutoFit: true, cells: [{ c: 0, v: `PHÂN TÍCH CHI TIẾT TỪNG CÂU HỎI — ${String(payload.title || '').toUpperCase()}`, t: 's', s: 1 }] });
     s2Merges.push('A1:I1');
     s2Rows.push(makeRow(['Phần', 'Câu hỏi', 'Lượt làm', 'Số đúng', 'Bỏ trống', 'Tỷ lệ đúng (P%)', 'Độ phân hóa (D)', 'Độ khó thực tế', 'Nhiễu chọn nhiều & Khuyến nghị'], [4, 4, 4, 4, 4, 4, 4, 4, 4], 26));
@@ -956,18 +885,14 @@
       itemRows.forEach((q, idx) => {
         const z = idx % 2 === 1;
         const pStyle = q.correctRate >= 0.75 ? 15 : q.correctRate < 0.4 ? 18 : 10;
-        const dStyle = q.dIndex >= 0.3 ? 15 : q.dIndex < 0.1 ? 18 : 8;
+        const dStyle = typeof q.dIndex === 'number' ? (q.dIndex >= 0.3 ? 15 : q.dIndex < 0.1 ? 18 : 8) : 6;
         s2Rows.push(makeRow(
-          [q.part, q.label, q.total, q.correct, q.blank, q.correctRate, q.dIndex, q.diffLabel, `${q.topDistractor !== '—' ? `Nhiễu: ${q.topDistractor} • ` : ''}${q.note}`],
+          [q.part, q.label, q.total, q.correct, q.blank, q.correctRate, q.dIndex === '' ? '—' : q.dIndex, q.diffLabel, `${q.topDistractor !== '—' ? `Nhiễu: ${q.topDistractor} • ` : ''}${q.note}`],
           [z ? 28 : 6, z ? 27 : 26, 7, 8, 7, pStyle, dStyle, q.correctRate < 0.4 ? 18 : 6, z ? 27 : 5]
         ));
       });
     } else {
-      s2Rows.push({
-        height: 30,
-        skipAutoFit: true,
-        cells: [{ c: 0, v: 'Chưa có dữ liệu chi tiết từng câu của kỳ này (khi chấm phiếu bằng Camera Pro v3.5, bảng phân tích câu hỏi sẽ tự động tổng hợp đầy đủ).', t: 's', s: 25 }]
-      });
+      s2Rows.push({ height: 30, skipAutoFit: true, cells: [{ c: 0, v: 'Chưa có bài nộp/chấm để tổng hợp phân tích chi tiết từng câu hỏi.', t: 's', s: 25 }] });
       s2Merges.push('A3:I3');
     }
 
@@ -975,19 +900,16 @@
       name: 'PhanTich_CauHoi',
       rows: s2Rows,
       merges: s2Merges,
-      colWidths: autoFitColWidths(s2Rows, [12, 16, 11, 11, 11, 16, 16, 15, 42]),
+      colWidths: autoFitColWidths(s2Rows, [12, 16, 11, 11, 11, 16, 16, 15, 44]),
       freezeRow: 2,
       landscape: true
     };
 
-    // ----------------------------------------------------------------
-    // SHEET 3: THEO DÕI TIẾN BỘ HỌC SINH (SO VỚI KỲ TRƯỚC)
-    // ----------------------------------------------------------------
-    const s3Rows = [];
-    const s3Merges = [];
+    // SHEET 3: THEO DÕI TIẾN BỘ HỌC SINH
+    const s3Rows = [], s3Merges = [];
     s3Rows.push({ height: 26, skipAutoFit: true, cells: [{ c: 0, v: `THEO DÕI TIẾN BỘ HỌC SINH${prevSnap ? ` (SO VỚI: ${prevSnap.title.toUpperCase()})` : ''}`, t: 's', s: 1 }] });
-    s3Merges.push('A1:H1');
-    s3Rows.push(makeRow(['Lớp', 'STT', 'Mã HS (vnEdu)', 'Họ và tên', 'Điểm kỳ trước', 'Điểm kỳ này', 'Chênh lệch (Δ)', 'Đánh giá tiến bộ'], [4, 4, 4, 4, 4, 4, 4, 4], 26));
+    s3Merges.push('A1:I1');
+    s3Rows.push(makeRow(['Lớp', 'STT', 'Mã HS (vnEdu)', 'SBD (8 số)', 'Họ và tên', 'Điểm kỳ trước', 'Điểm kỳ này', 'Chênh lệch (Δ)', 'Đánh giá tiến bộ'], [4, 4, 4, 4, 4, 4, 4, 4, 4], 26));
 
     const sortedAll = [...allRows].sort((a, b) =>
       String(a.class_code || '').localeCompare(String(b.class_code || '')) || ((a.order_index || 9999) - (b.order_index || 9999))
@@ -1004,15 +926,13 @@
         else if (delta <= -1.0) status = 'Sa sút rõ — cần kèm cặp';
         else if (delta <= -0.25) status = 'Giảm nhẹ — cần lưu ý';
         else status = 'Ổn định';
-      } else if (curScore === null) {
-        status = 'Chưa có điểm kỳ này';
-      }
+      } else if (curScore === null) status = 'Chưa có điểm kỳ này';
       const dStyle = delta === null ? 6 : delta >= 0.25 ? 22 : delta <= -0.25 ? 23 : 24;
       const stStyle = delta === null ? 6 : delta >= 0.25 ? 15 : delta <= -0.25 ? 18 : 16;
       const z = idx % 2 === 1;
       s3Rows.push(makeRow(
-        [r.class_code || '', r.order_index || '', r.vnedu_code || r.sbd || '', r.full_name || '', typeof prevScore === 'number' ? prevScore : '—', curScore !== null ? curScore : '—', delta !== null ? delta : '—', status],
-        [z ? 28 : 6, 7, z ? 28 : 6, z ? 27 : 5, typeof prevScore === 'number' ? 8 : 6, curScore !== null ? scoreStyleIdx(curScore) : 6, dStyle, stStyle]
+        [r.class_code || '', r.order_index || '', r.vnedu_code || '', r.sbd || '', r.full_name || '', typeof prevScore === 'number' ? prevScore : '—', curScore !== null ? curScore : '—', delta !== null ? delta : '—', status],
+        [z ? 28 : 6, 7, z ? 28 : 6, z ? 28 : 6, z ? 27 : 5, typeof prevScore === 'number' ? 8 : 6, curScore !== null ? scoreStyleIdx(curScore) : 6, dStyle, stStyle]
       ));
     });
 
@@ -1020,26 +940,22 @@
       name: 'TienBo_HocSinh',
       rows: s3Rows,
       merges: s3Merges,
-      colWidths: autoFitColWidths(s3Rows, [10, 7, 16, 26, 15, 14, 15, 25]),
+      colWidths: autoFitColWidths(s3Rows, [10, 7, 15, 13, 26, 14, 14, 14, 25]),
       freezeRow: 2,
       landscape: true
     };
 
-    // ----------------------------------------------------------------
-    // SHEET 4..N: BẢNG ĐIỂM TỪNG LỚP CHUẨN 100% THỨ TỰ STT VNEDU
-    // ----------------------------------------------------------------
+    // SHEET 4..N: BẢNG ĐIỂM TỪNG LỚP CHUẨN 100% STT VNEDU (ĐỦ MÃ VNEDU & SBD 8 SỐ)
     const classSheets = classSummaries.map((cs) => {
-      const rows = [];
-      const merges = [];
+      const rows = [], merges = [];
       rows.push({ height: 25, skipAutoFit: true, cells: [{ c: 0, v: `BẢNG ĐIỂM LỚP ${cs.classCode} — ${String(payload.title || '').toUpperCase()}`, t: 's', s: 1 }] });
-      merges.push('A1:N1');
+      merges.push('A1:O1');
       rows.push({ height: 19, skipAutoFit: true, cells: [{ c: 0, v: `Sĩ số: ${cs.rows.length} | Đã chấm: ${cs.stats.n} | Điểm TB: ${cs.stats.mean.toFixed(2)} | Tỷ lệ Đạt: ${(cs.stats.passRate * 100).toFixed(1)}% | Chuẩn 100% STT vnEdu`, t: 's', s: 2 }] });
-      merges.push('A2:N2');
+      merges.push('A2:O2');
 
       rows.push(makeRow(
-        ['STT', 'Mã HS (vnEdu)', 'Họ và tên đệm', 'Tên', 'Lớp', 'Mã đề', 'Điểm tổng', 'Phần I', 'Phần II', 'Phần III', 'Tự luận (P.IV)', 'Xếp loại', 'Δ Kỳ trước', 'Trạng thái / Ghi chú'],
-        [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4],
-        26
+        ['STT', 'Mã HS (vnEdu)', 'SBD (8 số)', 'Họ và tên đệm', 'Tên', 'Lớp', 'Mã đề', 'Điểm tổng', 'Phần I', 'Phần II', 'Phần III', 'Tự luận (P.IV)', 'Xếp loại', 'Δ Kỳ trước', 'Trạng thái / Ghi chú'],
+        [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4], 26
       ));
 
       cs.rows.forEach((r, idx) => {
@@ -1053,71 +969,45 @@
 
         rows.push(makeRow(
           [
-            r.order_index || (idx + 1),
-            r.vnedu_code || r.sbd || '',
-            r.last_name || '',
-            r.first_name || '',
-            r.class_code || cs.classCode,
-            r.exam_code || '',
+            r.order_index || (idx + 1), r.vnedu_code || '', r.sbd || '', r.last_name || '', r.first_name || '',
+            r.class_code || cs.classCode, r.exam_code || '',
             sc !== null ? sc : '',
             typeof r.score_p1 === 'number' ? r.score_p1 : '',
             typeof r.score_p2 === 'number' ? r.score_p2 : '',
             typeof r.score_p3 === 'number' ? r.score_p3 : '',
             typeof r.score_p4 === 'number' ? r.score_p4 : '',
-            rank,
-            delta !== null ? delta : '',
-            r.note || (sc !== null ? 'Đã chấm' : 'Chưa có bài')
+            rank, delta !== null ? delta : '', r.note || (sc !== null ? 'Đã chấm' : 'Chưa có bài')
           ],
           [
-            z ? 28 : 6,
-            z ? 28 : 6,
-            z ? 27 : 5,
-            z ? 27 : 26,
-            z ? 28 : 6,
-            z ? 28 : 6,
-            sc !== null ? scoreStyleIdx(sc) : 6,
-            8, 8, 8, 8,
-            rankStyleIdx(rank),
-            dStyle,
-            z ? 27 : 5
+            z ? 28 : 6, z ? 28 : 6, z ? 28 : 6, z ? 27 : 5, z ? 27 : 26,
+            z ? 28 : 6, z ? 28 : 6, sc !== null ? scoreStyleIdx(sc) : 6,
+            8, 8, 8, 8, rankStyleIdx(rank), dStyle, z ? 27 : 5
           ]
         ));
       });
 
-      // Dòng tổng kết lớp
       rows.push(makeRow(
-        ['TỔNG', `Đã chấm: ${cs.stats.n}/${cs.rows.length}`, `TB lớp: ${cs.stats.mean.toFixed(2)}`, `Đạt: ${(cs.stats.passRate * 100).toFixed(1)}%`, cs.classCode, '', cs.stats.mean, '', '', '', '', `Tốt: ${cs.stats.tot}`, cs.delta !== null ? cs.delta : '', `Cao: ${cs.stats.max} | Thấp: ${cs.stats.min}`],
-        [19, 19, 19, 19, 21, 19, 20, 19, 19, 19, 19, 21, cs.delta === null ? 19 : (cs.delta >= 0 ? 22 : 23), 19],
-        24
+        ['TỔNG', `Đã chấm: ${cs.stats.n}/${cs.rows.length}`, '', `TB lớp: ${cs.stats.mean.toFixed(2)}`, `Đạt: ${(cs.stats.passRate * 100).toFixed(1)}%`, cs.classCode, '', cs.stats.mean, '', '', '', '', `Tốt: ${cs.stats.tot}`, cs.delta !== null ? cs.delta : '', `Cao: ${cs.stats.max} | Thấp: ${cs.stats.min}`],
+        [19, 19, 19, 19, 19, 21, 19, 20, 19, 19, 19, 19, 21, cs.delta === null ? 19 : (cs.delta >= 0 ? 22 : 23), 19], 24
       ));
 
       return {
         name: cs.classCode,
-        rows,
-        merges,
-        colWidths: autoFitColWidths(rows, [6, 15, 22, 12, 8, 10, 12, 9, 9, 9, 13, 12, 12, 22]),
+        rows, merges,
+        colWidths: autoFitColWidths(rows, [6, 15, 13, 22, 12, 8, 9, 12, 9, 9, 9, 13, 12, 12, 22]),
         freezeRow: 3,
         landscape: true
       };
     });
 
-    // Lưu mốc lịch sử để so sánh tiến bộ ở kỳ tiếp theo
     const byStuMap = {};
-    gradedRows.forEach((r) => {
-      const k = r.vnedu_code || r.sbd || r.full_name;
-      if (k) byStuMap[k] = r.total_score;
-    });
+    gradedRows.forEach((r) => { const k = r.vnedu_code || r.sbd || r.full_name; if (k) byStuMap[k] = r.total_score; });
     const byClsMap = {};
     classSummaries.forEach((cs) => { if (cs.stats.n > 0) byClsMap[cs.classCode] = cs.stats.mean; });
     if (overallStats.n > 0) {
       saveSnapshotToHistory({
-        key: payload.key,
-        title: payload.title,
-        subject: payload.subject || 'Vật lí',
-        overallMean: overallStats.mean,
-        byClassMean: byClsMap,
-        byStudent: byStuMap,
-        savedAt: Date.now()
+        key: payload.key, title: payload.title, subject: payload.subject || 'Vật lí',
+        overallMean: overallStats.mean, byClassMean: byClsMap, byStudent: byStuMap, savedAt: Date.now()
       });
     }
 
@@ -1125,22 +1015,27 @@
     const cleanTitle = String(payload.title || 'BaoCao_KhaoThi')
       .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd')
       .replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48);
+    const fname = `BaoCao_PhanTich_${cleanTitle}.xlsx`;
 
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `BaoCao_PhanTich_${cleanTitle}.xlsx`;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 2000);
-
-    if (window.NP?.toast) {
-      window.NP.toast(`Đã xuất Báo cáo Excel Phân tích Giáo dục (${classSummaries.length} lớp + Phổ điểm + Phân tích câu hỏi)!`, 'success');
+    if (window.NP?.CV1239 && typeof window.NP.CV1239.shareOrDownloadFile === 'function') {
+      const res = await window.NP.CV1239.shareOrDownloadFile(blob, fname, `Báo cáo Excel ${payload.title}`);
+      if (res.downloaded && window.NP?.toast) {
+        window.NP.toast(`Đã xuất Báo cáo Excel Phân tích (${classSummaries.length} lớp + Phổ điểm + Phân tích câu hỏi)!`, 'success');
+      }
+    } else {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = fname;
+      document.body.appendChild(a); a.click();
+      setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 2000);
+      if (window.NP?.toast) {
+        window.NP.toast(`Đã xuất Báo cáo Excel Phân tích (${classSummaries.length} lớp + Phổ điểm + Phân tích câu hỏi)!`, 'success');
+      }
     }
   }
 
   // ===================================================================
-  // 7. CỔNG XUẤT CHO CHẤM PHIẾU CAMERA (OMR) & THI TRỰC TUYẾN (ONLINE)
+  // 7. CỔNG XUẤT CHO OMR (KHỚP ĐỊNH DANH KÉP) & THI ONLINE (CÓ PHÂN TÍCH CÂU)
   // ===================================================================
   function splitLastFirstName(fullName) {
     const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
@@ -1156,19 +1051,21 @@
       const students = omr ? await omr.getAllStudents() : (window.NP?.state?.students || []);
 
       const scanByStuId = new Map();
-      const scanByLast8 = new Map();
-      const orphanScans = [];
+      const scanByRosterId = new Map();
+      const scanByVnedu = new Map();
+      const scanByCode8 = new Map();
 
       scans.forEach((sc) => {
         if (sc.student_id) scanByStuId.set(String(sc.student_id), sc);
-        const sbd8 = String(sc.sbd || '').replace(/\D/g, '').slice(-8);
-        if (sbd8.length >= 6) scanByLast8.set(sbd8, sc);
+        if (sc.roster_student_id) scanByRosterId.set(String(sc.roster_student_id), sc);
+        const vn = digitsOnly(sc.vnedu_code);
+        if (vn) scanByVnedu.set(vn, sc);
+        const sbd8 = digitsOnly(sc.sbd).slice(-8);
+        if (sbd8.length >= 6) scanByCode8.set(sbd8, sc);
       });
 
       const usedScanIds = new Set();
       const mergedRows = [];
-
-      // Xác định danh sách lớp liên quan (nếu đã chấm em nào -> lấy đủ toàn bộ sĩ số các lớp có bài, hoặc toàn bộ lớp)
       const touchedClasses = new Set();
       scans.forEach((sc) => { if (sc.class_code) touchedClasses.add(sc.class_code); });
 
@@ -1177,39 +1074,48 @@
         : students;
 
       targetStudents.forEach((st) => {
-        const last8 = String(st.vnedu_code || '').replace(/\D/g, '').slice(-8);
-        const sc = scanByStuId.get(String(st.id)) || (last8 ? scanByLast8.get(last8) : null);
+        const vn = digitsOnly(st.vnedu_code);
+        const last8 = vn.slice(-8);
+        const sbdOwn = digitsOnly(st.exam_sbd).slice(-8);
+        const sc =
+          (st.id && scanByStuId.get(String(st.id))) ||
+          (st.roster_id && scanByRosterId.get(String(st.roster_id))) ||
+          (vn && scanByVnedu.get(vn)) ||
+          (sbdOwn && scanByCode8.get(sbdOwn)) ||
+          (last8 && scanByCode8.get(last8)) ||
+          null;
         if (sc) usedScanIds.add(sc.id);
+
         mergedRows.push({
           order_index: st.order_index,
-          vnedu_code: st.vnedu_code,
+          vnedu_code: vn,
+          sbd: sbdOwn || (sc ? digitsOnly(sc.sbd) : ''),
           last_name: st.last_name || splitLastFirstName(st.full_name).last,
           first_name: st.first_name || splitLastFirstName(st.full_name).first,
           full_name: st.full_name,
           class_code: st.class_code,
-          sbd: sc ? sc.sbd : last8,
           exam_code: sc ? sc.exam_code : '',
           total_score: sc ? Number(sc.total_score) : null,
           score_p1: sc ? Number(sc.score_p1) : null,
           score_p2: sc ? Number(sc.score_p2) : null,
           score_p3: sc ? Number(sc.score_p3) : null,
           score_p4: sc && sc.score_p4 != null ? Number(sc.score_p4) : null,
-          note: sc ? 'Đã chấm Camera' : 'Chưa chấm'
+          note: sc ? 'Đã chấm Camera' : (st.status_note || 'Chưa chấm')
         });
       });
 
-      // Các phiếu chưa khớp được vào danh sách lớp (quên tô SBD) -> xếp vào sheet riêng "ChuaKhớpSBD"
+      const orphanScans = [];
       scans.forEach((sc, i) => {
         if (!usedScanIds.has(sc.id)) {
           const sp = splitLastFirstName(sc.student_name);
           orphanScans.push({
             order_index: i + 1,
             vnedu_code: sc.vnedu_code || '',
+            sbd: sc.sbd || '',
             last_name: sp.last,
             first_name: sp.first,
             full_name: sc.student_name || `SBD ${sc.sbd || 'Trống'}`,
             class_code: sc.class_code || 'ChuaKhopSBD',
-            sbd: sc.sbd || '',
             exam_code: sc.exam_code || '',
             total_score: Number(sc.total_score),
             score_p1: Number(sc.score_p1),
@@ -1221,20 +1127,17 @@
         }
       });
 
-      const allFinal = [...mergedRows, ...orphanScans];
-      const itemRows = buildItemAnalysisFromOmrScans(scans);
       const u = window.NP?.state?.session?.user || {};
-
       await buildAndDownloadAnalyticsExcel({
         key: `omr_${sess.id || sess.title}`,
         title: sess.title || 'Kỳ chấm phiếu CV 1239',
-        subject: sess.subject || u.subject || 'Vật lí',
+        subject: sess.subject || u.subject_specialty || 'Vật lí',
         school: u.school_name || window.NP?.CONFIG?.SCHOOL_NAME || 'TRƯỜNG THPT CHU VĂN AN A',
         teacher: u.full_name || 'Đặng Ngọc Phú',
         dateStr: new Date().toLocaleDateString('vi-VN'),
         sourceType: 'Chấm phiếu Camera (OMR CV 1239)',
-        studentsRows: allFinal,
-        itemRows
+        studentsRows: [...mergedRows, ...orphanScans],
+        itemRows: buildItemAnalysisFromOmrScans(scans)
       });
     } catch (err) {
       if (window.NP?.toast) window.NP.toast('Lỗi xuất Excel Phân tích: ' + err.message, 'error');
@@ -1250,17 +1153,33 @@
         return;
       }
 
+      if (window.NP?.toast) window.NP.toast('Đang tổng hợp dữ liệu & biểu đồ phân tích Online...', 'info');
+
+      let rawItems = ONLINE_CACHE.itemsByExamId[String(ex.id)] || null;
+      if (!rawItems && window.NP?.rpc && window.NP?.state?.session?.token) {
+        try {
+          const aRes = await window.NP.rpc('rpc_teacher_get_item_analysis', {
+            p_token: window.NP.state.session.token,
+            p_exam_id: ex.id
+          });
+          rawItems = (aRes && aRes.items) || [];
+        } catch (e) { rawItems = []; }
+      }
+
+      const rosterByVn = window.NP?.Roster?.state?.byVneduFull || null;
       const mapped = rows.map((r) => {
         const sc = r.section_scores || {};
         const done = ['submitted', 'graded', 'force_submitted'].includes(r.attempt_status);
+        const vn = digitsOnly(r.vnedu_code);
+        const sbd = digitsOnly(r.exam_sbd) || (rosterByVn && vn ? (rosterByVn.get(vn)?.exam_sbd || '') : '');
         return {
           order_index: r.order_index,
-          vnedu_code: r.vnedu_code,
+          vnedu_code: vn,
+          sbd,
           last_name: r.last_name,
           first_name: r.first_name,
           full_name: r.full_name,
           class_code: r.class_code,
-          sbd: String(r.vnedu_code || '').slice(-8),
           exam_code: ex.short_code || '',
           total_score: done && r.total_score !== null ? Number(r.total_score) : null,
           score_p1: sc['1'] !== undefined ? Number(sc['1']) : null,
@@ -1281,7 +1200,7 @@
         dateStr: new Date().toLocaleDateString('vi-VN'),
         sourceType: 'Thi trực tuyến Online',
         studentsRows: mapped,
-        itemRows: []
+        itemRows: buildItemAnalysisFromOnlineItems(rawItems)
       });
     } catch (err) {
       if (window.NP?.toast) window.NP.toast('Lỗi xuất Excel Phân tích: ' + err.message, 'error');
@@ -1289,39 +1208,32 @@
   }
 
   // ===================================================================
-  // 8. GẮN NÚT "EXCEL PHÂN TÍCH PRO" VÀO GIÁM THỊ & CHẤM CAMERA
+  // 8. GẮN NÚT "EXCEL PHÂN TÍCH PRO" ĐÚNG ID Ở GIÁM THỊ & HỘP THOẠI EXCEL
   // ===================================================================
   function injectAnalyticsButton() {
-    // 1. Gắn cạnh nút "Xuất Excel chuẩn vnEdu" trong Giám thị & Bảng điểm
-    const monBtn = document.getElementById('btn-mon-export-excel');
+    // 1. Nút trên thanh công cụ chính màn Giám thị (#btn-mon-excel-bulk)
+    const monBtn = document.getElementById('btn-mon-excel-bulk') || document.getElementById('btn-mon-export-excel');
     if (monBtn && !document.getElementById('v35-btn-mon-excel-pro')) {
       const proBtn = document.createElement('button');
       proBtn.id = 'v35-btn-mon-excel-pro';
       proBtn.type = 'button';
       proBtn.className = 'btn btn-soft btn-sm';
-      proBtn.title = 'Xuất Excel định dạng đẹp kèm Biểu đồ Phổ điểm, Đánh giá Đề & Tiến bộ học sinh';
-      proBtn.textContent = '📊 Excel Phân tích Pro';
+      proBtn.title = 'Xuất Excel định dạng đẹp kèm Biểu đồ Phổ điểm, Phân tích câu hỏi & Tiến bộ học sinh';
+      proBtn.innerHTML = `${window.NP?.icon ? window.NP.icon('chart', 'ico-sm') : ''} Excel Phân tích Pro`;
       proBtn.onclick = exportOnlineAnalyticsExcel;
       monBtn.parentNode.insertBefore(proBtn, monBtn.nextSibling);
     }
 
-    // 2. Gắn cạnh nút xuất Excel trong tab "Xuất kết quả" của OMR (nếu có)
-    if (window.NP?.state?.teacherTab === 'omr') {
-      const omrExpBtns = [...document.querySelectorAll('main button, .main-content button')];
-      const legacyExcel = omrExpBtns.find((b) =>
-        b.id !== 'v35-hub-excel-pro' &&
-        b.id !== 'v35-omr-excel-pro-btn' &&
-        /xuất excel/i.test(b.textContent || '')
-      );
-      if (legacyExcel && !document.getElementById('v35-omr-excel-pro-btn')) {
-        const pro = document.createElement('button');
-        pro.id = 'v35-omr-excel-pro-btn';
-        pro.type = 'button';
-        pro.className = 'btn btn-primary btn-sm';
-        pro.textContent = '📊 Xuất Excel Phân tích + Biểu đồ (v3.5)';
-        pro.onclick = exportOmrAnalyticsExcel;
-        legacyExcel.parentNode.insertBefore(pro, legacyExcel);
-      }
+    // 2. Nút trong hộp thoại "Xuất Bảng điểm Excel" (#btn-go-xls-exp)
+    const modalXlsBtn = document.getElementById('btn-go-xls-exp');
+    if (modalXlsBtn && !document.getElementById('v4-btn-modal-xls-pro')) {
+      const mBtn = document.createElement('button');
+      mBtn.id = 'v4-btn-modal-xls-pro';
+      mBtn.type = 'button';
+      mBtn.className = 'btn btn-soft btn-sm';
+      mBtn.innerHTML = `${window.NP?.icon ? window.NP.icon('chart', 'ico-sm') : ''} Excel Phân tích + Biểu đồ`;
+      mBtn.onclick = () => { if (window.NP?.closeModal) window.NP.closeModal(); exportOnlineAnalyticsExcel(); };
+      modalXlsBtn.parentNode.insertBefore(mBtn, modalXlsBtn);
     }
   }
 
@@ -1332,12 +1244,12 @@
       hookMonitorRpc();
       injectAnalyticsButton();
     });
-    obs.observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
+    obs.observe(document.body, { childList: true, subtree: true });
   }
 
   window.NP_V35_EXCEL = {
     __loaded: true,
-    version: '3.5',
+    version: '4.0',
     exportOmrAnalyticsExcel,
     exportOnlineAnalyticsExcel,
     buildAndDownloadAnalyticsExcel
