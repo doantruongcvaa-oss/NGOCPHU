@@ -1,5 +1,5 @@
 // NGỌC PHÚ PHYSICS — v4.3: sw.js (PWA chuẩn Android / iOS / Desktop)
-const CACHE_NAME = 'np-physics-v43';
+const CACHE_NAME = 'np-physics-v44';
 const CORE_ASSETS = [
   './',
   './index.html',
