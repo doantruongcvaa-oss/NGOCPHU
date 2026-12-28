@@ -221,23 +221,24 @@ body { padding-bottom: 38px !important; }
 
 /* ---------- 2. LOGO NGỌC PHÚ LỚN, SẮC NÉT TRÊN MỌI MÀN HÌNH ---------- */
 .topbar-logo {
-  width: 44px !important;
-  height: 44px !important;
+  width: 46px !important;
+  height: 46px !important;
   padding: 0 !important;
-  background: transparent !important;
-  border: none !important;
-  box-shadow: 0 4px 12px rgba(7, 164, 181, 0.28) !important;
-  border-radius: 12px !important;
+  background: #0F2A3F !important;
+  border: 1.5px solid rgba(235, 198, 108, 0.55) !important;
+  box-shadow: 0 3px 10px rgba(15, 42, 63, 0.28) !important;
+  border-radius: 50% !important;
   overflow: hidden !important;
   flex-shrink: 0 !important;
 }
 .brand-logo-box {
-  width: 68px !important;
-  height: 68px !important;
+  width: 76px !important;
+  height: 76px !important;
   padding: 0 !important;
-  background: transparent !important;
-  border-radius: 17px !important;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28) !important;
+  background: #0F2A3F !important;
+  border: 2px solid rgba(235, 198, 108, 0.65) !important;
+  border-radius: 50% !important;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34) !important;
   overflow: hidden !important;
 }
 .np-brand-ico {
@@ -358,7 +359,7 @@ body { padding-bottom: 38px !important; }
 @media (max-width: 860px) {
   .topbar, header.topbar, .app-header { padding: 0 9px !important; height: 56px !important; min-height: 56px !important; max-height: 56px !important; }
   #btn-toggle-sidebar { display: inline-flex !important; width: 34px !important; height: 34px !important; border-radius: 9px !important; flex-shrink: 0 !important; }
-  .topbar-logo { width: 38px !important; height: 38px !important; border-radius: 10px !important; }
+  .topbar-logo { width: 40px !important; height: 40px !important; border-radius: 50% !important; }
   .topbar-title { font-size: 14px !important; }
   .topbar-subtitle { font-size: 10px !important; }
   .v35-hide-mobile, .v4-pwa-btn span { display: none !important; }
