@@ -1,5 +1,5 @@
 // =====================================================================
-// NGỌC PHÚ PHYSICS — v35-ui.js (v4.7 Pro — Super-App Minimal-Tap Final)
+// NGỌC PHÚ PHYSICS — v35-ui.js (v4.8 Pro — Super-App Minimal-Tap Final)
 // 1. Màn hình Chọn 6 Phong cách Giao diện Xem thử Trực tiếp (lần đầu)
 // 2. Dải Trạng thái & 3 Nút tắt nhanh dưới Header:
 //    [• Trực tuyến | Giỏ chờ (n) | 1045 HS] ↔ [In phiếu | Dọn rác | Duyệt GV (n)]
@@ -80,6 +80,146 @@
     if (c.vibrate && window.NP?.OMR?.vibrateFeedback) window.NP.OMR.vibrateFeedback('success');
   }
   function getSoundMode(c) { return (c.beep && c.vibrate) ? 'both' : (!c.beep && c.vibrate) ? 'vibrate' : 'off'; }
+
+
+  // ===================================================================
+  // 0. HỆ THỐNG TỰ PHÁT HIỆN & THÔNG BÁO CẬP NHẬT ỨNG DỤNG (v4.8 Pro)
+  //    - Tự kiểm tra khi mở App, khi quay lại App từ nền & mỗi 15 phút
+  //    - Kết hợp Badge số "1" đỏ/cam kiểu iOS trên Cài đặt + Thanh nổi 1 chạm
+  //    - Tuyệt đối KHÔNG tự reload làm gián đoạn lúc đang thi hoặc chấm Camera
+  // ===================================================================
+  const UPD_STATE = {
+    available: false,
+    remoteVer: '',
+    notes: '',
+    bannerDismissed: false,
+    lastCheckAt: 0,
+    checking: false
+  };
+
+  function normVerNum(v) {
+    const m = String(v || '').match(/(\d+)\.(\d+)/);
+    return m ? (parseInt(m[1], 10) * 100 + parseInt(m[2], 10)) : 0;
+  }
+
+  function isBusyExamOrCam() {
+    return !!document.querySelector('#exam-room-paper, #omr-fs-overlay') || document.body.classList.contains('v35-omr-fullscreen');
+  }
+
+  async function applyAppUpdateNow() {
+    window.NP?.toast?.('Đang cập nhật phiên bản mới nhất...', 'info');
+    try {
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg) {
+          if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          await reg.update().catch(() => {});
+        }
+      }
+      if ('caches' in window) {
+        const ks = await caches.keys();
+        await Promise.all(ks.map((k) => caches.delete(k)));
+      }
+    } catch (e) {}
+    const cleanUrl = location.pathname + '?upd=' + Date.now() + (location.hash || '');
+    setTimeout(() => { location.replace(cleanUrl); }, 300);
+  }
+
+  function renderUpdateIndicators() {
+    const hasUpd = UPD_STATE.available;
+
+    // 1. Gắn huy hiệu số "1" kiểu iOS lên bánh răng Cài đặt (Bottom Dock) & Avatar góc trên phải
+    const targets = [
+      document.getElementById('v45-dock-settings'),
+      document.querySelector('.topbar .user-pill')
+    ].filter(Boolean);
+
+    targets.forEach((el) => {
+      let b = el.querySelector('.v48-ios-badge');
+      if (hasUpd) {
+        if (!b) {
+          b = document.createElement('span');
+          b.className = 'v48-ios-badge';
+          b.textContent = '1';
+          el.appendChild(b);
+        }
+      } else if (b) {
+        b.remove();
+      }
+    });
+
+    // 2. Thanh thông báo nổi 1 chạm (ẩn tự động khi đang thi hoặc đang bật Camera OMR)
+    let banner = document.getElementById('v48-upd-banner');
+    if (!hasUpd || UPD_STATE.bannerDismissed || isBusyExamOrCam() || document.querySelector('.login-page')) {
+      if (banner) banner.remove();
+      return;
+    }
+
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'v48-upd-banner';
+      banner.className = 'v48-upd-banner no-print';
+      banner.innerHTML = `
+        <span class="v48-upd-dot">${SVG.refresh}</span>
+        <div class="v48-upd-txt">
+          <strong>Đã có bản cập nhật mới (${window.NP ? window.NP.esc(UPD_STATE.remoteVer || 'Mới') : 'Mới'})</strong>
+          <span>${window.NP ? window.NP.esc(UPD_STATE.notes || 'Bấm để nâng cấp nhanh trong 2 giây, không mất dữ liệu') : 'Bấm để nâng cấp nhanh trong 2 giây'}</span>
+        </div>
+        <button type="button" class="v48-upd-go" id="v48-upd-now">Cập nhật</button>
+        <button type="button" class="v48-upd-x" id="v48-upd-later" title="Để sau (vẫn giữ số 1 ở Cài đặt)">×</button>
+      `;
+      document.body.appendChild(banner);
+      banner.querySelector('#v48-upd-now').onclick = applyAppUpdateNow;
+      banner.querySelector('#v48-upd-later').onclick = () => {
+        UPD_STATE.bannerDismissed = true;
+        banner.remove();
+      };
+    }
+  }
+
+  async function checkForAppUpdate(force = false) {
+    if (UPD_STATE.checking) return UPD_STATE.available;
+    if (navigator.onLine === false) return false;
+    const now = Date.now();
+    if (!force && (now - UPD_STATE.lastCheckAt) < 60000) return UPD_STATE.available;
+    UPD_STATE.checking = true;
+    UPD_STATE.lastCheckAt = now;
+
+    try {
+      const localVerStr = window.NP?.CONFIG?.APP_VERSION || 'v4.8';
+      const localNum = normVerNum(localVerStr);
+
+      // Cách 1: Kiểm tra tệp version.json trực tiếp từ máy chủ (không qua cache)
+      const resp = await fetch('./version.json?t=' + now, { cache: 'no-store' });
+      if (resp && resp.ok) {
+        const info = await resp.json();
+        const remoteVerStr = info.version || '';
+        const remoteNum = normVerNum(remoteVerStr);
+        if (remoteNum > localNum) {
+          UPD_STATE.available = true;
+          UPD_STATE.remoteVer = remoteVerStr;
+          UPD_STATE.notes = info.notes || 'Đã có cải tiến giao diện & hiệu năng mới.';
+        }
+      }
+
+      // Cách 2: Kiểm tra Service Worker mới đang chờ kích hoạt
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg) {
+          reg.update().catch(() => {});
+          if (reg.waiting && !UPD_STATE.available) {
+            UPD_STATE.available = true;
+            UPD_STATE.remoteVer = 'Mới';
+            UPD_STATE.notes = 'Bản nâng cấp đã tải sẵn, chạm để áp dụng ngay.';
+          }
+        }
+      }
+    } catch (e) {} finally {
+      UPD_STATE.checking = false;
+      renderUpdateIndicators();
+    }
+    return UPD_STATE.available;
+  }
 
   // ===================================================================
   // 1. DẢI TRẠNG THÁI & 3 NÚT TẮT NHANH DƯỚI HEADER (SUPER-APP RIBBON)
@@ -275,7 +415,7 @@
             <button type="button" class="v45-set-row" id="v45-s-prof"><span class="v45-set-ico">${SVG.settings}</span><span class="v45-set-txt"><strong>Hồ sơ, Google Drive &amp; Sheets</strong><span>Thông tin đầu đề &amp; đồng bộ điểm</span></span><span class="v45-set-arr">›</span></button>
             <button type="button" class="v45-set-row" id="v45-s-clean"><span class="v45-set-ico">${SVG.trash}</span><span class="v45-set-txt"><strong>Dọn dữ liệu &amp; Bộ nhớ tạm</strong><span>Giải phóng dung lượng máy</span></span><span class="v45-set-arr">›</span></button>` : ''}
           <button type="button" class="v45-set-row" id="v45-s-guide"><span class="v45-set-ico">${SVG.book}</span><span class="v45-set-txt"><strong>Hướng dẫn nhanh &amp; In phiếu</strong><span>Tóm tắt 3 bước thao tác</span></span><span class="v45-set-arr">›</span></button>
-          <button type="button" class="v45-set-row" id="v45-s-update"><span class="v45-set-ico">${SVG.refresh}</span><span class="v45-set-txt"><strong>Cập nhật &amp; Cài ứng dụng (v4.7)</strong><span>Tải bản mới / Thêm ra màn hình chính</span></span><span class="v45-set-arr">›</span></button>
+          <button type="button" class="v45-set-row" id="v45-s-update" style="${UPD_STATE.available ? 'background:rgba(249,115,22,0.10);' : ''}"><span class="v45-set-ico" style="${UPD_STATE.available ? 'background:#F97316;color:#fff;' : ''}">${SVG.refresh}</span><span class="v45-set-txt"><strong>${UPD_STATE.available ? `Cập nhật ngay (${window.NP ? window.NP.esc(UPD_STATE.remoteVer) : 'Mới'})` : 'Kiểm tra cập nhật &amp; Cài App (v4.8)'}</strong><span>${UPD_STATE.available ? (window.NP ? window.NP.esc(UPD_STATE.notes) : 'Chạm để nâng cấp ngay trong 2 giây') : 'Kiểm tra bản mới / Thêm ra màn hình chính'}</span></span>${UPD_STATE.available ? '<span class="v48-set-upd-pill">Mới</span>' : ''}<span class="v45-set-arr">›</span></button>
           <button type="button" class="v45-set-row" id="v45-s-info"><span class="v45-set-ico">${SVG.info}</span><span class="v45-set-txt"><strong>Thông tin Hệ thống &amp; Bản quyền</strong><span>Đặng Ngọc Phú • THPT Chu Văn An A</span></span><span class="v45-set-arr">›</span></button>
           <button type="button" class="v45-set-logout" id="v45-s-out">${SVG.logout}<span>Đăng xuất khỏi thiết bị</span></button>
         </div>
@@ -309,10 +449,15 @@
     bd.querySelector('#v45-s-guide').onclick = () => { close(); openQuickGuideModal(); };
     bd.querySelector('#v45-s-update').onclick = async () => {
       close();
+      if (UPD_STATE.available) return applyAppUpdateNow();
       if (window.__NP_INSTALL_PROMPT__ && window.NP?.promptInstallPwa) return window.NP.promptInstallPwa();
-      try { if ('caches' in window) { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } } catch (e) {}
-      window.NP?.toast?.('Đang tải phiên bản mới nhất...', 'info');
-      setTimeout(() => location.reload(), 450);
+      window.NP?.toast?.('Đang kiểm tra bản cập nhật mới...', 'info');
+      const found = await checkForAppUpdate(true);
+      if (found) applyAppUpdateNow();
+      else {
+        window.NP?.toast?.('Bạn đang dùng phiên bản mới nhất (v4.8). Đang làm mới bộ đệm...', 'success');
+        applyAppUpdateNow();
+      }
     };
     bd.querySelector('#v45-s-info').onclick = () => { close(); window.NP?.openCopyrightModal?.(); };
     bd.querySelector('#v45-s-out').onclick = () => { close(); window.NP?.logout?.(); };
@@ -627,6 +772,7 @@
     ensureQuickStrip();
     enhancePageHeaderBackAndLayouts();
     ensureBottomDock();
+    renderUpdateIndicators();
     ensureInlineCopyright();
     optimizeMobileLogin();
     ensureThumbDock();
@@ -644,10 +790,16 @@
       window.NP.goBackSmart = goBackSmart;
       window.NP.openSettingsModal = openSettingsModal;
       window.NP.openThemePicker = () => openThemePickerOverlay(false);
+      window.NP.checkForAppUpdate = checkForAppUpdate;
+      window.NP.applyAppUpdateNow = applyAppUpdateNow;
     }
     applyAll();
 
-    window.addEventListener('online', ensureQuickStrip);
+    window.addEventListener('online', () => { ensureQuickStrip(); checkForAppUpdate(false); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkForAppUpdate(false); });
+    window.addEventListener('focus', () => checkForAppUpdate(false));
+    setTimeout(() => checkForAppUpdate(true), 2500);
+    setInterval(() => checkForAppUpdate(false), 15 * 60 * 1000);
     window.addEventListener('offline', ensureQuickStrip);
     window.addEventListener('np:omr-offline-changed', ensureQuickStrip);
     window.addEventListener('np:admin-pending-updated', ensureQuickStrip);
@@ -655,14 +807,14 @@
     const obs = new MutationObserver((mutations) => {
       for (const m of mutations) {
         const t = m.target;
-        if (t?.closest?.('#v4-thumb-dock, #v45-bottom-dock, #v46-quick-strip, #v47-inline-copyright, #v45-set-backdrop, #v45-theme-overlay, #v35-print-iframe, #global-copyright-footer, .toast-container')) return;
+        if (t?.closest?.('#v4-thumb-dock, #v45-bottom-dock, #v46-quick-strip, #v47-inline-copyright, #v48-upd-banner, #v45-set-backdrop, #v45-theme-overlay, #v35-print-iframe, #global-copyright-footer, .toast-container')) return;
       }
       scheduleApply();
     });
     obs.observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
   }
 
-  window.NP_V35 = { __loaded: true, version: '4.7', applyAll, goBackSmart, openSettingsModal, openThemePickerOverlay, printHtmlClean, syncThemeUi: applyTheme, syncCustomDockHtml() {} };
+  window.NP_V35 = { __loaded: true, version: '4.8', applyAll, goBackSmart, openSettingsModal, openThemePickerOverlay, printHtmlClean, syncThemeUi: applyTheme, syncCustomDockHtml() {} };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();
