@@ -3,25 +3,25 @@
   "name": "NGỌC PHÚ PHYSICS — Khảo thí Thông minh",
   "short_name": "Ngọc Phú Physics",
   "description": "Thi trực tuyến, đảo đề Word & chấm phiếu Camera OMR",
-  "start_url": "./",
+  "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#F4F9FB",
+  "background_color": "#073A54",
   "theme_color": "#07A4B5",
   "lang": "vi",
   "icons": [
     {
-      "src": "./icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "./icon-512.png",
+      "src": "./logo.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "./logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
