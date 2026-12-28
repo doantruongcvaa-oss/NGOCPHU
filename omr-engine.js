@@ -1,181 +1,192 @@
 // =====================================================================
-// THẦY PHÚ VẬT LÝ — omr-engine.js (v3.6 — GLOBAL QUAD MATCHER PRO)
-// Lõi Thị Giác Máy Tính OMR Chuẩn QM 2025 - CV 1239 (Tốc độ ~25ms/khung)
-// Đột phá v3.6:
-// - Chống ám màu giấy (giấy xanh/vàng/đèn yếu) bằng kênh Max-RGB + kéo giãn
-//   tương phản phân vị p3..p97 & cân bằng trắng thích nghi khi đọc ô tô
-// - Bắt chuẩn cả mốc vuông đen đặc lẫn mốc tròn Bullseye sát mép bàn tối
-// - Quét đa ứng viên toàn khung hình (Top-8 mỗi góc) + Ghép tổ hợp tứ giác
-//   khớp chuẩn tỷ lệ CV 1239 (1 : 1.410), tự dự phòng quét toàn ảnh khi lệch
-// - Điều khiển Camera sau 1x, Flash, Wake Lock, Tiếng bíp iOS & SBD 8 số vnEdu
+// NGỌC PHÚ PHYSICS — v4.0: omr-engine.js (BƯỚC 3.2)
+// Lõi Thị Giác Máy Tính OMR Chuẩn QM 2025 - CV 1239 (~25ms/khung)
+// - 4 Khóa chống chấm ảo: bắt chuẩn cả góc Bullseye & góc vuông đen đặc
+//   (phiếu xanh/trắng), yêu cầu diện tích phiếu thật + hậu kiểm 5/8 mốc
+//   vuông nội bộ; kiểm tra Mã đề hợp lệ; định danh kép SBD 8 số / vnEdu
+// - Quy tắc TÔ ĐÚP = 0 ĐIỂM TUYỆT ĐỐI cho cả Phần I, II và Phần III
+// - Đồ họa vòng tròn rỗng sắc nét + dấu X đỏ tô đúp + khoanh lưới Mã đề,
+//   SBD, Phần III + chi tiết Phần II (P2: 2/4; 3/4 = 1.25)
+// - Kho ảnh 2 tầng bền vững (IndexedDB Persist + Supabase Storage nền)
+//   & Tự tái dựng phiếu kết quả A4 dự phòng nếu thiếu ảnh gốc
 // =====================================================================
 
 (function () {
   const NP = window.NP;
   if (!NP) return;
 
-  const SCALE = 2; // 595 x 842 pt -> 1190 x 1684 px
-  const WARP_W = 595 * SCALE;
-  const WARP_H = 842 * SCALE;
+  const SCALE = 2;
+  const WARP_W = 595 * SCALE; // 1190
+  const WARP_H = 842 * SCALE; // 1684
 
-  // Vùng đệm tái sử dụng chống nóng máy & tràn RAM
   const POOL = {
-    detCanvas: null,
-    detCtx: null,
-    warpCanvas: null,
-    warpCtx: null,
-    warpImg: null,
-    annotateCanvas: null,
-    annotateCtx: null,
-    cropCanvas: null,
-    cropCtx: null,
-    grayBuf: null,
-    integralBuf: null,
-    grayLen: 0,
-    integralLen: 0
+    detC: null, detX: null, warpC: null, warpX: null, warpImg: null,
+    annC: null, annX: null, cropC: null, cropX: null,
+    gray: null, integ: null, gLen: 0, iLen: 0
   };
 
-  function getReusableBuffers(w, h) {
-    const gLen = w * h;
-    const iLen = (w + 1) * (h + 1);
-    if (!POOL.grayBuf || POOL.grayLen < gLen) {
-      POOL.grayBuf = new Uint8Array(gLen);
-      POOL.grayLen = gLen;
-    }
-    if (!POOL.integralBuf || POOL.integralLen < iLen) {
-      POOL.integralBuf = new Int32Array(iLen);
-      POOL.integralLen = iLen;
-    }
-    return {
-      gray: POOL.grayBuf.subarray(0, gLen),
-      integral: POOL.integralBuf.subarray(0, iLen)
-    };
+  function getBuffers(w, h) {
+    const gL = w * h, iL = (w + 1) * (h + 1);
+    if (!POOL.gray || POOL.gLen < gL) { POOL.gray = new Uint8Array(gL); POOL.gLen = gL; }
+    if (!POOL.integ || POOL.iLen < iL) { POOL.integ = new Int32Array(iL); POOL.iLen = iL; }
+    return { gray: POOL.gray.subarray(0, gL), integral: POOL.integ.subarray(0, iL) };
   }
 
-  function getDetCanvas(w, h) {
-    if (!POOL.detCanvas) {
-      POOL.detCanvas = document.createElement('canvas');
-      POOL.detCtx = POOL.detCanvas.getContext('2d', { willReadFrequently: true });
+  function getCanvas(keyC, keyX, w, h, readFreq) {
+    if (!POOL[keyC]) {
+      POOL[keyC] = document.createElement('canvas');
+      POOL[keyX] = POOL[keyC].getContext('2d', readFreq ? { willReadFrequently: true } : undefined);
     }
-    if (POOL.detCanvas.width !== w || POOL.detCanvas.height !== h) {
-      POOL.detCanvas.width = w;
-      POOL.detCanvas.height = h;
+    if (POOL[keyC].width !== w || POOL[keyC].height !== h) {
+      POOL[keyC].width = w; POOL[keyC].height = h;
+      if (keyC === 'warpC') POOL.warpImg = POOL[keyX].createImageData(w, h);
     }
-    return { canvas: POOL.detCanvas, ctx: POOL.detCtx };
-  }
-
-  function getWarpCanvas() {
-    if (!POOL.warpCanvas) {
-      POOL.warpCanvas = document.createElement('canvas');
-      POOL.warpCanvas.width = WARP_W;
-      POOL.warpCanvas.height = WARP_H;
-      POOL.warpCtx = POOL.warpCanvas.getContext('2d', { willReadFrequently: true });
-      POOL.warpImg = POOL.warpCtx.createImageData(WARP_W, WARP_H);
-    }
-    return { canvas: POOL.warpCanvas, ctx: POOL.warpCtx, img: POOL.warpImg };
-  }
-
-  function getAnnotateCanvas() {
-    if (!POOL.annotateCanvas) {
-      POOL.annotateCanvas = document.createElement('canvas');
-      POOL.annotateCanvas.width = WARP_W;
-      POOL.annotateCanvas.height = WARP_H;
-      POOL.annotateCtx = POOL.annotateCanvas.getContext('2d');
-    }
-    return { canvas: POOL.annotateCanvas, ctx: POOL.annotateCtx };
-  }
-
-  function getCropCanvas(w, h) {
-    if (!POOL.cropCanvas) {
-      POOL.cropCanvas = document.createElement('canvas');
-      POOL.cropCtx = POOL.cropCanvas.getContext('2d');
-    }
-    if (POOL.cropCanvas.width !== w || POOL.cropCanvas.height !== h) {
-      POOL.cropCanvas.width = w;
-      POOL.cropCanvas.height = h;
-    }
-    return { canvas: POOL.cropCanvas, ctx: POOL.cropCtx };
+    return { canvas: POOL[keyC], ctx: POOL[keyX], img: keyC === 'warpC' ? POOL.warpImg : null };
   }
 
   // ===================================================================
-  // 1. KHO ẢNH CỤC BỘ INDEXEDDB
+  // 1. KHO ẢNH 2 TẦNG BỀN VỮNG (INDEXEDDB PERSIST + SUPABASE STORAGE)
   // ===================================================================
+  let persistAsked = false;
+  function askPersist() {
+    if (persistAsked) return;
+    persistAsked = true;
+    try { if (navigator.storage?.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
+  }
+
+  function dataUrlToBlob(dataUrl) {
+    const parts = String(dataUrl || '').split(',');
+    const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'image/jpeg';
+    const bin = atob(parts[1] || '');
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: mime });
+  }
+
+  async function urlToDataUrl(url) {
+    if (!url) return '';
+    if (url.startsWith('data:')) return url;
+    try {
+      const resp = await fetch(url, { mode: 'cors' });
+      if (!resp.ok) return '';
+      const blob = await resp.blob();
+      return await new Promise((res) => {
+        const rd = new FileReader();
+        rd.onload = () => res(String(rd.result || ''));
+        rd.onerror = () => res('');
+        rd.readAsDataURL(blob);
+      });
+    } catch (e) { return ''; }
+  }
+
   const ImageVault = {
     DB_NAME: 'np_omr_images_v3',
     STORE: 'sheets',
-    _dbPromise: null,
-
+    _dbP: null,
     open() {
-      if (this._dbPromise) return this._dbPromise;
-      this._dbPromise = new Promise((resolve, reject) => {
+      askPersist();
+      if (this._dbP) return this._dbP;
+      this._dbP = new Promise((resolve, reject) => {
         if (!window.indexedDB) return reject(new Error('Trình duyệt không hỗ trợ IndexedDB.'));
         const req = indexedDB.open(this.DB_NAME, 1);
         req.onupgradeneeded = () => {
           const db = req.result;
-          if (!db.objectStoreNames.contains(this.STORE)) {
-            db.createObjectStore(this.STORE, { keyPath: 'id' });
-          }
+          if (!db.objectStoreNames.contains(this.STORE)) db.createObjectStore(this.STORE, { keyPath: 'id' });
         };
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
       });
-      return this._dbPromise;
+      return this._dbP;
     },
-
-    async put(id, sheetDataUrl, nameCropDataUrl) {
+    async put(id, sheetDataUrl, nameCropDataUrl, rawWarpedDataUrl = '') {
       try {
         const db = await this.open();
-        return await new Promise((resolve, reject) => {
+        return await new Promise((res, rej) => {
           const tx = db.transaction(this.STORE, 'readwrite');
-          tx.objectStore(this.STORE).put({ id: String(id), sheetDataUrl, nameCropDataUrl, savedAt: Date.now() });
-          tx.oncomplete = () => resolve(true);
-          tx.onerror = () => reject(tx.error);
+          tx.objectStore(this.STORE).put({
+            id: String(id), sheetDataUrl: sheetDataUrl || '',
+            nameCropDataUrl: nameCropDataUrl || '', rawWarpedDataUrl: rawWarpedDataUrl || '', savedAt: Date.now()
+          });
+          tx.oncomplete = () => res(true);
+          tx.onerror = () => rej(tx.error);
         });
       } catch (e) { return false; }
     },
-
     async get(id) {
       try {
         const db = await this.open();
-        return await new Promise((resolve) => {
+        return await new Promise((res) => {
           const tx = db.transaction(this.STORE, 'readonly');
           const req = tx.objectStore(this.STORE).get(String(id));
-          req.onsuccess = () => resolve(req.result || null);
-          req.onerror = () => resolve(null);
+          req.onsuccess = () => res(req.result || null);
+          req.onerror = () => res(null);
         });
       } catch (e) { return null; }
     },
-
     async remove(id) {
       try {
         const db = await this.open();
-        return await new Promise((resolve) => {
+        return await new Promise((res) => {
           const tx = db.transaction(this.STORE, 'readwrite');
           tx.objectStore(this.STORE).delete(String(id));
-          tx.oncomplete = () => resolve(true);
-          tx.onerror = () => resolve(false);
+          tx.oncomplete = () => res(true);
+          tx.onerror = () => res(false);
         });
       } catch (e) { return false; }
+    },
+    async uploadToCloud(sessionId, resultId, sheetDataUrl, nameCropDataUrl) {
+      if (!NP.sb || !sheetDataUrl) return { image_url: '', name_crop_url: '' };
+      const bucket = NP.CONFIG.STORAGE_BUCKET || 'exam-images';
+      const sSess = String(sessionId || 's').replace(/[^a-zA-Z0-9_-]/g, '');
+      const sId = String(resultId || Date.now()).replace(/[^a-zA-Z0-9_-]/g, '');
+      let image_url = '', name_crop_url = '';
+      try {
+        const p1 = `omr/${sSess}/${sId}_sheet.jpg`;
+        const { error: e1 } = await NP.sb.storage.from(bucket).upload(p1, dataUrlToBlob(sheetDataUrl), { contentType: 'image/jpeg', upsert: true });
+        if (!e1) {
+          const { data } = NP.sb.storage.from(bucket).getPublicUrl(p1);
+          if (data?.publicUrl) image_url = `${data.publicUrl}?t=${Date.now()}`;
+        }
+        if (nameCropDataUrl) {
+          const p2 = `omr/${sSess}/${sId}_name.jpg`;
+          const { error: e2 } = await NP.sb.storage.from(bucket).upload(p2, dataUrlToBlob(nameCropDataUrl), { contentType: 'image/jpeg', upsert: true });
+          if (!e2) {
+            const { data } = NP.sb.storage.from(bucket).getPublicUrl(p2);
+            if (data?.publicUrl) name_crop_url = `${data.publicUrl}?t=${Date.now()}`;
+          }
+        }
+      } catch (e) {}
+      return { image_url, name_crop_url };
+    },
+    async getBest(id, cloudImg = '', cloudCrop = '') {
+      const local = await this.get(id);
+      if (local && local.sheetDataUrl) return local;
+      if (cloudImg) {
+        const sheetDataUrl = await urlToDataUrl(cloudImg);
+        const nameCropDataUrl = cloudCrop ? await urlToDataUrl(cloudCrop) : '';
+        if (sheetDataUrl) {
+          await this.put(id, sheetDataUrl, nameCropDataUrl);
+          return { id: String(id), sheetDataUrl, nameCropDataUrl, fromCloud: true };
+        }
+      }
+      return local;
     }
   };
 
   // ===================================================================
-  // 2. ĐIỀU KHIỂN CAMERA SAU 1X, FLASH, WAKE LOCK, BÍP iOS & RUNG
+  // 2. CAMERA SAU 1X, FLASH, WAKE LOCK, 3 TIẾNG BÍP iOS & RUNG
   // ===================================================================
-  let sharedAudioCtx = null;
-  let wakeLockSentinel = null;
+  let audioCtx = null, wakeLock = null;
 
   function unlockAudio() {
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return false;
-      if (!sharedAudioCtx) sharedAudioCtx = new AC();
-      if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
-      const buf = sharedAudioCtx.createBuffer(1, 1, 22050);
-      const src = sharedAudioCtx.createBufferSource();
-      src.buffer = buf;
-      src.connect(sharedAudioCtx.destination);
-      src.start(0);
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const s = audioCtx.createBufferSource();
+      s.buffer = audioCtx.createBuffer(1, 1, 22050);
+      s.connect(audioCtx.destination); s.start(0);
       return true;
     } catch (e) { return false; }
   }
@@ -184,124 +195,78 @@
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
-      if (!sharedAudioCtx) sharedAudioCtx = new AC();
-      if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
-
-      const now = sharedAudioCtx.currentTime;
-      const tone = (freq, startOffset, dur, gainVal = 0.22, wave = 'sine') => {
-        const osc = sharedAudioCtx.createOscillator();
-        const g = sharedAudioCtx.createGain();
-        osc.type = wave;
-        osc.frequency.setValueAtTime(freq, now + startOffset);
-        g.gain.setValueAtTime(0.001, now + startOffset);
-        g.gain.exponentialRampToValueAtTime(gainVal, now + startOffset + 0.015);
-        g.gain.exponentialRampToValueAtTime(0.001, now + startOffset + dur);
-        osc.connect(g);
-        g.connect(sharedAudioCtx.destination);
-        osc.start(now + startOffset);
-        osc.stop(now + startOffset + dur + 0.02);
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const now = audioCtx.currentTime;
+      const tone = (f, off, dur, gv = 0.24, w = 'sine') => {
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = w; o.frequency.setValueAtTime(f, now + off);
+        g.gain.setValueAtTime(0.001, now + off);
+        g.gain.exponentialRampToValueAtTime(gv, now + off + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.001, now + off + dur);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(now + off); o.stop(now + off + dur + 0.02);
       };
-
-      if (type === 'success') {
-        tone(1320, 0, 0.11, 0.24, 'sine');
-        tone(1760, 0.09, 0.14, 0.22, 'sine');
-      } else if (type === 'update') {
-        tone(1046, 0, 0.09, 0.2, 'triangle');
-        tone(1318, 0.08, 0.09, 0.2, 'triangle');
-        tone(1568, 0.16, 0.12, 0.2, 'triangle');
-      } else {
-        tone(380, 0, 0.22, 0.22, 'sawtooth');
-      }
+      if (type === 'success') { tone(1318, 0, 0.10); tone(1760, 0.09, 0.14); }
+      else if (type === 'update') { tone(1046, 0, 0.08, 0.2, 'triangle'); tone(1318, 0.08, 0.08, 0.2, 'triangle'); tone(1568, 0.16, 0.12, 0.22, 'triangle'); }
+      else if (type === 'warn') { tone(880, 0, 0.12, 0.22, 'triangle'); tone(660, 0.13, 0.15, 0.22, 'triangle'); }
+      else { tone(340, 0, 0.24, 0.24, 'sawtooth'); }
     } catch (e) {}
   }
 
-  function vibrateFeedback(pattern = 'success') {
+  function vibrateFeedback(p = 'success') {
     try {
       if (!navigator.vibrate) return;
-      if (pattern === 'success') navigator.vibrate(65);
-      else if (pattern === 'update') navigator.vibrate([45, 40, 65]);
-      else navigator.vibrate([120, 60, 120]);
+      navigator.vibrate(p === 'success' ? 70 : p === 'update' ? [45, 40, 70] : p === 'warn' ? [90, 50, 90] : [140, 60, 140]);
     } catch (e) {}
   }
 
   async function acquireWakeLock() {
-    try {
-      if (navigator.wakeLock && navigator.wakeLock.request) {
-        wakeLockSentinel = await navigator.wakeLock.request('screen');
-        return true;
-      }
-    } catch (e) {}
+    try { if (navigator.wakeLock?.request) { wakeLock = await navigator.wakeLock.request('screen'); return true; } } catch (e) {}
     return false;
   }
-
   async function releaseWakeLock() {
-    try {
-      if (wakeLockSentinel) {
-        await wakeLockSentinel.release();
-        wakeLockSentinel = null;
-      }
-    } catch (e) {}
+    try { if (wakeLock) { await wakeLock.release(); wakeLock = null; } } catch (e) {}
   }
 
   async function pickBestRearDeviceId() {
     try {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return null;
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      const vids = devices.filter((d) => d.kind === 'videoinput');
-      if (!vids.length) return null;
+      if (!navigator.mediaDevices?.enumerateDevices) return null;
+      const vids = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
       const scored = vids.map((d) => {
         const lb = (d.label || '').toLowerCase();
-        let score = 0;
-        if (/back|rear|environment|sau/.test(lb)) score += 60;
-        if (/front|user|selfie|trước|facetime/.test(lb)) score -= 120;
-        if (/ultra|wide\s*0\.5|0\.5x|macro|tele|depth|tof|infrared/.test(lb)) score -= 35;
-        if (/main|camera2 0|back camera$|rear camera$|wide(?!.*ultra)/.test(lb)) score += 25;
-        return { id: d.deviceId, score };
-      }).sort((a, b) => b.score - a.score);
-      return scored[0] && scored[0].score > 0 ? scored[0].id : null;
+        let sc = 0;
+        if (/back|rear|environment|sau/.test(lb)) sc += 60;
+        if (/front|user|selfie|trước|facetime/.test(lb)) sc -= 120;
+        if (/ultra|wide\s*0\.5|0\.5x|macro|tele|depth|tof|infrared/.test(lb)) sc -= 35;
+        if (/main|camera2 0|back camera$|rear camera$|wide(?!.*ultra)/.test(lb)) sc += 25;
+        return { id: d.deviceId, sc };
+      }).sort((a, b) => b.sc - a.sc);
+      return scored[0] && scored[0].sc > 0 ? scored[0].id : null;
     } catch (e) { return null; }
   }
 
   async function openRearCamera(videoEl, opts = {}) {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      throw new Error('Trình duyệt không hỗ trợ Camera (hãy mở bằng Chrome hoặc Safari qua HTTPS).');
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('Trình duyệt không hỗ trợ Camera (mở bằng Chrome/Safari qua HTTPS).');
+    const w = opts.width || 1920, h = opts.height || 1080, tries = [];
+    if (opts.deviceId) tries.push({ video: { deviceId: { exact: opts.deviceId }, width: { ideal: w }, height: { ideal: h } }, audio: false });
+    else {
+      const best = await pickBestRearDeviceId();
+      if (best) tries.push({ video: { deviceId: { exact: best }, width: { ideal: w }, height: { ideal: h } }, audio: false });
+      tries.push({ video: { facingMode: { exact: 'environment' }, width: { ideal: w }, height: { ideal: h } }, audio: false });
+      tries.push({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+      tries.push({ video: true, audio: false });
     }
-    const preferW = opts.width || 1920;
-    const preferH = opts.height || 1080;
-    const attempts = [];
-    if (opts.deviceId) {
-      attempts.push({ video: { deviceId: { exact: opts.deviceId }, width: { ideal: preferW }, height: { ideal: preferH } }, audio: false });
-    } else {
-      const bestRearId = await pickBestRearDeviceId();
-      if (bestRearId) {
-        attempts.push({ video: { deviceId: { exact: bestRearId }, width: { ideal: preferW }, height: { ideal: preferH } }, audio: false });
-      }
-      attempts.push({ video: { facingMode: { exact: 'environment' }, width: { ideal: preferW }, height: { ideal: preferH } }, audio: false });
-      attempts.push({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
-      attempts.push({ video: true, audio: false });
-    }
-
     let stream = null, lastErr = null;
-    for (const c of attempts) {
-      try { stream = await navigator.mediaDevices.getUserMedia(c); if (stream) break; }
-      catch (err) { lastErr = err; }
-    }
+    for (const c of tries) { try { stream = await navigator.mediaDevices.getUserMedia(c); if (stream) break; } catch (e) { lastErr = e; } }
     if (!stream) throw lastErr || new Error('Không mở được Camera sau.');
-
     const track = stream.getVideoTracks()[0];
-    if (track && typeof track.getCapabilities === 'function') {
-      try {
-        const caps = track.getCapabilities();
-        if (caps.focusMode && caps.focusMode.includes('continuous')) {
-          await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
-        }
-      } catch (e) {}
+    if (track?.getCapabilities) {
+      try { const caps = track.getCapabilities(); if (caps.focusMode?.includes('continuous')) await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) {}
     }
     if (videoEl) {
-      videoEl.setAttribute('playsinline', 'true');
-      videoEl.setAttribute('autoplay', 'true');
-      videoEl.muted = true;
-      videoEl.srcObject = stream;
+      videoEl.setAttribute('playsinline', 'true'); videoEl.setAttribute('autoplay', 'true');
+      videoEl.muted = true; videoEl.srcObject = stream;
       await videoEl.play().catch(() => {});
     }
     await acquireWakeLock();
@@ -309,452 +274,245 @@
   }
 
   function stopCameraStream(stream, videoEl) {
-    try {
-      if (stream) stream.getTracks().forEach((t) => t.stop());
-      if (videoEl) videoEl.srcObject = null;
-    } catch (e) {}
+    try { if (stream) stream.getTracks().forEach((t) => t.stop()); if (videoEl) videoEl.srcObject = null; } catch (e) {}
     releaseWakeLock();
   }
 
   async function toggleTorch(stream, enable) {
     try {
-      const track = stream && stream.getVideoTracks && stream.getVideoTracks()[0];
-      if (!track || typeof track.getCapabilities !== 'function') return false;
-      const caps = track.getCapabilities();
-      if (!caps.torch) return false;
-      await track.applyConstraints({ advanced: [{ torch: !!enable }] });
+      const t = stream?.getVideoTracks?.()[0];
+      if (!t?.getCapabilities || !t.getCapabilities().torch) return false;
+      await t.applyConstraints({ advanced: [{ torch: !!enable }] });
       return true;
     } catch (e) { return false; }
   }
 
   // ===================================================================
-  // 3. TIỀN XỬ LÝ CHỐNG ÁM MÀU GIẤY (MAX-RGB & CÂN BẰNG TRẮNG THÍCH NGHI)
+  // 3. TIỀN XỬ LÝ CHỐNG ÁM MÀU GIẤY (MAX-RGB & CÂN BẰNG TRẮNG p85)
   // ===================================================================
-  // Chế độ 'marker': dùng Max(R,G,B) + kéo giãn tương phản p3..p97
-  // => Giấy xanh, giấy vàng, ánh đèn yếu đều sáng trắng ~255, mực đen ~0
-  // Chế độ 'bubble': cân bằng trắng từng kênh R/G/B theo màu giấy thực tế
-  // => Đọc chuẩn cả bút chì 2B lẫn bút bi xanh trên mọi màu giấy!
-  function buildNormalizedGrayAndIntegral(imageData, mode = 'marker') {
+  function buildGrayIntegral(imageData, mode = 'marker') {
     const { width: w, height: h, data } = imageData;
-    const { gray, integral } = getReusableBuffers(w, h);
-    const totalPx = w * h;
+    const { gray, integral } = getBuffers(w, h);
+    const total = w * h, stride = w + 1;
 
     if (mode === 'marker') {
       const hist = new Int32Array(256);
-      for (let i = 0; i < totalPx; i++) {
-        const p = i << 2;
-        const r = data[p], g = data[p + 1], b = data[p + 2];
+      let lumSum = 0;
+      for (let i = 0; i < total; i++) {
+        const p = i << 2, r = data[p], g = data[p + 1], b = data[p + 2];
         const v = r > g ? (r > b ? r : b) : (g > b ? g : b);
-        gray[i] = v;
-        hist[v]++;
+        gray[i] = v; hist[v]++; lumSum += v;
       }
-
-      // Tìm ngưỡng phân vị p3 và p97 để kéo giãn tương phản chuẩn hóa [0..255]
-      const loTarget = Math.floor(totalPx * 0.03);
-      const hiTarget = Math.floor(totalPx * 0.97);
+      const meanRaw = lumSum / Math.max(1, total);
       let acc = 0, lo = 0, hi = 255;
-      for (let k = 0; k < 256; k++) {
-        acc += hist[k];
-        if (acc >= loTarget) { lo = k; break; }
-      }
+      for (let k = 0; k < 256; k++) { acc += hist[k]; if (acc >= total * 0.03) { lo = k; break; } }
       acc = 0;
-      for (let k = 0; k < 256; k++) {
-        acc += hist[k];
-        if (acc >= hiTarget) { hi = k; break; }
-      }
+      for (let k = 0; k < 256; k++) { acc += hist[k]; if (acc >= total * 0.97) { hi = k; break; } }
+      const span = Math.max(25, hi - lo), lut = new Uint8Array(256);
+      for (let k = 0; k < 256; k++) { const s = Math.round(((k - lo) * 255) / span); lut[k] = s < 0 ? 0 : (s > 255 ? 255 : s); }
 
-      const span = Math.max(25, hi - lo);
-      const lut = new Uint8Array(256);
-      for (let k = 0; k < 256; k++) {
-        const s = Math.round(((k - lo) * 255) / span);
-        lut[k] = s < 0 ? 0 : (s > 255 ? 255 : s);
-      }
-
-      const stride = w + 1;
       integral.fill(0, 0, stride);
       for (let y = 0; y < h; y++) {
-        let rowSum = 0;
-        const yOff = y * w;
-        const iCur = (y + 1) * stride;
-        const iPrev = y * stride;
-        integral[iCur] = 0;
-        for (let x = 0; x < w; x++) {
-          const val = lut[gray[yOff + x]];
-          gray[yOff + x] = val;
-          rowSum += val;
-          integral[iCur + x + 1] = integral[iPrev + x + 1] + rowSum;
-        }
+        let rs = 0; const yO = y * w, iC = (y + 1) * stride, iP = y * stride;
+        integral[iC] = 0;
+        for (let x = 0; x < w; x++) { const v = lut[gray[yO + x]]; gray[yO + x] = v; rs += v; integral[iC + x + 1] = integral[iP + x + 1] + rs; }
       }
-      return { gray, integral, w, h };
+      const lighting = meanRaw < 72 ? 'too_dark' : (hi - lo < 45 ? 'low_contrast' : 'ok');
+      return { gray, integral, w, h, lighting };
     }
 
-    // Chế độ 'bubble': ước lượng màu nền giấy (p85 của từng kênh R, G, B)
     const hR = new Int32Array(256), hG = new Int32Array(256), hB = new Int32Array(256);
-    const step = Math.max(1, Math.floor(totalPx / 25000));
-    let sampled = 0;
-    for (let i = 0; i < totalPx; i += step) {
-      const p = i << 2;
-      hR[data[p]]++; hG[data[p + 1]]++; hB[data[p + 2]]++;
-      sampled++;
-    }
-    const p85 = (hArr) => {
-      const target = Math.floor(sampled * 0.85);
-      let c = 0;
-      for (let k = 0; k < 256; k++) { c += hArr[k]; if (c >= target) return Math.max(60, k); }
-      return 220;
-    };
-    const pR = p85(hR), pG = p85(hG), pB = p85(hB);
-    const invR = 240 / pR, invG = 240 / pG, invB = 240 / pB;
+    const step = Math.max(1, Math.floor(total / 25000));
+    let samp = 0;
+    for (let i = 0; i < total; i += step) { const p = i << 2; hR[data[p]]++; hG[data[p + 1]]++; hB[data[p + 2]]++; samp++; }
+    const p85 = (ha) => { let c = 0; for (let k = 0; k < 256; k++) { c += ha[k]; if (c >= samp * 0.85) return Math.max(60, k); } return 220; };
+    const invR = 240 / p85(hR), invG = 240 / p85(hG), invB = 240 / p85(hB);
 
-    const stride = w + 1;
     integral.fill(0, 0, stride);
     for (let y = 0; y < h; y++) {
-      let rowSum = 0;
-      const yOff = y * w;
-      const iCur = (y + 1) * stride;
-      const iPrev = y * stride;
-      integral[iCur] = 0;
+      let rs = 0; const yO = y * w, iC = (y + 1) * stride, iP = y * stride;
+      integral[iC] = 0;
       for (let x = 0; x < w; x++) {
-        const p = (yOff + x) << 2;
-        const nr = Math.min(255, data[p] * invR);
-        const ng = Math.min(255, data[p + 1] * invG);
-        const nb = Math.min(255, data[p + 2] * invB);
-        const val = (nr * 77 + ng * 150 + nb * 29) >> 8;
-        gray[yOff + x] = val;
-        rowSum += val;
-        integral[iCur + x + 1] = integral[iPrev + x + 1] + rowSum;
+        const p = (yO + x) << 2;
+        const v = (Math.min(255, data[p] * invR) * 77 + Math.min(255, data[p + 1] * invG) * 150 + Math.min(255, data[p + 2] * invB) * 29) >> 8;
+        gray[yO + x] = v; rs += v; integral[iC + x + 1] = integral[iP + x + 1] + rs;
       }
     }
     return { gray, integral, w, h };
   }
 
-  function boxMean(integral, w, h, x1, y1, x2, y2) {
-    const lx = Math.max(0, Math.min(w - 1, Math.floor(x1)));
-    const ly = Math.max(0, Math.min(h - 1, Math.floor(y1)));
-    const rx = Math.max(lx + 1, Math.min(w, Math.ceil(x2)));
-    const ry = Math.max(ly + 1, Math.min(h, Math.ceil(y2)));
+  function boxMean(integ, w, h, x1, y1, x2, y2) {
+    const lx = Math.max(0, Math.min(w - 1, Math.floor(x1))), ly = Math.max(0, Math.min(h - 1, Math.floor(y1)));
+    const rx = Math.max(lx + 1, Math.min(w, Math.ceil(x2))), ry = Math.max(ly + 1, Math.min(h, Math.ceil(y2)));
     const s = w + 1;
-    const sum = integral[ry * s + rx] - integral[ly * s + rx] - integral[ry * s + lx] + integral[ly * s + lx];
-    return sum / ((rx - lx) * (ry - ly));
+    return (integ[ry * s + rx] - integ[ly * s + rx] - integ[ry * s + lx] + integ[ly * s + lx]) / ((rx - lx) * (ry - ly));
   }
 
   // ===================================================================
-  // 4. DÒ ĐA ỨNG VIÊN TOÀN KHUNG HÌNH & GHÉP TỨ GIÁC CV 1239 (1 : 1.410)
+  // 4. KHÓA 1: DÒ 4 GÓC BULLSEYE / VUÔNG ĐEN ĐẶC + TỨ GIÁC CV 1239
   // ===================================================================
-  function collectCandidatesInRoi(gray, integral, w, h, rx, ry, rw, rh, maxKeep = 8) {
-    const x0 = Math.max(2, Math.floor(rx));
-    const y0 = Math.max(2, Math.floor(ry));
-    const x1 = Math.min(w - 2, Math.floor(rx + rw));
-    const y1 = Math.min(h - 2, Math.floor(ry + rh));
-    const bw = x1 - x0;
-    const bh = y1 - y0;
+  function collectCandidates(gray, integ, w, h, rx, ry, rw, rh, maxKeep = 8) {
+    const x0 = Math.max(2, Math.floor(rx)), y0 = Math.max(2, Math.floor(ry));
+    const x1 = Math.min(w - 2, Math.floor(rx + rw)), y1 = Math.min(h - 2, Math.floor(ry + rh));
+    const bw = x1 - x0, bh = y1 - y0;
     if (bw < 14 || bh < 14) return [];
 
-    // Cửa sổ ngưỡng cục bộ tỷ lệ theo kích thước ảnh (đủ lớn để ôm trọn mốc vuông & Bullseye)
     const winR = Math.max(10, Math.min(26, Math.round(Math.min(w, h) * 0.032)));
     const bin = new Uint8Array(bw * bh);
     for (let y = 0; y < bh; y++) {
-      const gy = y0 + y;
-      const gRow = gy * w;
-      const bRow = y * bw;
+      const gy = y0 + y, gRow = gy * w, bRow = y * bw;
       for (let x = 0; x < bw; x++) {
-        const gx = x0 + x;
-        const mean = boxMean(integral, w, h, gx - winR, gy - winR, gx + winR, gy + winR);
-        // Độ tối tương đối rõ rệt so với nền cục bộ
-        bin[bRow + x] = (gray[gRow + gx] < mean * 0.72 && (mean - gray[gRow + gx]) > 24) ? 1 : 0;
+        const gx = x0 + x, m = boxMean(integ, w, h, gx - winR, gy - winR, gx + winR, gy + winR);
+        bin[bRow + x] = (gray[gRow + gx] < m * 0.72 && (m - gray[gRow + gx]) > 26) ? 1 : 0;
       }
     }
 
-    const visited = new Uint8Array(bw * bh);
-    const queue = new Int32Array(bw * bh);
-    // Dải diện tích linh hoạt: bắt được cả mốc vuông nhỏ 7.6pt khi cầm xa lẫn Bullseye 13.6pt khi cầm gần
-    const minArea = Math.max(12, Math.round((w * h) * 0.000018));
-    const maxArea = Math.max(1600, Math.round((w * h) * 0.0065));
+    const vis = new Uint8Array(bw * bh), q = new Int32Array(bw * bh);
+    const minA = Math.max(16, Math.round(w * h * 0.000024)), maxA = Math.max(1800, Math.round(w * h * 0.0065));
+    const dirs = [[1,0],[-1,0],[0,1],[0,-1],[0.707,0.707],[-0.707,0.707],[0.707,-0.707],[-0.707,-0.707]];
     const cands = [];
-    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.707, 0.707], [-0.707, 0.707], [0.707, -0.707], [-0.707, -0.707]];
 
     for (let y = 1; y < bh - 1; y++) {
       for (let x = 1; x < bw - 1; x++) {
         const idx = y * bw + x;
-        if (!bin[idx] || visited[idx]) continue;
-
-        let head = 0, tail = 0;
-        queue[tail++] = idx;
-        visited[idx] = 1;
-        let area = 0;
-        let minX = x, maxX = x, minY = y, maxY = y;
-
-        while (head < tail) {
-          const cur = queue[head++];
-          const cx = cur % bw;
-          const cy = (cur - cx) / bw;
+        if (!bin[idx] || vis[idx]) continue;
+        let hd = 0, tl = 0, area = 0, mnX = x, mxX = x, mnY = y, mxY = y;
+        q[tl++] = idx; vis[idx] = 1;
+        while (hd < tl) {
+          const cur = q[hd++], cx = cur % bw, cy = (cur - cx) / bw;
           area++;
-          if (cx < minX) minX = cx;
-          if (cx > maxX) maxX = cx;
-          if (cy < minY) minY = cy;
-          if (cy > maxY) maxY = cy;
-
-          if (cx > 0 && bin[cur - 1] && !visited[cur - 1]) { visited[cur - 1] = 1; queue[tail++] = cur - 1; }
-          if (cx + 1 < bw && bin[cur + 1] && !visited[cur + 1]) { visited[cur + 1] = 1; queue[tail++] = cur + 1; }
-          if (cy > 0 && bin[cur - bw] && !visited[cur - bw]) { visited[cur - bw] = 1; queue[tail++] = cur - bw; }
-          if (cy + 1 < bh && bin[cur + bw] && !visited[cur + bw]) { visited[cur + bw] = 1; queue[tail++] = cur + bw; }
+          if (cx < mnX) mnX = cx; if (cx > mxX) mxX = cx;
+          if (cy < mnY) mnY = cy; if (cy > mxY) mxY = cy;
+          if (cx > 0 && bin[cur - 1] && !vis[cur - 1]) { vis[cur - 1] = 1; q[tl++] = cur - 1; }
+          if (cx + 1 < bw && bin[cur + 1] && !vis[cur + 1]) { vis[cur + 1] = 1; q[tl++] = cur + 1; }
+          if (cy > 0 && bin[cur - bw] && !vis[cur - bw]) { vis[cur - bw] = 1; q[tl++] = cur - bw; }
+          if (cy + 1 < bh && bin[cur + bw] && !vis[cur + bw]) { vis[cur + bw] = 1; q[tl++] = cur + bw; }
         }
+        if (area < minA || area > maxA) continue;
+        const bW = mxX - mnX + 1, bH = mxY - mnY + 1;
+        if (bW < 5 || bH < 5 || mnX <= 0 || mnY <= 0 || mxX >= bw - 1 || mxY >= bh - 1) continue;
+        const asp = bW / bH, fill = area / (bW * bH);
+        if (asp < 0.62 || asp > 1.62 || fill < 0.30) continue;
 
-        if (area < minArea || area > maxArea) continue;
-        const boxW = maxX - minX + 1;
-        const boxH = maxY - minY + 1;
-        if (boxW < 4 || boxH < 4) continue;
-        // Bỏ qua vật thể dính chặt biên ngoài ảnh (thường là bóng khung bàn)
-        if (minX <= 0 || minY <= 0 || maxX >= bw - 1 || maxY >= bh - 1) continue;
-
-        const aspect = boxW / boxH;
-        if (aspect < 0.58 || aspect > 1.72) continue;
-
-        const fillRatio = area / (boxW * boxH);
-        if (fillRatio < 0.28 || fillRatio > 1.0) continue;
-
-        const cx = x0 + (minX + maxX) * 0.5;
-        const cy = y0 + (minY + maxY) * 0.5;
-        const rad = (boxW + boxH) * 0.25;
-
-        // Kiểm định thân thiện với bàn tối: chỉ cần >= 3/8 hướng quanh mốc là nền giấy sáng rõ hơn tâm
-        const centerG = boxMean(integral, w, h, cx - Math.max(1, rad * 0.45), cy - Math.max(1, rad * 0.45), cx + Math.max(1, rad * 0.45), cy + Math.max(1, rad * 0.45));
-        let paperDirCnt = 0;
-        let maxRingG = 0;
-        let brightMidCnt = 0;
+        const cx = x0 + (mnX + mxX) * 0.5, cy = y0 + (mnY + mxY) * 0.5, rad = (bW + bH) * 0.25;
+        const cG = boxMean(integ, w, h, cx - Math.max(1, rad * 0.45), cy - Math.max(1, rad * 0.45), cx + Math.max(1, rad * 0.45), cy + Math.max(1, rad * 0.45));
+        let paperCnt = 0, maxRing = 0, midBright = 0;
         for (const [dx, dy] of dirs) {
-          const sx = Math.max(0, Math.min(w - 1, Math.round(cx + dx * (rad * 1.45 + 2))));
-          const sy = Math.max(0, Math.min(h - 1, Math.round(cy + dy * (rad * 1.45 + 2))));
-          const gRing = gray[sy * w + sx];
-          if (gRing > maxRingG) maxRingG = gRing;
-          if (gRing > centerG + 34 && gRing > 88) paperDirCnt++;
-
+          const sx = Math.max(0, Math.min(w - 1, Math.round(cx + dx * (rad * 1.48 + 2))));
+          const sy = Math.max(0, Math.min(h - 1, Math.round(cy + dy * (rad * 1.48 + 2))));
+          const gR = gray[sy * w + sx];
+          if (gR > maxRing) maxRing = gR;
+          if (gR > cG + 36 && gR > 90) paperCnt++;
           const mx = Math.max(0, Math.min(w - 1, Math.round(cx + dx * rad * 0.62)));
           const my = Math.max(0, Math.min(h - 1, Math.round(cy + dy * rad * 0.62)));
-          if (gray[my * w + mx] > centerG + 20) brightMidCnt++;
+          if (gray[my * w + mx] > cG + 20) midBright++;
         }
-
-        if (paperDirCnt < 3 || (maxRingG - centerG) < 42) continue;
-
-        const isBullseye = brightMidCnt >= 4;
-        const squareness = 1 - Math.abs(1 - aspect);
-        const solidBonus = fillRatio >= 0.65 ? 16 : (isBullseye ? 20 : 8);
-        const score = squareness * 35 + solidBonus + Math.min(35, (maxRingG - centerG) * 0.25) + paperDirCnt * 2.5;
-
-        cands.push({ x: cx, y: cy, w: boxW, h: boxH, area, size: (boxW + boxH) * 0.5, isBullseye, score });
+        if (paperCnt < 4 || (maxRing - cG) < 46) continue;
+        const isBull = midBright >= 4;
+        const sc = (1 - Math.abs(1 - asp)) * 35 + (isBull ? 24 : (fill >= 0.68 ? 18 : 6)) + Math.min(35, (maxRing - cG) * 0.25) + paperCnt * 2.6;
+        cands.push({ x: cx, y: cy, w: bW, h: bH, size: (bW + bH) * 0.5, isBull, score: sc });
       }
     }
-
-    cands.sort((a, b) => b.score - a.score);
-    return cands.slice(0, maxKeep);
+    return cands.sort((a, b) => b.score - a.score).slice(0, maxKeep);
   }
 
-  function findBestQuadFromLists(tlList, trList, blList, brList, w, h) {
-    if (!tlList.length || !trList.length || !blList.length || !brList.length) return null;
-
-    let bestQuad = null;
-    const minW = w * 0.22;
-    const minH = h * 0.28;
-
-    for (let i = 0; i < tlList.length; i++) {
-      const tl = tlList[i];
-      for (let j = 0; j < trList.length; j++) {
-        const tr = trList[j];
+  function findBestQuad(tlL, trL, blL, brL, w, h) {
+    if (!tlL.length || !trL.length || !blL.length || !brL.length) return null;
+    let best = null;
+    const minW = w * 0.34, minH = h * 0.42;
+    for (const tl of tlL) {
+      for (const tr of trL) {
         if (tr.x - tl.x < minW) continue;
         const topW = Math.hypot(tr.x - tl.x, tr.y - tl.y);
-        if (Math.abs(tr.y - tl.y) > topW * 0.32) continue; // Quá nghiêng > 18 độ
-
-        for (let k = 0; k < blList.length; k++) {
-          const bl = blList[k];
+        if (Math.abs(tr.y - tl.y) > topW * 0.26) continue;
+        for (const bl of blL) {
           if (bl.y - tl.y < minH) continue;
           const leftH = Math.hypot(bl.x - tl.x, bl.y - tl.y);
-          if (Math.abs(bl.x - tl.x) > leftH * 0.32) continue;
-
-          for (let m = 0; m < brList.length; m++) {
-            const br = brList[m];
+          if (Math.abs(bl.x - tl.x) > leftH * 0.26) continue;
+          for (const br of brL) {
             if (br.x - bl.x < minW || br.y - tr.y < minH) continue;
-
-            const botW = Math.hypot(br.x - bl.x, br.y - bl.y);
-            const rightH = Math.hypot(br.x - tr.x, br.y - tr.y);
-
-            const ratioW = Math.min(topW, botW) / Math.max(topW, botW);
-            const ratioH = Math.min(leftH, rightH) / Math.max(leftH, rightH);
-            if (ratioW < 0.74 || ratioH < 0.74) continue;
-
-            // Kiểm tra cân bằng 2 đường chéo (loại hình bình hành xiên giả)
-            const d1 = Math.hypot(br.x - tl.x, br.y - tl.y);
-            const d2 = Math.hypot(bl.x - tr.x, bl.y - tr.y);
-            const diagRatio = Math.min(d1, d2) / Math.max(1, Math.max(d1, d2));
-            if (diagRatio < 0.78) continue;
-
-            // Tỷ lệ chuẩn của 4 mốc CV 1239 = 742.3 / 526.4 = 1.410
-            const avgW = (topW + botW) * 0.5;
-            const avgH = (leftH + rightH) * 0.5;
-            const aspect = avgH / Math.max(1, avgW);
-            if (aspect < 1.12 || aspect > 1.72) continue;
-
-            // Kích thước 4 mốc góc phải tương đồng nhau
-            const minS = Math.min(tl.size, tr.size, bl.size, br.size);
-            const maxS = Math.max(tl.size, tr.size, bl.size, br.size);
-            if (maxS / Math.max(1, minS) > 2.6) continue;
-
-            // Điểm tổng hợp: ưu tiên đúng tỷ lệ 1.410 + hình chữ nhật cân + bao trọn tờ phiếu lớn nhất
-            const aspectFit = Math.max(0, 1 - Math.abs(aspect - 1.410) / 0.32);
+            const botW = Math.hypot(br.x - bl.x, br.y - bl.y), rightH = Math.hypot(br.x - tr.x, br.y - tr.y);
+            const rW = Math.min(topW, botW) / Math.max(topW, botW), rH = Math.min(leftH, rightH) / Math.max(leftH, rightH);
+            if (rW < 0.78 || rH < 0.78) continue;
+            const d1 = Math.hypot(br.x - tl.x, br.y - tl.y), d2 = Math.hypot(bl.x - tr.x, bl.y - tr.y);
+            const dR = Math.min(d1, d2) / Math.max(1, Math.max(d1, d2));
+            if (dR < 0.82) continue;
+            const avgW = (topW + botW) * 0.5, avgH = (leftH + rightH) * 0.5, asp = avgH / Math.max(1, avgW);
             const areaFrac = (avgW * avgH) / (w * h);
-            const markerAvg = (tl.score + tr.score + bl.score + br.score) * 0.25;
-            const sizeSim = minS / Math.max(1, maxS);
+            if (asp < 1.18 || asp > 1.66 || areaFrac < 0.16) continue;
+            const mnS = Math.min(tl.size, tr.size, bl.size, br.size), mxS = Math.max(tl.size, tr.size, bl.size, br.size);
+            if (mxS / Math.max(1, mnS) > 2.2) continue;
 
-            const totalScore =
-              aspectFit * 52 +
-              (ratioW + ratioH + diagRatio) * 18 +
-              Math.min(1, areaFrac / 0.65) * 34 +
-              sizeSim * 14 +
-              markerAvg * 0.32;
-
-            if (!bestQuad || totalScore > bestQuad.score) {
-              bestQuad = {
-                tl, tr, bl, br,
-                score: totalScore,
-                confidence: Math.min(1, (aspectFit * 0.45 + diagRatio * 0.30 + ((ratioW + ratioH) * 0.5) * 0.25))
-              };
+            const aspFit = Math.max(0, 1 - Math.abs(asp - 1.410) / 0.26);
+            const bull4 = (tl.isBull && tr.isBull && bl.isBull && br.isBull) ? 14 : 0;
+            const tot = aspFit * 54 + (rW + rH + dR) * 18 + Math.min(1, areaFrac / 0.62) * 44 + (mnS / mxS) * 16 + bull4 + (tl.score + tr.score + bl.score + br.score) * 0.075;
+            if (!best || tot > best.score) {
+              best = { tl, tr, bl, br, score: tot, areaFrac, confidence: Math.min(1, aspFit * 0.45 + dR * 0.30 + (rW + rH) * 0.125) };
             }
           }
         }
       }
     }
-    return bestQuad;
+    return best;
   }
 
-  function expandRoi(roi, w, h, factor = 1.35) {
-    const cx = roi.x + roi.w * 0.5;
-    const cy = roi.y + roi.h * 0.5;
-    const nw = Math.min(w * 0.48, roi.w * factor);
-    const nh = Math.min(h * 0.44, roi.h * factor);
-    return {
-      x: Math.max(0, cx - nw * 0.5),
-      y: Math.max(0, cy - nh * 0.5),
-      w: Math.min(w - Math.max(0, cx - nw * 0.5), nw),
-      h: Math.min(h - Math.max(0, cy - nh * 0.5), nh)
-    };
+  function expandRoi(r, w, h, f = 1.32) {
+    const cx = r.x + r.w * 0.5, cy = r.y + r.h * 0.5;
+    const nw = Math.min(w * 0.46, r.w * f), nh = Math.min(h * 0.42, r.h * f);
+    const nx = Math.max(0, cx - nw * 0.5), ny = Math.max(0, cy - nh * 0.5);
+    return { x: nx, y: ny, w: Math.min(w - nx, nw), h: Math.min(h - ny, nh) };
   }
 
   function detectFourCorners(canvas, customRois = null) {
-    const srcW = canvas.width;
-    const srcH = canvas.height;
-    if (srcW < 60 || srcH < 60) {
-      return { foundAll: false, corners: { tl: null, tr: null, bl: null, br: null }, foundCount: 0 };
-    }
+    const sw = canvas.width, sh = canvas.height;
+    if (sw < 80 || sh < 80) return { foundAll: false, corners: { tl: null, tr: null, bl: null, br: null }, foundCount: 0, lighting: 'ok' };
+    const ds = Math.min(1, 720 / Math.max(sw, sh)), dw = Math.round(sw * ds), dh = Math.round(sh * ds);
+    const { ctx } = getCanvas('detC', 'detX', dw, dh, true);
+    ctx.drawImage(canvas, 0, 0, dw, dh);
+    const { gray, integral, w, h, lighting } = buildGrayIntegral(ctx.getImageData(0, 0, dw, dh), 'marker');
+    const back = (pt) => pt ? { x: pt.x / ds, y: pt.y / ds, w: pt.w / ds, h: pt.h / ds, score: pt.score } : null;
 
-    // Thu gọn về cạnh lớn nhất 720px để chạy siêu tốc ~25ms/khung hình
-    const detScale = Math.min(1, 720 / Math.max(srcW, srcH));
-    const dw = Math.round(srcW * detScale);
-    const dh = Math.round(srcH * detScale);
-    const { ctx: dCtx } = getDetCanvas(dw, dh);
-    dCtx.drawImage(canvas, 0, 0, dw, dh);
-
-    const imgData = dCtx.getImageData(0, 0, dw, dh);
-    const { gray, integral, w, h } = buildNormalizedGrayAndIntegral(imgData, 'marker');
-
-    const scalePointBack = (pt) => pt ? {
-      x: pt.x / detScale,
-      y: pt.y / detScale,
-      w: pt.w / detScale,
-      h: pt.h / detScale,
-      score: pt.score
-    } : null;
-
-    let bestQuad = null;
-    let fallbackSingles = { tl: null, tr: null, bl: null, br: null };
-
-    // Tầng 1: Quét theo khung ngắm (nới rộng an toàn 1.35x chống lệch nhẹ)
+    let best = null, fb = { tl: null, tr: null, bl: null, br: null };
     if (customRois) {
-      const sRoi = (r) => expandRoi({
-        x: r.x * detScale, y: r.y * detScale, w: r.w * detScale, h: r.h * detScale
-      }, w, h, 1.35);
-
-      const rTL = sRoi(customRois.tl);
-      const rTR = sRoi(customRois.tr);
-      const rBL = sRoi(customRois.bl);
-      const rBR = sRoi(customRois.br);
-
-      const tlL = collectCandidatesInRoi(gray, integral, w, h, rTL.x, rTL.y, rTL.w, rTL.h, 8);
-      const trL = collectCandidatesInRoi(gray, integral, w, h, rTR.x, rTR.y, rTR.w, rTR.h, 8);
-      const blL = collectCandidatesInRoi(gray, integral, w, h, rBL.x, rBL.y, rBL.w, rBL.h, 8);
-      const brL = collectCandidatesInRoi(gray, integral, w, h, rBR.x, rBR.y, rBR.w, rBR.h, 8);
-
-      fallbackSingles = { tl: tlL[0] || null, tr: trL[0] || null, bl: blL[0] || null, br: brL[0] || null };
-      bestQuad = findBestQuadFromLists(tlL, trL, blL, brL, w, h);
+      const sR = (r) => expandRoi({ x: r.x * ds, y: r.y * ds, w: r.w * ds, h: r.h * ds }, w, h, 1.32);
+      const r1 = sR(customRois.tl), r2 = sR(customRois.tr), r3 = sR(customRois.bl), r4 = sR(customRois.br);
+      const tlL = collectCandidates(gray, integral, w, h, r1.x, r1.y, r1.w, r1.h);
+      const trL = collectCandidates(gray, integral, w, h, r2.x, r2.y, r2.w, r2.h);
+      const blL = collectCandidates(gray, integral, w, h, r3.x, r3.y, r3.w, r3.h);
+      const brL = collectCandidates(gray, integral, w, h, r4.x, r4.y, r4.w, r4.h);
+      fb = { tl: tlL[0] || null, tr: trL[0] || null, bl: blL[0] || null, br: brL[0] || null };
+      best = findBestQuad(tlL, trL, blL, brL, w, h);
     }
-
-    // Tầng 2: Quét toàn khung ảnh (4 góc phần tư rộng 48% x 44%) nếu Tầng 1 chưa chốt được tứ giác
-    if (!bestQuad) {
-      const qw = w * 0.48, qh = h * 0.44;
-      const tlL = collectCandidatesInRoi(gray, integral, w, h, 0, 0, qw, qh, 9);
-      const trL = collectCandidatesInRoi(gray, integral, w, h, w - qw, 0, qw, qh, 9);
-      const blL = collectCandidatesInRoi(gray, integral, w, h, 0, h - qh, qw, qh, 9);
-      const brL = collectCandidatesInRoi(gray, integral, w, h, w - qw, h - qh, qw, qh, 9);
-
-      bestQuad = findBestQuadFromLists(tlL, trL, blL, brL, w, h);
-      if (!bestQuad && !customRois) {
-        fallbackSingles = { tl: tlL[0] || null, tr: trL[0] || null, bl: blL[0] || null, br: brL[0] || null };
-      }
+    if (!best) {
+      const qw = w * 0.44, qh = h * 0.40;
+      const tlL = collectCandidates(gray, integral, w, h, 0, 0, qw, qh, 9);
+      const trL = collectCandidates(gray, integral, w, h, w - qw, 0, qw, qh, 9);
+      const blL = collectCandidates(gray, integral, w, h, 0, h - qh, qw, qh, 9);
+      const brL = collectCandidates(gray, integral, w, h, w - qw, h - qh, qw, qh, 9);
+      best = findBestQuad(tlL, trL, blL, brL, w, h);
+      if (!best && !customRois) fb = { tl: tlL[0] || null, tr: trL[0] || null, bl: blL[0] || null, br: brL[0] || null };
     }
-
-    if (bestQuad) {
-      return {
-        foundAll: true,
-        confidence: bestQuad.confidence,
-        corners: {
-          tl: scalePointBack(bestQuad.tl),
-          tr: scalePointBack(bestQuad.tr),
-          bl: scalePointBack(bestQuad.bl),
-          br: scalePointBack(bestQuad.br)
-        },
-        foundCount: 4
-      };
+    if (best) {
+      return { foundAll: true, confidence: best.confidence, areaFrac: best.areaFrac, lighting, foundCount: 4, corners: { tl: back(best.tl), tr: back(best.tr), bl: back(best.bl), br: back(best.br) } };
     }
-
-    const mapped = {
-      tl: scalePointBack(fallbackSingles.tl),
-      tr: scalePointBack(fallbackSingles.tr),
-      bl: scalePointBack(fallbackSingles.bl),
-      br: scalePointBack(fallbackSingles.br)
-    };
-    return {
-      foundAll: false,
-      confidence: 0,
-      corners: mapped,
-      foundCount: [mapped.tl, mapped.tr, mapped.bl, mapped.br].filter(Boolean).length
-    };
+    const m = { tl: back(fb.tl), tr: back(fb.tr), bl: back(fb.bl), br: back(fb.br) };
+    return { foundAll: false, confidence: 0, lighting, corners: m, foundCount: [m.tl, m.tr, m.bl, m.br].filter(Boolean).length };
   }
 
-  function createCornerStabilizer(requiredFrames = 2, maxJitterPx = 22) {
-    let prev = null;
-    let streak = 0;
+  function createCornerStabilizer(req = 2, maxJitter = 20) {
+    let prev = null, streak = 0;
     return {
       reset() { prev = null; streak = 0; },
       push(det) {
-        if (!det || !det.foundAll) {
-          prev = null;
-          streak = 0;
-          return { ready: false, streak: 0 };
-        }
+        if (!det || !det.foundAll) { prev = null; streak = 0; return { ready: false, streak: 0 }; }
         const c = det.corners;
-        if (!prev) {
-          prev = c;
-          streak = 1;
-          return { ready: streak >= requiredFrames, streak };
-        }
-        const maxMove = Math.max(
-          Math.hypot(c.tl.x - prev.tl.x, c.tl.y - prev.tl.y),
-          Math.hypot(c.tr.x - prev.tr.x, c.tr.y - prev.tr.y),
-          Math.hypot(c.bl.x - prev.bl.x, c.bl.y - prev.bl.y),
-          Math.hypot(c.br.x - prev.br.x, c.br.y - prev.br.y)
+        if (!prev) { prev = c; streak = 1; return { ready: streak >= req, streak }; }
+        const mv = Math.max(
+          Math.hypot(c.tl.x - prev.tl.x, c.tl.y - prev.tl.y), Math.hypot(c.tr.x - prev.tr.x, c.tr.y - prev.tr.y),
+          Math.hypot(c.bl.x - prev.bl.x, c.bl.y - prev.bl.y), Math.hypot(c.br.x - prev.br.x, c.br.y - prev.br.y)
         );
-        prev = c;
-        if (maxMove <= maxJitterPx) streak++;
-        else streak = 1;
-        return { ready: streak >= requiredFrames, streak };
+        prev = c; streak = mv <= maxJitter ? streak + 1 : 1;
+        return { ready: streak >= req, streak };
       }
     };
   }
@@ -762,95 +520,59 @@
   // ===================================================================
   // 5. HOMOGRAPHY & DUỖI PHẲNG PHIẾU A4
   // ===================================================================
-  function solveHomography(dstPts, srcPts) {
+  function solveHomography(dst, src) {
     const M = [];
     for (let i = 0; i < 4; i++) {
-      const [xd, yd] = dstPts[i];
-      const [xs, ys] = srcPts[i];
+      const [xd, yd] = dst[i], [xs, ys] = src[i];
       M.push([xd, yd, 1, 0, 0, 0, -xs * xd, -xs * yd, xs]);
       M.push([0, 0, 0, xd, yd, 1, -ys * xd, -ys * yd, ys]);
     }
-    const n = 8;
-    for (let col = 0; col < n; col++) {
-      let maxRow = col;
-      for (let r = col + 1; r < n; r++) {
-        if (Math.abs(M[r][col]) > Math.abs(M[maxRow][col])) maxRow = r;
-      }
-      const tmp = M[col]; M[col] = M[maxRow]; M[maxRow] = tmp;
-      const piv = M[col][col];
+    for (let c = 0; c < 8; c++) {
+      let mr = c;
+      for (let r = c + 1; r < 8; r++) if (Math.abs(M[r][c]) > Math.abs(M[mr][c])) mr = r;
+      [M[c], M[mr]] = [M[mr], M[c]];
+      const piv = M[c][c];
       if (Math.abs(piv) < 1e-12) return null;
-      for (let j = col; j <= n; j++) M[col][j] /= piv;
-      for (let r = 0; r < n; r++) {
-        if (r === col) continue;
-        const f = M[r][col];
-        for (let j = col; j <= n; j++) M[r][j] -= f * M[col][j];
-      }
+      for (let j = c; j <= 8; j++) M[c][j] /= piv;
+      for (let r = 0; r < 8; r++) if (r !== c) { const f = M[r][c]; for (let j = c; j <= 8; j++) M[r][j] -= f * M[c][j]; }
     }
     return [M[0][8], M[1][8], M[2][8], M[3][8], M[4][8], M[5][8], M[6][8], M[7][8], 1];
   }
 
   function warpSheetToCanonical(srcCanvas, corners) {
-    const L = NP.CV1239.LAYOUT;
-    const dstPts = [
-      [L.CORNERS.tl.x * SCALE, L.CORNERS.tl.y * SCALE],
-      [L.CORNERS.tr.x * SCALE, L.CORNERS.tr.y * SCALE],
-      [L.CORNERS.bl.x * SCALE, L.CORNERS.bl.y * SCALE],
-      [L.CORNERS.br.x * SCALE, L.CORNERS.br.y * SCALE]
-    ];
-    const srcPts = [
-      [corners.tl.x, corners.tl.y],
-      [corners.tr.x, corners.tr.y],
-      [corners.bl.x, corners.bl.y],
-      [corners.br.x, corners.br.y]
-    ];
+    const C = NP.CV1239.LAYOUT.CORNERS;
+    const H = solveHomography(
+      [[C.tl.x * SCALE, C.tl.y * SCALE], [C.tr.x * SCALE, C.tr.y * SCALE], [C.bl.x * SCALE, C.bl.y * SCALE], [C.br.x * SCALE, C.br.y * SCALE]],
+      [[corners.tl.x, corners.tl.y], [corners.tr.x, corners.tr.y], [corners.bl.x, corners.bl.y], [corners.br.x, corners.br.y]]
+    );
+    if (!H) throw new Error('Không tính được phép duỗi phối cảnh (4 mốc góc bị thẳng hàng).');
 
-    const H = solveHomography(dstPts, srcPts);
-    if (!H) throw new Error('Không tính được phép biến đổi phối cảnh (4 mốc góc bị thẳng hàng).');
-
-    const srcCtx = srcCanvas.getContext('2d', { willReadFrequently: true });
-    const srcImg = srcCtx.getImageData(0, 0, srcCanvas.width, srcCanvas.height);
+    const srcImg = srcCanvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, srcCanvas.width, srcCanvas.height);
     const sd = srcImg.data, sw = srcImg.width, sh = srcImg.height;
+    const { canvas: outC, ctx: outX, img: outI } = getCanvas('warpC', 'warpX', WARP_W, WARP_H, true);
+    const od = outI.data, [h0, h1, h2, h3, h4, h5, h6, h7] = H;
 
-    const { canvas: outCanvas, ctx: outCtx, img: outImg } = getWarpCanvas();
-    const od = outImg.data;
-
-    const [h0, h1, h2, h3, h4, h5, h6, h7] = H;
     for (let y = 0; y < WARP_H; y++) {
-      const h1y = h1 * y + h2;
-      const h4y = h4 * y + h5;
-      const h7y = h7 * y + 1;
-      const rowOff = y * WARP_W;
+      const h1y = h1 * y + h2, h4y = h4 * y + h5, h7y = h7 * y + 1, rO = y * WARP_W;
       for (let x = 0; x < WARP_W; x++) {
-        const denom = h6 * x + h7y;
-        const sx = (h0 * x + h1y) / denom;
-        const sy = (h3 * x + h4y) / denom;
-        const oIdx = (rowOff + x) << 2;
-
+        const den = h6 * x + h7y, sx = (h0 * x + h1y) / den, sy = (h3 * x + h4y) / den, oI = (rO + x) << 2;
         if (sx >= 0 && sy >= 0 && sx < sw - 1 && sy < sh - 1) {
-          const x0 = sx | 0, y0 = sy | 0;
-          const fx = sx - x0, fy = sy - y0;
-          const fx1 = 1 - fx, fy1 = 1 - fy;
+          const x0 = sx | 0, y0 = sy | 0, fx = sx - x0, fy = sy - y0, fx1 = 1 - fx, fy1 = 1 - fy;
           const w00 = fx1 * fy1, w10 = fx * fy1, w01 = fx1 * fy, w11 = fx * fy;
-          const p00 = (y0 * sw + x0) << 2;
-          const p10 = p00 + 4;
-          const p01 = p00 + (sw << 2);
-          const p11 = p01 + 4;
-
-          od[oIdx]     = sd[p00] * w00 + sd[p10] * w10 + sd[p01] * w01 + sd[p11] * w11;
-          od[oIdx + 1] = sd[p00 + 1] * w00 + sd[p10 + 1] * w10 + sd[p01 + 1] * w01 + sd[p11 + 1] * w11;
-          od[oIdx + 2] = sd[p00 + 2] * w00 + sd[p10 + 2] * w10 + sd[p01 + 2] * w01 + sd[p11 + 2] * w11;
-          od[oIdx + 3] = 255;
-        } else {
-          od[oIdx] = 255; od[oIdx + 1] = 255; od[oIdx + 2] = 255; od[oIdx + 3] = 255;
-        }
+          const p00 = (y0 * sw + x0) << 2, p10 = p00 + 4, p01 = p00 + (sw << 2), p11 = p01 + 4;
+          od[oI]     = sd[p00] * w00 + sd[p10] * w10 + sd[p01] * w01 + sd[p11] * w11;
+          od[oI + 1] = sd[p00 + 1] * w00 + sd[p10 + 1] * w10 + sd[p01 + 1] * w01 + sd[p11 + 1] * w11;
+          od[oI + 2] = sd[p00 + 2] * w00 + sd[p10 + 2] * w10 + sd[p01 + 2] * w01 + sd[p11 + 2] * w11;
+          od[oI + 3] = 255;
+        } else { od[oI] = od[oI + 1] = od[oI + 2] = od[oI + 3] = 255; }
       }
     }
-    outCtx.putImageData(outImg, 0, 0);
-    return outCanvas;
+    outX.putImageData(outI, 0, 0);
+    return outC;
   }
 
   // ===================================================================
-  // 6. VI CHỈNH MỐC NỘI BỘ & ĐỌC Ô TÔ CÓ CÂN BẰNG TRẮNG
+  // 6. HẬU KIỂM 8 MỐC NỘI BỘ & ĐỌC Ô TÔ (BẮT TÔ ĐÚP CẢ PHẦN I, II, III)
   // ===================================================================
   function getSensitivityProfile(level = 'normal') {
     if (level === 'light') return { absFloor: 0.21, relGap: 0.10, dynBoost: 0.11, tfThr: 0.22 };
@@ -858,458 +580,471 @@
     return { absFloor: 0.25, relGap: 0.11, dynBoost: 0.13, tfThr: 0.26 };
   }
 
-  function refineAnchorOffset(gray, integral, w, h, ptX, ptY) {
-    const expX = Math.round((ptX + 3.8) * SCALE);
-    const expY = Math.round((ptY + 3.8) * SCALE);
-    const search = 14;
-    const half = 6;
-    const bg = boxMean(integral, w, h, expX - 32, expY - 32, expX + 32, expY + 32);
-    let bestDark = 255, bestDx = 0, bestDy = 0;
-
-    for (let dy = -search; dy <= search; dy += 2) {
-      for (let dx = -search; dx <= search; dx += 2) {
-        const m = boxMean(integral, w, h, expX + dx - half, expY + dy - half, expX + dx + half, expY + dy + half);
-        if (m < bestDark) { bestDark = m; bestDx = dx; bestDy = dy; }
+  function refineAnchor(gray, integ, w, h, ptX, ptY) {
+    const ex = Math.round((ptX + 3.8) * SCALE), ey = Math.round((ptY + 3.8) * SCALE);
+    const bg = boxMean(integ, w, h, ex - 30, ey - 30, ex + 30, ey + 30);
+    let bestD = 255, bDx = 0, bDy = 0;
+    for (let dy = -14; dy <= 14; dy += 2) {
+      for (let dx = -14; dx <= 14; dx += 2) {
+        const m = boxMean(integ, w, h, ex + dx - 6, ey + dy - 6, ex + dx + 6, ey + dy + 6);
+        if (m < bestD) { bestD = m; bDx = dx; bDy = dy; }
       }
     }
-    const found = (bg - bestDark) >= 32 && bg >= 80;
-    return found ? { dx: bestDx, dy: bestDy, found: true } : { dx: 0, dy: 0, found: false };
+    const found = (bg - bestD) >= 38 && bg >= 95 && bestD <= 145;
+    return found ? { dx: bDx, dy: bDy, found: true } : { dx: 0, dy: 0, found: false };
   }
 
-  function sampleBubbleDarkness(gray, integral, w, h, cxPt, cyPt, rPt, dx = 0, dy = 0) {
-    const cx = cxPt * SCALE + dx;
-    const cy = cyPt * SCALE + dy;
-    const rIn = Math.max(3, rPt * SCALE * 0.72);
-    const rInSq = rIn * rIn;
-
-    const localBg = boxMean(integral, w, h, cx - rPt * SCALE * 3.2, cy - rPt * SCALE * 3.2, cx + rPt * SCALE * 3.2, cy + rPt * SCALE * 3.2);
-    const thr = Math.max(45, localBg * 0.77);
-
-    let total = 0, darkCnt = 0, sumDiff = 0;
-    const x0 = Math.max(0, Math.floor(cx - rIn));
-    const x1 = Math.min(w - 1, Math.ceil(cx + rIn));
-    const y0 = Math.max(0, Math.floor(cy - rIn));
-    const y1 = Math.min(h - 1, Math.ceil(cy + rIn));
-
+  function sampleBubble(gray, integ, w, h, cxPt, cyPt, rPt, dx = 0, dy = 0) {
+    const cx = cxPt * SCALE + dx, cy = cyPt * SCALE + dy, rIn = Math.max(3, rPt * SCALE * 0.72), rSq = rIn * rIn;
+    const bg = boxMean(integ, w, h, cx - rPt * SCALE * 3.2, cy - rPt * SCALE * 3.2, cx + rPt * SCALE * 3.2, cy + rPt * SCALE * 3.2);
+    const thr = Math.max(45, bg * 0.77);
+    let tot = 0, dk = 0, sumD = 0;
+    const x0 = Math.max(0, Math.floor(cx - rIn)), x1 = Math.min(w - 1, Math.ceil(cx + rIn));
+    const y0 = Math.max(0, Math.floor(cy - rIn)), y1 = Math.min(h - 1, Math.ceil(cy + rIn));
     for (let y = y0; y <= y1; y++) {
-      const dy2 = (y - cy) * (y - cy);
-      const row = y * w;
+      const dy2 = (y - cy) * (y - cy), row = y * w;
       for (let x = x0; x <= x1; x++) {
-        if ((x - cx) * (x - cx) + dy2 <= rInSq) {
-          total++;
-          const val = gray[row + x];
-          if (val < thr) darkCnt++;
-          sumDiff += Math.max(0, localBg - val);
+        if ((x - cx) * (x - cx) + dy2 <= rSq) {
+          tot++; const v = gray[row + x];
+          if (v < thr) dk++;
+          sumD += Math.max(0, bg - v);
         }
       }
     }
-    if (!total) return 0;
-    const darkRatio = darkCnt / total;
-    const contrastNorm = Math.min(1, (sumDiff / total) / 115);
-    return darkRatio * 0.65 + contrastNorm * 0.35;
+    return tot ? (dk / tot) * 0.65 + Math.min(1, (sumD / tot) / 115) * 0.35 : 0;
   }
 
-  function pickShadedIndex(scores, absFloor = 0.25, relGap = 0.11, dynBoost = 0.13) {
-    const ranked = scores.map((s, idx) => ({ s, idx })).sort((a, b) => b.s - a.s);
-    if (!ranked.length) return { idx: -1, multi: false, topScore: 0 };
-    const top = ranked[0];
-    const second = ranked[1] || { s: 0, idx: -1 };
-    const median = ranked[Math.floor(ranked.length / 2)].s;
-    const dynThreshold = Math.max(absFloor, median + dynBoost);
-
-    if (top.s < dynThreshold) return { idx: -1, multi: false, topScore: top.s };
-    if (second.s >= dynThreshold && (top.s - second.s) < relGap && second.s >= top.s * 0.78) {
-      return { idx: top.idx, multi: true, secondIdx: second.idx, topScore: top.s };
-    }
-    return { idx: top.idx, multi: false, topScore: top.s };
+  function pickShaded(scores, absFloor = 0.25, relGap = 0.11, dynBoost = 0.13) {
+    const rk = scores.map((s, idx) => ({ s, idx })).sort((a, b) => b.s - a.s);
+    if (!rk.length) return { idx: -1, multi: false, shaded: [], top: 0 };
+    const top = rk[0], med = rk[Math.floor(rk.length / 2)].s, thr = Math.max(absFloor, med + dynBoost);
+    if (top.s < thr) return { idx: -1, multi: false, shaded: [], top: top.s };
+    const shaded = rk.filter((r) => r.s >= thr && (r.idx === top.idx || (r.s >= top.s * 0.72 && (top.s - r.s) < relGap * 1.45))).map((r) => r.idx);
+    return { idx: top.idx, multi: shaded.length > 1, shaded, top: top.s };
   }
 
   function readAllFields(warpedCanvas, structure = {}, sensitivity = 'normal') {
-    const L = NP.CV1239.LAYOUT;
-    const prof = getSensitivityProfile(sensitivity);
-    const ctx = warpedCanvas.getContext('2d', { willReadFrequently: true });
-    const imgData = ctx.getImageData(0, 0, WARP_W, WARP_H);
-    const { gray, integral, w, h } = buildNormalizedGrayAndIntegral(imgData, 'bubble');
+    const L = NP.CV1239.LAYOUT, prof = getSensitivityProfile(sensitivity);
+    const { gray, integral, w, h } = buildGrayIntegral(warpedCanvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, WARP_W, WARP_H), 'bubble');
 
-    const offTop = refineAnchorOffset(gray, integral, w, h, 501.4, 93.7);
-    const offP1 = refineAnchorOffset(gray, integral, w, h, 161.7, 278.2);
-    const offP2 = refineAnchorOffset(gray, integral, w, h, 161.7, 453.6);
-    const offP3 = refineAnchorOffset(gray, integral, w, h, 293.4, 564.2);
-    const verifiedAnchors = [offTop, offP1, offP2, offP3].filter((o) => o.found).length;
+    // Hậu kiểm 8 mốc vuông đen nội bộ rải khắp 4 khu vực của phiếu CV 1239
+    const a1 = refineAnchor(gray, integral, w, h, 391.3, 93.7), a2 = refineAnchor(gray, integral, w, h, 501.4, 93.7);
+    const a3 = refineAnchor(gray, integral, w, h, 30.1, 278.2), a4 = refineAnchor(gray, integral, w, h, 161.7, 278.2);
+    const a5 = refineAnchor(gray, integral, w, h, 161.7, 453.6), a6 = refineAnchor(gray, integral, w, h, 424.9, 453.6);
+    const a7 = refineAnchor(gray, integral, w, h, 293.4, 564.2), a8 = refineAnchor(gray, integral, w, h, 293.4, 788.3);
+    const verifiedAnchors = [a1, a2, a3, a4, a5, a6, a7, a8].filter((o) => o.found).length;
+    const offTop = a2.found ? a2 : a1, offP1 = a4.found ? a4 : a3, offP2 = a5.found ? a5 : a6, offP3 = a7.found ? a7 : a8;
 
-    const p1Count = Math.min(40, Math.max(0, Number(structure.p1_count ?? 18)));
-    const p2Count = Math.min(8, Math.max(0, Number(structure.p2_count ?? 4)));
-    const p3Count = Math.min(6, Math.max(0, Number(structure.p3_count ?? 6)));
+    const p1Cnt = Math.min(40, Math.max(0, Number(structure.p1_count ?? 12)));
+    const p2Cnt = Math.min(8, Math.max(0, Number(structure.p2_count ?? 2)));
+    const p3Cnt = Math.min(6, Math.max(0, Number(structure.p3_count ?? 4)));
 
-    // 1. SBD 8 cột (8 số cuối mã vnEdu)
-    let sbd = '', sbdPattern = '';
+    // 1. SBD 8 cột
+    let sbd = '', sbdPattern = '', sbdDigits = 0, sbdMulti = false;
+    const sbdCols = [];
     L.SBD.colsX.forEach((cx) => {
-      const sc = L.SBD.rowsY.map((cy) => sampleBubbleDarkness(gray, integral, w, h, cx, cy, L.SBD.r, offTop.dx, offTop.dy));
-      const pick = pickShadedIndex(sc, prof.absFloor + 0.01, prof.relGap, prof.dynBoost);
-      if (pick.idx >= 0) { sbd += String(pick.idx); sbdPattern += String(pick.idx); }
-      else sbdPattern += '?';
+      const pk = pickShaded(L.SBD.rowsY.map((cy) => sampleBubble(gray, integral, w, h, cx, cy, L.SBD.r, offTop.dx, offTop.dy)), prof.absFloor + 0.01, prof.relGap, prof.dynBoost);
+      sbdCols.push(pk.idx);
+      if (pk.multi) sbdMulti = true;
+      if (pk.idx >= 0) { sbd += String(pk.idx); sbdPattern += String(pk.idx); sbdDigits++; } else sbdPattern += '?';
     });
 
-    // 2. Mã đề 4 số
-    let examCode = '', codeDigits = 0;
+    // 2. Mã đề 4 cột
+    let examCode = '', codeDigits = 0, codeMulti = false;
+    const codeCols = [];
     L.EXAM_CODE.colsX.forEach((cx) => {
-      const sc = L.EXAM_CODE.rowsY.map((cy) => sampleBubbleDarkness(gray, integral, w, h, cx, cy, L.EXAM_CODE.r, offTop.dx, offTop.dy));
-      const pick = pickShadedIndex(sc, prof.absFloor + 0.01, prof.relGap, prof.dynBoost);
-      if (pick.idx >= 0) { examCode += String(pick.idx); codeDigits++; }
-      else examCode += '0';
+      const pk = pickShaded(L.EXAM_CODE.rowsY.map((cy) => sampleBubble(gray, integral, w, h, cx, cy, L.EXAM_CODE.r, offTop.dx, offTop.dy)), prof.absFloor + 0.01, prof.relGap, prof.dynBoost);
+      codeCols.push(pk.idx);
+      if (pk.multi) codeMulti = true;
+      if (pk.idx >= 0) { examCode += String(pk.idx); codeDigits++; } else examCode += '0';
     });
     if (codeDigits === 0) examCode = '0000';
 
     // 3. Phần I
-    const p1 = {}, letters = ['A', 'B', 'C', 'D'];
-    for (let q = 1; q <= p1Count; q++) {
-      const bIdx = Math.floor((q - 1) / 10);
-      const rIdx = (q - 1) % 10;
-      const cols = L.P1.blocksX[bIdx];
-      const cy = L.P1.rowsY[rIdx];
-      const sc = cols.map((cx) => sampleBubbleDarkness(gray, integral, w, h, cx, cy, L.P1.r, offP1.dx, offP1.dy));
-      const pick = pickShadedIndex(sc, prof.absFloor, prof.relGap, prof.dynBoost);
-      p1[String(q)] = pick.idx < 0 ? '' : (pick.multi ? 'MULTI' : letters[pick.idx]);
+    const p1 = {}, p1Shaded = {}, letters = ['A', 'B', 'C', 'D'];
+    for (let q = 1; q <= p1Cnt; q++) {
+      const cols = L.P1.blocksX[Math.floor((q - 1) / 10)], cy = L.P1.rowsY[(q - 1) % 10];
+      const pk = pickShaded(cols.map((cx) => sampleBubble(gray, integral, w, h, cx, cy, L.P1.r, offP1.dx, offP1.dy)), prof.absFloor, prof.relGap, prof.dynBoost);
+      p1Shaded[String(q)] = pk.shaded;
+      p1[String(q)] = pk.idx < 0 ? '' : (pk.multi ? 'MULTI' : letters[pk.idx]);
     }
 
     // 4. Phần II
     const p2 = {}, subL = ['a', 'b', 'c', 'd'];
-    for (let q = 1; q <= p2Count; q++) {
-      const [xT, xF] = L.P2.questionsX[q - 1];
-      const obj = {};
-      subL.forEach((sub, rIdx) => {
-        const cy = L.P2.rowsY[rIdx];
-        const sT = sampleBubbleDarkness(gray, integral, w, h, xT, cy, L.P2.r, offP2.dx, offP2.dy);
-        const sF = sampleBubbleDarkness(gray, integral, w, h, xF, cy, L.P2.r, offP2.dx, offP2.dy);
+    for (let q = 1; q <= p2Cnt; q++) {
+      const [xT, xF] = L.P2.questionsX[q - 1], obj = {};
+      subL.forEach((sub, ri) => {
+        const cy = L.P2.rowsY[ri];
+        const sT = sampleBubble(gray, integral, w, h, xT, cy, L.P2.r, offP2.dx, offP2.dy);
+        const sF = sampleBubble(gray, integral, w, h, xF, cy, L.P2.r, offP2.dx, offP2.dy);
         if (sT < prof.tfThr && sF < prof.tfThr) obj[sub] = null;
-        else if (sT >= prof.tfThr && sF >= prof.tfThr && Math.abs(sT - sF) < 0.12) obj[sub] = 'MULTI';
+        else if (sT >= prof.tfThr && sF >= prof.tfThr && Math.abs(sT - sF) < 0.14) obj[sub] = 'MULTI';
         else obj[sub] = sT >= sF;
       });
       p2[String(q)] = obj;
     }
 
-    // 5. Phần III
-    const p3 = {};
-    for (let q = 1; q <= p3Count; q++) {
-      const cols = L.P3.questionsX[q - 1];
-      let val = '';
+    // 5. Phần III (phát hiện tô đúp từng cột -> MULTI -> 0 điểm tuyệt đối)
+    const p3 = {}, p3Cols = {};
+    for (let q = 1; q <= p3Cnt; q++) {
+      const cols = L.P3.questionsX[q - 1], colInfo = [];
+      let val = '', hasMulti = false;
       cols.forEach((cx, ci) => {
-        const validRows = L.P3.colValidRowIdx[ci];
-        const sc = validRows.map((rIdx) => sampleBubbleDarkness(gray, integral, w, h, cx, L.P3.rowsY[rIdx], L.P3.r, offP3.dx, offP3.dy));
-        const pick = pickShadedIndex(sc, prof.absFloor + 0.01, prof.relGap, prof.dynBoost);
-        if (pick.idx >= 0) val += L.P3.rowLabels[validRows[pick.idx]];
+        const vRows = L.P3.colValidRowIdx[ci];
+        const pk = pickShaded(vRows.map((ri) => sampleBubble(gray, integral, w, h, cx, L.P3.rowsY[ri], L.P3.r, offP3.dx, offP3.dy)), prof.absFloor + 0.01, prof.relGap, prof.dynBoost);
+        colInfo.push({ multi: pk.multi, rows: pk.shaded.map((k) => vRows[k]), row: pk.idx >= 0 ? vRows[pk.idx] : -1 });
+        if (pk.multi) hasMulti = true;
+        else if (pk.idx >= 0) val += L.P3.rowLabels[vRows[pk.idx]];
       });
-      p3[String(q)] = val;
+      p3Cols[String(q)] = colInfo;
+      p3[String(q)] = hasMulti ? 'MULTI' : val;
     }
 
-    return { sbd, sbdPattern, examCode, p1, p2, p3, verifiedAnchors, offsets: { offTop, offP1, offP2, offP3 } };
+    const signature = `${examCode}|${sbdPattern}|${Object.values(p1).join('')}|${Object.values(p3).join(',')}`;
+    return {
+      sbd, sbdPattern, sbdDigits, sbdMulti, sbdCols,
+      examCode, codeDigits, codeMulti, codeCols,
+      p1, p1Shaded, p2, p3, p3Cols, verifiedAnchors, signature,
+      offsets: { offTop, offP1, offP2, offP3 }
+    };
   }
 
   // ===================================================================
-  // 7. NHẬN DIỆN HỌC SINH TỪ 8 SỐ CUỐI MÃ VNEDU
+  // 7. ĐỊNH DANH KÉP (AUTO / SBD 8 SỐ / 8 SỐ CUỐI VNEDU) & CHẤM ĐIỂM
   // ===================================================================
-  function getLast8Digits(code) {
-    const digits = String(code || '').replace(/\D/g, '');
-    if (!digits) return '';
-    return digits.length >= 8 ? digits.slice(-8) : digits.padStart(8, '0');
+  function getLast8(code) {
+    const d = String(code || '').replace(/\D/g, '');
+    return !d ? '' : (d.length >= 8 ? d.slice(-8) : d.padStart(8, '0'));
   }
 
-  function matchStudentBySbd(sbdRaw, sbdPattern, students = [], preferredClassIds = null) {
-    const cleanSbd = String(sbdRaw || '').replace(/\D/g, '');
-    const pat = String(sbdPattern || '').replace(/[^0-9?]/g, '');
-    if ((!cleanSbd || cleanSbd.length < 4) || !Array.isArray(students) || !students.length) {
-      return { matched: null, confidence: 'none', ambiguous: false, suggestions: [] };
+  function matchStudentBySbd(sbdRaw, sbdPat, students = [], prefCls = null, idMode = 'auto') {
+    if (NP.Roster?.matchCode) return NP.Roster.matchCode(sbdRaw, sbdPat, idMode || 'auto', prefCls, students);
+    const clean = String(sbdRaw || '').replace(/\D/g, '');
+    if (clean.length < 4 || !Array.isArray(students) || !students.length) {
+      return { matched: null, matchedMode: '', confidence: 'none', ambiguous: false, suggestions: [] };
     }
-    const prefSet = Array.isArray(preferredClassIds) && preferredClassIds.length ? new Set(preferredClassIds.map(String)) : null;
-    const isPreferred = (st) => !prefSet || prefSet.has(String(st.class_id || st.class_code || ''));
-
-    const exactMatches = students.filter((st) => {
-      const fullCode = String(st.vnedu_code || '').replace(/\D/g, '');
-      if (!fullCode) return false;
-      const last8 = getLast8Digits(fullCode);
-      return cleanSbd.length === 8 ? last8 === cleanSbd : (fullCode.endsWith(cleanSbd) || last8.endsWith(cleanSbd));
-    });
-
-    if (exactMatches.length === 1) return { matched: exactMatches[0], confidence: 'exact', ambiguous: false, suggestions: [] };
-    if (exactMatches.length > 1) {
-      const inPref = exactMatches.filter(isPreferred);
-      if (inPref.length === 1) return { matched: inPref[0], confidence: 'exact_class_filtered', ambiguous: false, suggestions: [] };
-      return { matched: null, confidence: 'duplicate', ambiguous: true, suggestions: (inPref.length ? inPref : exactMatches).slice(0, 4) };
-    }
-
-    const target8 = pat.length === 8 ? pat : cleanSbd.padStart(8, '?');
-    if ((target8.match(/[0-9]/g) || []).length < 6) {
-      return { matched: null, confidence: 'none', ambiguous: false, suggestions: [] };
-    }
-
-    const fuzzy = [];
-    for (const st of students) {
-      const last8 = getLast8Digits(st.vnedu_code);
-      if (!last8) continue;
-      let mismatch = 0, missing = 0;
-      for (let i = 0; i < 8; i++) {
-        if (target8[i] === '?') missing++;
-        else if (target8[i] !== last8[i]) mismatch++;
-      }
-      const dist = mismatch + missing;
-      if (dist <= 2 && mismatch <= 1) fuzzy.push({ student: st, dist, pref: isPreferred(st) ? 0 : 1 });
-    }
-    fuzzy.sort((a, b) => a.dist - b.dist || a.pref - b.pref);
-    if (fuzzy.length === 1 && fuzzy[0].dist === 1 && fuzzy[0].pref === 0) {
-      return { matched: fuzzy[0].student, confidence: 'fuzzy_auto', ambiguous: false, suggestions: [fuzzy[0].student] };
-    }
-    if (fuzzy.length > 0) {
-      return { matched: null, confidence: 'fuzzy_review', ambiguous: true, suggestions: fuzzy.slice(0, 3).map((x) => x.student) };
-    }
-    return { matched: null, confidence: 'none', ambiguous: false, suggestions: [] };
+    const check = (field, tag) => {
+      const hits = students.filter((st) => {
+        const v = field === 'sbd' ? String(st.exam_sbd || '').replace(/\D/g, '') : getLast8(st.vnedu_code);
+        return v.length >= 6 && (clean.length === 8 ? v === clean : v.endsWith(clean));
+      });
+      if (hits.length === 1) return { matched: hits[0], matchedMode: tag, confidence: 'exact', ambiguous: false, suggestions: [] };
+      if (hits.length > 1) return { matched: null, matchedMode: tag, confidence: 'duplicate', ambiguous: true, suggestions: hits.slice(0, 4) };
+      return null;
+    };
+    if (idMode === 'sbd' || idMode === 'auto') { const r = check('sbd', 'sbd'); if (r) return r; }
+    if (idMode === 'vnedu' || idMode === 'auto') { const r = check('vnedu', 'vnedu'); if (r) return r; }
+    return { matched: null, matchedMode: '', confidence: 'none', ambiguous: false, suggestions: [] };
   }
 
-  // ===================================================================
-  // 8. CHẤM ĐIỂM CHUẨN CV 7991 & VẼ PHẢN HỒI XANH / ĐỎ / VÀNG
-  // ===================================================================
   function normShortAns(s) {
-    const clean = String(s || '').trim().replace(/\s+/g, '').replace(/\./g, ',');
-    if (!clean) return '';
-    const num = Number(clean.replace(/,/g, '.'));
-    return !isNaN(num) ? String(num) : clean.toLowerCase();
+    const c = String(s || '').trim().replace(/\s+/g, '').replace(/\./g, ',');
+    if (!c) return '';
+    const n = Number(c.replace(/,/g, '.'));
+    return !isNaN(n) ? String(n) : c.toLowerCase();
   }
 
-  function gradeScannedSheet(scanned, answerKeys = {}, structure = {}, forcedExamCode = '') {
-    const p1Count = Math.min(40, Math.max(0, Number(structure.p1_count ?? 18)));
+  function gradeScannedSheet(scanned, answerKeys = {}, structure = {}, forcedCode = '') {
+    const p1Cnt = Math.min(40, Math.max(0, Number(structure.p1_count ?? 12)));
     const p1Pts = Number(structure.p1_pts ?? 0.25);
-    const p2Count = Math.min(8, Math.max(0, Number(structure.p2_count ?? 4)));
+    const p2Cnt = Math.min(8, Math.max(0, Number(structure.p2_count ?? 2)));
     const p2Scale = Array.isArray(structure.p2_scale) && structure.p2_scale.length === 4 ? structure.p2_scale.map(Number) : [0.1, 0.25, 0.5, 1.0];
-    const p3Count = Math.min(6, Math.max(0, Number(structure.p3_count ?? 6)));
+    const p3Cnt = Math.min(6, Math.max(0, Number(structure.p3_count ?? 4)));
     const p3Pts = Number(structure.p3_pts ?? 0.5);
 
-    const allCodes = Object.keys(answerKeys || {});
-    let codeUsed = forcedExamCode || scanned.examCode || '0000';
-    let keyObj = answerKeys[codeUsed];
-    if (!keyObj && allCodes.length === 1) { codeUsed = allCodes[0]; keyObj = answerKeys[codeUsed]; }
+    const codeUsed = forcedCode || scanned.examCode || '0000';
+    const keyObj = answerKeys[codeUsed];
+    const kP1 = keyObj?.p1 || {}, kP2 = keyObj?.p2 || {}, kP3 = keyObj?.p3 || {};
 
-    const kP1 = (keyObj && keyObj.p1) || {};
-    const kP2 = (keyObj && keyObj.p2) || {};
-    const kP3 = (keyObj && keyObj.p3) || {};
-
-    let scoreP1 = 0, p1Correct = 0;
+    let s1 = 0, c1 = 0, multiCount = 0;
     const p1Detail = {};
-    for (let q = 1; q <= p1Count; q++) {
-      const k = String(q);
-      const stu = scanned.p1[k] || '';
-      const ans = String(kP1[k] || '').toUpperCase();
-      const status = !stu ? 'blank' : (ans && stu === ans ? 'correct' : 'wrong');
-      if (status === 'correct') { p1Correct++; scoreP1 += p1Pts; }
-      p1Detail[k] = { stu, ans, status };
+    for (let q = 1; q <= p1Cnt; q++) {
+      const k = String(q), stu = scanned.p1?.[k] || '', ans = String(kP1[k] || '').toUpperCase();
+      let st = 'blank';
+      if (stu === 'MULTI') { st = 'multi'; multiCount++; }
+      else if (stu) st = (ans && stu === ans) ? 'correct' : 'wrong';
+      if (st === 'correct') { c1++; s1 += p1Pts; }
+      p1Detail[k] = { stu, ans, status: st, shadedIndices: scanned.p1Shaded?.[k] || [] };
     }
 
-    let scoreP2 = 0;
-    const p2Detail = {}, subL = ['a', 'b', 'c', 'd'];
-    for (let q = 1; q <= p2Count; q++) {
-      const k = String(q);
-      const stuObj = scanned.p2[k] || {}, ansObj = kP2[k] || {};
-      let rightSub = 0;
-      const subs = {};
+    let s2 = 0;
+    const p2Detail = {}, p2Sum = [], subL = ['a', 'b', 'c', 'd'];
+    for (let q = 1; q <= p2Cnt; q++) {
+      const k = String(q), sO = scanned.p2?.[k] || {}, aO = kP2[k] || {}, subs = {};
+      let okSub = 0;
       subL.forEach((s) => {
-        const sv = stuObj[s], av = ansObj[s];
-        const st = (sv === null || sv === undefined) ? 'blank' : (av !== undefined && sv === av ? 'correct' : 'wrong');
-        if (st === 'correct') rightSub++;
+        const sv = sO[s], av = aO[s];
+        let st = 'blank';
+        if (sv === 'MULTI') { st = 'multi'; multiCount++; }
+        else if (sv === true || sv === false) st = (av !== undefined && sv === av) ? 'correct' : 'wrong';
+        if (st === 'correct') okSub++;
         subs[s] = { stu: sv, ans: av, status: st };
       });
-      const earned = rightSub > 0 ? (p2Scale[rightSub - 1] || 0) : 0;
-      scoreP2 += earned;
-      p2Detail[k] = { subs, rightSub, earned };
+      const earned = okSub > 0 ? (p2Scale[okSub - 1] || 0) : 0;
+      s2 += earned; p2Sum.push(`${okSub}/4`);
+      p2Detail[k] = { subs, rightSub: okSub, earned };
     }
 
-    let scoreP3 = 0, p3Correct = 0;
+    let s3 = 0, c3 = 0;
     const p3Detail = {};
-    for (let q = 1; q <= p3Count; q++) {
-      const k = String(q);
-      const stu = scanned.p3[k] || '', ansRaw = String(kP3[k] || '');
-      const accepted = ansRaw.split('|').map(normShortAns).filter(Boolean);
-      const stuNorm = normShortAns(stu);
-      const status = !stuNorm ? 'blank' : (accepted.includes(stuNorm) ? 'correct' : 'wrong');
-      if (status === 'correct') { p3Correct++; scoreP3 += p3Pts; }
-      p3Detail[k] = { stu, ans: ansRaw, status };
+    for (let q = 1; q <= p3Cnt; q++) {
+      const k = String(q), stu = scanned.p3?.[k] || '', ansRaw = String(kP3[k] || '');
+      const acc = ansRaw.split('|').map(normShortAns).filter(Boolean), stuN = normShortAns(stu);
+      let st = 'blank';
+      if (stu === 'MULTI') { st = 'multi'; multiCount++; }
+      else if (stuN) st = acc.includes(stuN) ? 'correct' : 'wrong';
+      if (st === 'correct') { c3++; s3 += p3Pts; }
+      p3Detail[k] = { stu, ans: ansRaw, status: st, cols: scanned.p3Cols?.[k] || [] };
     }
 
     const r2 = (n) => Math.round(n * 100) / 100;
-    scoreP1 = r2(scoreP1); scoreP2 = r2(scoreP2); scoreP3 = r2(scoreP3);
+    s1 = r2(s1); s2 = r2(s2); s3 = r2(s3);
     return {
       examCodeUsed: codeUsed, keyFound: !!keyObj,
-      score_p1: scoreP1, score_p2: scoreP2, score_p3: scoreP3, total_score: r2(scoreP1 + scoreP2 + scoreP3),
-      p1Correct, p1Count, p2Count, p3Correct, p3Count, p1Detail, p2Detail, p3Detail
+      score_p1: s1, score_p2: s2, score_p3: s3, total_score: r2(s1 + s2 + s3),
+      p1Correct: c1, p1Count: p1Cnt, p2Count: p2Cnt, p2SummaryText: p2Sum.join('; '),
+      p3Correct: c3, p3Count: p3Cnt, multiCount, p1Detail, p2Detail, p3Detail
     };
   }
 
-  function renderAnnotatedSheet(warpedCanvas, scanned, graded, structure = {}, matchedStudent = null) {
+  // ===================================================================
+  // 8. VẼ TỜ BÀI CHẤM SẮC NÉT (VÒNG RỖNG + X ĐỎ + MÃ ĐỀ/SBD + PHẦN III)
+  // ===================================================================
+  function renderAnnotatedSheet(warpedCanvas, scanned, graded, structure = {}, matchedStu = null, scoreP4 = 0) {
     const L = NP.CV1239.LAYOUT;
-    const { canvas: c, ctx } = getAnnotateCanvas();
+    const { canvas: c, ctx } = getCanvas('annC', 'annX', WARP_W, WARP_H, false);
     ctx.clearRect(0, 0, WARP_W, WARP_H);
     ctx.drawImage(warpedCanvas, 0, 0);
 
-    const off = scanned.offsets || { offP1: { dx: 0, dy: 0 }, offP2: { dx: 0, dy: 0 }, offP3: { dx: 0, dy: 0 } };
-    const drawCircleMark = (cxPt, cyPt, rPt, dx, dy, fillStyle, strokeStyle) => {
-      ctx.beginPath();
-      ctx.arc(cxPt * SCALE + dx, cyPt * SCALE + dy, rPt * SCALE + 2, 0, Math.PI * 2);
-      ctx.fillStyle = fillStyle;
-      ctx.fill();
-      ctx.lineWidth = 3.2;
-      ctx.strokeStyle = strokeStyle;
-      ctx.stroke();
+    const off = scanned.offsets || { offTop: { dx: 0, dy: 0 }, offP1: { dx: 0, dy: 0 }, offP2: { dx: 0, dy: 0 }, offP3: { dx: 0, dy: 0 } };
+    const ring = (xPt, yPt, rPt, dx, dy, color, alpha = 0.08, lw = 4.4) => {
+      const cx = xPt * SCALE + dx, cy = yPt * SCALE + dy, r = rPt * SCALE + 2.2;
+      ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      if (alpha > 0) { ctx.fillStyle = color; ctx.globalAlpha = alpha; ctx.fill(); ctx.globalAlpha = 1; }
+      ctx.lineWidth = lw; ctx.strokeStyle = color; ctx.stroke(); ctx.restore();
+    };
+    const cross = (xPt, yPt, rPt, dx, dy, color = '#DC2626') => {
+      const cx = xPt * SCALE + dx, cy = yPt * SCALE + dy, d = rPt * SCALE * 0.72;
+      ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 3.6; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(cx - d, cy - d); ctx.lineTo(cx + d, cy + d); ctx.moveTo(cx + d, cy - d); ctx.lineTo(cx - d, cy + d); ctx.stroke(); ctx.restore();
     };
 
-    const GREEN_F = 'rgba(22, 163, 74, 0.36)', GREEN_S = '#16A34A';
-    const RED_F   = 'rgba(220, 38, 38, 0.38)', RED_S   = '#DC2626';
-    const GOLD_F  = 'rgba(245, 158, 11, 0.44)', GOLD_S = '#D97706';
+    const G = '#16A34A', R = '#DC2626', Y = '#F59E0B', B = '#0284C7';
 
-    const letters = ['A', 'B', 'C', 'D'];
-    Object.keys(graded.p1Detail).forEach((qStr) => {
-      const q = Number(qStr), det = graded.p1Detail[qStr];
-      const cols = L.P1.blocksX[Math.floor((q - 1) / 10)], cy = L.P1.rowsY[(q - 1) % 10];
-      const stuIdx = letters.indexOf(det.stu), ansIdx = letters.indexOf(det.ans);
-      if (det.status === 'correct' && stuIdx >= 0) {
-        drawCircleMark(cols[stuIdx], cy, L.P1.r, off.offP1.dx, off.offP1.dy, GREEN_F, GREEN_S);
+    // Khoanh trực tiếp SBD (xanh lam) & Mã đề (xanh lá)
+    (scanned.sbdCols || []).forEach((dg, ci) => {
+      if (dg >= 0 && L.SBD.colsX[ci] !== undefined) ring(L.SBD.colsX[ci], L.SBD.rowsY[dg], L.SBD.r, off.offTop.dx, off.offTop.dy, B, 0.12, 3.6);
+    });
+    (scanned.codeCols || []).forEach((dg, ci) => {
+      if (dg >= 0 && L.EXAM_CODE.colsX[ci] !== undefined) ring(L.EXAM_CODE.colsX[ci], L.EXAM_CODE.rowsY[dg], L.EXAM_CODE.r, off.offTop.dx, off.offTop.dy, graded.keyFound ? G : R, 0.12, 3.8);
+    });
+
+    // Phần I
+    const lets = ['A', 'B', 'C', 'D'];
+    Object.keys(graded.p1Detail).forEach((qs) => {
+      const q = Number(qs), d = graded.p1Detail[qs], cols = L.P1.blocksX[Math.floor((q - 1) / 10)], cy = L.P1.rowsY[(q - 1) % 10];
+      const sI = lets.indexOf(d.stu), aI = lets.indexOf(d.ans);
+      if (d.status === 'correct' && sI >= 0) ring(cols[sI], cy, L.P1.r, off.offP1.dx, off.offP1.dy, G);
+      else if (d.status === 'multi') {
+        (d.shadedIndices || []).forEach((mi) => { ring(cols[mi], cy, L.P1.r, off.offP1.dx, off.offP1.dy, R, 0.12, 4.2); cross(cols[mi], cy, L.P1.r, off.offP1.dx, off.offP1.dy, R); });
+        if (aI >= 0) ring(cols[aI], cy, L.P1.r, off.offP1.dx, off.offP1.dy, Y, 0.14);
       } else {
-        if (stuIdx >= 0) drawCircleMark(cols[stuIdx], cy, L.P1.r, off.offP1.dx, off.offP1.dy, RED_F, RED_S);
-        if (ansIdx >= 0) drawCircleMark(cols[ansIdx], cy, L.P1.r, off.offP1.dx, off.offP1.dy, GOLD_F, GOLD_S);
+        if (sI >= 0) ring(cols[sI], cy, L.P1.r, off.offP1.dx, off.offP1.dy, R, 0.10);
+        if (aI >= 0) ring(cols[aI], cy, L.P1.r, off.offP1.dx, off.offP1.dy, Y, 0.14);
       }
     });
 
+    // Phần II
     const subL = ['a', 'b', 'c', 'd'];
-    Object.keys(graded.p2Detail).forEach((qStr) => {
-      const q = Number(qStr), det = graded.p2Detail[qStr], [xT, xF] = L.P2.questionsX[q - 1];
-      subL.forEach((sub, rIdx) => {
-        const sd = det.subs[sub], cy = L.P2.rowsY[rIdx];
-        if (sd.status === 'correct') {
-          drawCircleMark(sd.stu ? xT : xF, cy, L.P2.r, off.offP2.dx, off.offP2.dy, GREEN_F, GREEN_S);
+    Object.keys(graded.p2Detail).forEach((qs) => {
+      const q = Number(qs), d = graded.p2Detail[qs], [xT, xF] = L.P2.questionsX[q - 1];
+      subL.forEach((sub, ri) => {
+        const sd = d.subs[sub], cy = L.P2.rowsY[ri];
+        if (sd.status === 'correct') ring(sd.stu ? xT : xF, cy, L.P2.r, off.offP2.dx, off.offP2.dy, G);
+        else if (sd.status === 'multi') {
+          ring(xT, cy, L.P2.r, off.offP2.dx, off.offP2.dy, R, 0.12); cross(xT, cy, L.P2.r, off.offP2.dx, off.offP2.dy, R);
+          ring(xF, cy, L.P2.r, off.offP2.dx, off.offP2.dy, R, 0.12); cross(xF, cy, L.P2.r, off.offP2.dx, off.offP2.dy, R);
+          if (sd.ans === true || sd.ans === false) ring(sd.ans ? xT : xF, cy, L.P2.r, off.offP2.dx, off.offP2.dy, Y, 0.15);
         } else {
-          if (sd.stu === true || sd.stu === false) drawCircleMark(sd.stu ? xT : xF, cy, L.P2.r, off.offP2.dx, off.offP2.dy, RED_F, RED_S);
-          if (sd.ans === true || sd.ans === false) drawCircleMark(sd.ans ? xT : xF, cy, L.P2.r, off.offP2.dx, off.offP2.dy, GOLD_F, GOLD_S);
+          if (sd.stu === true || sd.stu === false) ring(sd.stu ? xT : xF, cy, L.P2.r, off.offP2.dx, off.offP2.dy, R, 0.10);
+          if (sd.ans === true || sd.ans === false) ring(sd.ans ? xT : xF, cy, L.P2.r, off.offP2.dx, off.offP2.dy, Y, 0.14);
         }
       });
     });
 
+    // Phần III: Khoanh trực tiếp lưới số + thanh tóm tắt ở đỉnh câu
     const p3BoxX = [38.7, 124.6, 210.7, 296.6, 384.3, 472.1];
-    Object.keys(graded.p3Detail).forEach((qStr) => {
-      const q = Number(qStr), det = graded.p3Detail[qStr];
+    Object.keys(graded.p3Detail).forEach((qs) => {
+      const q = Number(qs), d = graded.p3Detail[qs], colsX = L.P3.questionsX[q - 1];
+      const ans1 = String(d.ans || '').split('|')[0].trim().replace(/\./g, ',').slice(0, 4);
+      if (colsX && Array.isArray(d.cols)) {
+        colsX.forEach((cx, ci) => {
+          const ciObj = d.cols[ci] || { multi: false, rows: [], row: -1 };
+          const expR = ans1[ci] ? L.P3.rowLabels.indexOf(ans1[ci]) : -1;
+          if (ciObj.multi) {
+            (ciObj.rows || []).forEach((ri) => { if (L.P3.rowsY[ri] !== undefined) { ring(cx, L.P3.rowsY[ri], L.P3.r, off.offP3.dx, off.offP3.dy, R, 0.12, 4.0); cross(cx, L.P3.rowsY[ri], L.P3.r, off.offP3.dx, off.offP3.dy, R); } });
+            if (expR >= 0) ring(cx, L.P3.rowsY[expR], L.P3.r, off.offP3.dx, off.offP3.dy, Y, 0.14, 4.0);
+          } else if (ciObj.row >= 0) {
+            const ok = d.status === 'correct' || (expR >= 0 && ciObj.row === expR);
+            ring(cx, L.P3.rowsY[ciObj.row], L.P3.r, off.offP3.dx, off.offP3.dy, ok ? G : R, 0.09, 4.2);
+            if (!ok && expR >= 0) ring(cx, L.P3.rowsY[expR], L.P3.r, off.offP3.dx, off.offP3.dy, Y, 0.14, 4.0);
+          } else if (d.status !== 'correct' && expR >= 0) {
+            ring(cx, L.P3.rowsY[expR], L.P3.r, off.offP3.dx, off.offP3.dy, Y, 0.14, 4.0);
+          }
+        });
+      }
       const bx = p3BoxX[q - 1] * SCALE + off.offP3.dx, by = 602 * SCALE + off.offP3.dy;
-      ctx.save();
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = det.status === 'correct' ? GREEN_S : det.status === 'blank' ? GOLD_S : RED_S;
-      ctx.fillStyle = det.status === 'correct' ? GREEN_F : det.status === 'blank' ? GOLD_F : RED_F;
-      ctx.fillRect(bx + 6, by, 158, 30);
-      ctx.strokeRect(bx + 6, by, 158, 30);
-      ctx.font = 'bold 18px Arial, sans-serif';
-      ctx.fillStyle = '#18223A';
-      ctx.fillText(det.status === 'correct' ? `✓ ${det.stu}` : `${det.stu || 'Trống'} → ${det.ans || '?'}`, bx + 12, by + 22);
+      ctx.save(); ctx.lineWidth = 3.0; ctx.strokeStyle = d.status === 'correct' ? G : d.status === 'blank' ? Y : R;
+      ctx.fillStyle = 'rgba(255,255,255,0.90)'; ctx.fillRect(bx + 6, by, 158, 28); ctx.strokeRect(bx + 6, by, 158, 28);
+      ctx.font = 'bold 17px Arial, sans-serif'; ctx.fillStyle = d.status === 'correct' ? '#15803D' : '#18223A';
+      ctx.fillText(d.status === 'correct' ? `✓ ${d.stu}` : d.status === 'multi' ? `Tô đúp → ${ans1 || '?'}` : `${d.stu || 'Trống'} → ${ans1 || '?'}`, bx + 11, by + 20);
       ctx.restore();
     });
 
-    ctx.save();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
-    ctx.strokeStyle = '#07A4B5';
-    ctx.lineWidth = 4;
-    const boxH = matchedStudent ? 196 : 168;
-    ctx.beginPath();
-    if (typeof ctx.roundRect === 'function') ctx.roundRect(76, 174, 240, boxH, 14);
-    else ctx.rect(76, 174, 240, boxH);
-    ctx.fill();
-    ctx.stroke();
+    // Khung điểm trắng góc trên-trái (trên ô chữ ký giám thị, hiện chi tiết P2: 2/4; 3/4)
+    const p4 = Math.max(0, Number(scoreP4) || 0), grand = Math.round((graded.total_score + p4) * 100) / 100;
+    const nm = matchedStu ? (matchedStu.full_name || matchedStu.student_full_name || '') : '';
+    const cls = matchedStu ? (matchedStu.class_code || '') : '';
+    const boxH = nm ? (graded.multiCount > 0 ? 234 : 212) : (graded.multiCount > 0 ? 208 : 186);
 
-    ctx.fillStyle = '#D92D20';
-    ctx.font = 'bold 34px Arial, sans-serif';
-    ctx.fillText(`Điểm: ${graded.total_score.toFixed(2)}`, 92, 214);
-    ctx.fillStyle = '#18223A';
-    ctx.font = 'bold 19px Arial, sans-serif';
-    ctx.fillText(`P1: ${graded.p1Correct}/${graded.p1Count} = ${graded.score_p1}`, 92, 246);
-    ctx.fillText(`P2: ${graded.score_p2}đ  |  P3: ${graded.score_p3}đ`, 92, 272);
-    ctx.fillStyle = '#058391';
-    ctx.font = 'bold 18px Arial, sans-serif';
-    ctx.fillText(`Mã đề: ${graded.examCodeUsed}`, 92, 300);
-    ctx.fillText(`SBD: ${scanned.sbd || 'Trống'}`, 92, 326);
-    if (matchedStudent) {
-      ctx.fillStyle = '#0F172A';
-      ctx.font = 'bold 17px Arial, sans-serif';
-      ctx.fillText(`${matchedStudent.full_name || ''} (${matchedStudent.class_code || ''})`.slice(0, 24), 92, 354);
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,255,255,0.96)'; ctx.strokeStyle = '#07A4B5'; ctx.lineWidth = 4;
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') ctx.roundRect(72, 168, 266, boxH, 14); else ctx.rect(72, 168, 266, boxH);
+    ctx.fill(); ctx.stroke();
+
+    ctx.fillStyle = '#D92D20'; ctx.font = 'bold 34px Arial, sans-serif'; ctx.fillText(`Điểm: ${grand.toFixed(2)}`, 88, 208);
+    ctx.fillStyle = '#18223A'; ctx.font = 'bold 18px Arial, sans-serif';
+    ctx.fillText(`P1: ${graded.p1Correct}/${graded.p1Count} = ${graded.score_p1}`, 88, 238);
+    ctx.fillText(`P2: ${graded.p2SummaryText || '0'} = ${graded.score_p2}`, 88, 264);
+    ctx.fillText(`P3: ${graded.p3Correct}/${graded.p3Count} = ${graded.score_p3}${p4 > 0 ? ` | TL: ${p4}` : ''}`, 88, 290);
+    ctx.fillStyle = '#058391'; ctx.font = 'bold 17.5px Arial, sans-serif';
+    ctx.fillText(`Mã đề: ${graded.examCodeUsed}  |  SBD: ${scanned.sbd || 'Trống'}`, 88, 318);
+    let ny = 346;
+    if (graded.multiCount > 0) {
+      ctx.fillStyle = R; ctx.font = 'bold 15.5px Arial, sans-serif';
+      ctx.fillText(`⚠ ${graded.multiCount} vị trí tô đúp (0đ)`, 88, ny);
+      ny += 24;
+    }
+    if (nm) {
+      ctx.fillStyle = '#0F172A'; ctx.font = 'bold 17px Arial, sans-serif';
+      ctx.fillText(`${nm}${cls ? ` (${cls})` : ''}`.slice(0, 26), 88, ny);
     }
     ctx.restore();
 
     const nc = L.NAME_CROP;
-    const { canvas: cropC, ctx: cropCtx } = getCropCanvas(Math.round(nc.w * SCALE), Math.round(nc.h * SCALE));
-    cropCtx.drawImage(warpedCanvas, nc.x * SCALE, nc.y * SCALE, nc.w * SCALE, nc.h * SCALE, 0, 0, cropC.width, cropC.height);
+    const { canvas: cropC, ctx: cropX } = getCanvas('cropC', 'cropX', Math.round(nc.w * SCALE), Math.round(nc.h * SCALE), false);
+    cropX.drawImage(warpedCanvas, nc.x * SCALE, nc.y * SCALE, nc.w * SCALE, nc.h * SCALE, 0, 0, cropC.width, cropC.height);
 
     return {
-      sheetDataUrl: c.toDataURL('image/jpeg', 0.78),
-      nameCropDataUrl: cropC.toDataURL('image/jpeg', 0.82)
+      sheetDataUrl: c.toDataURL('image/jpeg', 0.74),
+      nameCropDataUrl: cropC.toDataURL('image/jpeg', 0.80)
     };
   }
 
+  // Tái dựng trang phiếu kết quả A4 khi phiếu cũ chưa có ảnh trên thiết bị hiện tại
+  function buildFallbackSummarySheetDataUrl(rec, session) {
+    const W = 950, H = 1344, cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#FFF'; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = '#07A4B5'; ctx.lineWidth = 4; ctx.strokeRect(24, 24, W - 48, H - 48);
+
+    ctx.fillStyle = '#0E5A6D'; ctx.font = 'bold 28px Arial, sans-serif';
+    ctx.fillText('PHIẾU KẾT QUẢ CHẤM TRẮC NGHIỆM (CV 1239)', 48, 76);
+    ctx.fillStyle = '#475569'; ctx.font = '18px Arial, sans-serif';
+    ctx.fillText(`${NP.CONFIG.SCHOOL_NAME}  •  Kỳ chấm: ${session?.title || ''}`, 48, 108);
+    ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(48, 126); ctx.lineTo(W - 48, 126); ctx.stroke();
+
+    const nm = rec.student_full_name || rec.student_name_manual || 'Chưa gắn tên học sinh';
+    ctx.fillStyle = '#18223A'; ctx.font = 'bold 24px Arial, sans-serif';
+    ctx.fillText(`Học sinh: ${nm}${rec.class_code ? ` — Lớp ${rec.class_code}` : ''}`, 48, 168);
+    ctx.font = '20px Arial, sans-serif';
+    ctx.fillText(`SBD: ${rec.sbd_scanned || '—'}   |   Mã vnEdu: ${rec.vnedu_code || '—'}   |   Mã đề: ${rec.exam_code_scanned || '—'}`, 48, 202);
+    ctx.fillStyle = '#D92D20'; ctx.font = 'bold 40px Arial, sans-serif';
+    ctx.fillText(`TỔNG ĐIỂM: ${Number(rec.total_score || 0).toFixed(2)} / 10`, 48, 260);
+    ctx.fillStyle = '#058391'; ctx.font = 'bold 20px Arial, sans-serif';
+    ctx.fillText(`P1: ${rec.score_p1 ?? 0}đ  •  P2: ${rec.score_p2 ?? 0}đ  •  P3: ${rec.score_p3 ?? 0}đ  •  Tự luận: ${rec.score_p4 ?? 0}đ`, 48, 298);
+
+    const ans = rec.answers_json || {}, kObj = session?.answer_keys?.[rec.exam_code_scanned] || { p1: {}, p2: {}, p3: {} };
+    let y = 350;
+    const p1Ks = Object.keys(ans.p1 || {}).sort((a, b) => Number(a) - Number(b));
+    if (p1Ks.length) {
+      ctx.fillStyle = '#0F172A'; ctx.font = 'bold 21px Arial, sans-serif'; ctx.fillText('PHẦN I — Trắc nghiệm nhiều lựa chọn', 48, y); y += 30;
+      ctx.font = '17.5px Arial, sans-serif';
+      p1Ks.forEach((q, i) => {
+        const s = ans.p1[q] || '-', k = kObj.p1?.[q] || '?';
+        ctx.fillStyle = s && s === k ? '#15803D' : '#DC2626';
+        ctx.fillText(`C.${q}: ${s} (${k})`, 48 + (i % 4) * 215, y + Math.floor(i / 4) * 30);
+      });
+      y += Math.ceil(p1Ks.length / 4) * 30 + 30;
+    }
+    const p2Ks = Object.keys(ans.p2 || {}).sort((a, b) => Number(a) - Number(b));
+    if (p2Ks.length) {
+      ctx.fillStyle = '#0F172A'; ctx.font = 'bold 21px Arial, sans-serif'; ctx.fillText('PHẦN II — Trắc nghiệm Đúng / Sai', 48, y); y += 30;
+      ctx.font = '17.5px Arial, sans-serif';
+      const fmt = (o) => ['a', 'b', 'c', 'd'].map((s) => `${s}:${o?.[s] === true ? 'Đ' : o?.[s] === false ? 'S' : o?.[s] === 'MULTI' ? 'X' : '-'}`).join(' ');
+      p2Ks.forEach((q) => { ctx.fillStyle = '#18223A'; ctx.fillText(`Câu ${q}: HS [${fmt(ans.p2[q])}]  |  ĐA [${fmt(kObj.p2?.[q])}]`, 48, y); y += 28; });
+      y += 20;
+    }
+    const p3Ks = Object.keys(ans.p3 || {}).sort((a, b) => Number(a) - Number(b));
+    if (p3Ks.length) {
+      ctx.fillStyle = '#0F172A'; ctx.font = 'bold 21px Arial, sans-serif'; ctx.fillText('PHẦN III — Trả lời ngắn', 48, y); y += 30;
+      ctx.font = '17.5px Arial, sans-serif';
+      p3Ks.forEach((q, i) => { ctx.fillStyle = '#18223A'; ctx.fillText(`Câu ${q}: HS "${ans.p3[q] || 'Trống'}" | ĐA "${kObj.p3?.[q] || '?'}"`, 48 + (i % 2) * 430, y + Math.floor(i / 2) * 30); });
+    }
+    ctx.fillStyle = '#64748B'; ctx.font = 'italic 15px Arial, sans-serif';
+    ctx.fillText('Bản tái dựng hồ sơ lưu trữ điện tử — NGỌC PHÚ PHYSICS v4.0', 48, H - 44);
+    return cv.toDataURL('image/jpeg', 0.80);
+  }
+
+  // ===================================================================
+  // 9. QUY TRÌNH CHẤM TỔNG HỢP 4 KHÓA (processCanvas)
+  // ===================================================================
   function processCanvas(srcCanvas, options = {}) {
     if (!NP.CV1239) throw new Error('Chưa tải bản đồ tọa độ phiếu CV 1239.');
     const det = options.manualCorners
-      ? { foundAll: true, confidence: 1, corners: options.manualCorners }
+      ? { foundAll: true, confidence: 1, lighting: 'ok', corners: options.manualCorners }
       : detectFourCorners(srcCanvas, options.rois || null);
 
     if (!det.foundAll) {
-      return { ok: false, reason: 'corners_not_found', foundCount: det.foundCount || 0, corners: det.corners };
+      return { ok: false, reason: 'corners_not_found', foundCount: det.foundCount || 0, lighting: det.lighting || 'ok', corners: det.corners };
     }
 
     const warpedCanvas = warpSheetToCanonical(srcCanvas, det.corners);
     const scanned = readAllFields(warpedCanvas, options.structure || {}, options.sensitivity || 'normal');
 
-    // Hậu kiểm thông minh: chặn nền phòng giả nhưng không làm rớt phiếu thật bị bóng nhẹ
-    const minAnchors = (det.confidence && det.confidence >= 0.82) ? 1 : 2;
+    // KHÓA 1: Hậu kiểm 5/8 mốc vuông nội bộ CV 1239 (triệt tiêu 100% điểm ảo)
+    const minAnchors = options.manualCorners ? 0 : (options.minAnchors ?? 5);
     if (!options.manualCorners && !options.skipAnchorVerify && scanned.verifiedAnchors < minAnchors) {
-      return {
-        ok: false,
-        reason: 'not_cv1239_sheet',
-        foundCount: det.foundCount || 4,
-        corners: det.corners,
-        verifiedAnchors: scanned.verifiedAnchors
-      };
+      return { ok: false, reason: 'not_cv1239_sheet', foundCount: 4, lighting: det.lighting || 'ok', corners: det.corners, verifiedAnchors: scanned.verifiedAnchors };
     }
 
-    const studentMatch = Array.isArray(options.students) && options.students.length
-      ? matchStudentBySbd(scanned.sbd, scanned.sbdPattern, options.students, options.preferredClassIds || null)
-      : { matched: null, confidence: 'none', ambiguous: false, suggestions: [] };
+    const answerKeys = options.answerKeys || {};
+    const graded = gradeScannedSheet(scanned, answerKeys, options.structure || {}, options.forcedExamCode || '');
 
-    const graded = gradeScannedSheet(scanned, options.answerKeys || {}, options.structure || {}, options.forcedExamCode || '');
-    const images = renderAnnotatedSheet(warpedCanvas, scanned, graded, options.structure || {}, studentMatch.matched);
+    // KHÓA 2: Bắt buộc Mã đề hợp lệ có trong kỳ chấm (nếu đã nạp đáp án)
+    if (options.requireValidExamCode !== false && Object.keys(answerKeys).length > 0 && !graded.keyFound) {
+      return { ok: false, reason: 'invalid_exam_code', examCodeScanned: scanned.examCode, codeDigits: scanned.codeDigits, foundCount: 4, verifiedAnchors: scanned.verifiedAnchors, corners: det.corners, scanned, graded };
+    }
 
+    // KHÓA 3: Đối chiếu định danh kép (Auto / SBD 8 số / 8 số cuối vnEdu)
+    const pool = (Array.isArray(options.students) && options.students.length) ? options.students : (NP.Roster ? NP.Roster.getCombinedStudentsForOmr() : []);
+    const studentMatch = pool.length ? matchStudentBySbd(scanned.sbd, scanned.sbdPattern, pool, options.preferredClassIds || null, options.idMode || 'auto') : { matched: null, matchedMode: '', confidence: 'none', ambiguous: false, suggestions: [] };
+
+    const images = renderAnnotatedSheet(warpedCanvas, scanned, graded, options.structure || {}, studentMatch.matched, 0);
     return {
-      ok: true,
-      corners: det.corners,
-      warpedCanvas,
-      scanned,
-      graded,
-      studentMatch,
-      sheetDataUrl: images.sheetDataUrl,
-      nameCropDataUrl: images.nameCropDataUrl
+      ok: true, lighting: det.lighting || 'ok', corners: det.corners, verifiedAnchors: scanned.verifiedAnchors,
+      warpedCanvas, scanned, graded, studentMatch,
+      sheetDataUrl: images.sheetDataUrl, nameCropDataUrl: images.nameCropDataUrl
     };
   }
 
   NP.OMR = {
-    version: '3.6',
-    WARP_W,
-    WARP_H,
-    SCALE,
-    ImageVault,
-    openRearCamera,
-    stopCameraStream,
-    toggleTorch,
-    unlockAudio,
-    playBeep,
-    vibrateFeedback,
-    acquireWakeLock,
-    releaseWakeLock,
-    getSensitivityProfile,
-    createCornerStabilizer,
-    detectFourCorners,
-    warpSheetToCanonical,
-    readAllFields,
-    matchStudentBySbd,
-    gradeScannedSheet,
-    renderAnnotatedSheet,
-    processCanvas
+    version: '4.0', WARP_W, WARP_H, SCALE, ImageVault,
+    openRearCamera, stopCameraStream, toggleTorch, unlockAudio, playBeep, vibrateFeedback,
+    acquireWakeLock, releaseWakeLock, getSensitivityProfile, createCornerStabilizer,
+    detectFourCorners, warpSheetToCanonical, readAllFields, matchStudentBySbd,
+    gradeScannedSheet, renderAnnotatedSheet, buildFallbackSummarySheetDataUrl, processCanvas
   };
 })();
