@@ -1,8 +1,13 @@
 // =====================================================================
-// NGỌC PHÚ PHYSICS — v4.0: omr-cam-export.js (BƯỚC 4.1)
-// Động cơ Camera OMR Toàn màn hình 100dvh, Thẻ giữ chép điểm 3 giây,
-// Chấm ảnh hàng loạt, Chia sẻ PDF/ZIP/Ảnh lên Zalo & Đồ thị Phổ điểm SVG
-// (Tự động được module-omr.js nạp — không cần sửa index.html)
+// NGỌC PHÚ PHYSICS — v4.1: omr-cam-export.js (BƯỚC 6.5A)
+// Động cơ Camera OMR Toàn màn hình 100dvh, Chấm Offline hoàn toàn &
+// Chia sẻ hồ sơ bài chấm lên Zalo / Máy tính (PDF / ZIP / JPG / Excel):
+// 1. Đồng bộ 6 Lớp Khóa Vân tay Phiếu Thật (ổn định 3 khung <= 14px,
+//    từ chối tuyệt đối bàn phím, áo đen, công tắc đen, giấy sai mẫu)
+// 2. Chế độ CHẤM OFFLINE 100%: mất mạng vẫn quét, chấm điểm, lưu ảnh
+//    vào máy & hiện thẻ chép điểm 3 giây; có mạng tự đồng bộ 1 chạm
+// 3. Chia sẻ 1 file PDF gộp lên Zalo hoặc lưu máy tính phục vụ thanh tra
+// 4. Ngôn ngữ ngắn gọn, sạch chữ thừa, Đồ thị Phổ điểm SVG trực quan
 // =====================================================================
 
 (function () {
@@ -10,10 +15,11 @@
   if (!NP) return;
 
   const CAM_CFG_KEY = 'np_omr_cam_cfg_v4';
+  const OFFLINE_Q_KEY = 'np_omr_offline_results_v4';
   const DEFAULT_CAM = {
     beep: true,
     vibrate: true,
-    holdSec: 3, // 2 | 3 | 4 | 0 (0 = chạm để qua tờ mới)
+    holdSec: 3, // 2 | 3 | 4 | 0 (0 = dừng tới khi chạm)
     sensitivity: 'normal',
     requireSbdMatch: true,
     overwriteDuplicate: true
@@ -25,6 +31,83 @@
   }
   function saveCamCfg(c) {
     try { localStorage.setItem(CAM_CFG_KEY, JSON.stringify(c)); } catch (e) {}
+  }
+
+  // ===================================================================
+  // 1. HÀNG ĐỢI CHẤM OFFLINE (LƯU CỤC BỘ KHI MẤT MẠNG + ĐỒNG BỘ 1 CHẠM)
+  // ===================================================================
+  function loadOfflineResults(sessionId = null) {
+    try {
+      const all = JSON.parse(localStorage.getItem(OFFLINE_Q_KEY) || '[]');
+      if (!Array.isArray(all)) return [];
+      return sessionId ? all.filter((x) => x.session_id === sessionId) : all;
+    } catch (e) { return []; }
+  }
+
+  function saveOfflineResultRecord(rec) {
+    try {
+      const all = loadOfflineResults(null);
+      const idx = all.findIndex((x) => x.id === rec.id);
+      if (idx >= 0) all[idx] = rec;
+      else all.unshift(rec);
+      localStorage.setItem(OFFLINE_Q_KEY, JSON.stringify(all));
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function removeOfflineResultRecord(id) {
+    try {
+      const all = loadOfflineResults(null).filter((x) => x.id !== id);
+      localStorage.setItem(OFFLINE_Q_KEY, JSON.stringify(all));
+    } catch (e) {}
+  }
+
+  async function syncOfflineResults(sessionId) {
+    const pending = loadOfflineResults(sessionId);
+    if (!pending.length) return { synced: 0, remaining: 0 };
+    let synced = 0;
+    for (const rec of pending) {
+      try {
+        const imgs = await NP.OMR.ImageVault.get(rec.id);
+        const res = await NP.rpc('rpc_omr_save_result', {
+          p_token: NP.state.session.token,
+          p_payload: {
+            session_id: rec.session_id,
+            student_id: rec.student_id || null,
+            roster_student_id: rec.roster_student_id || null,
+            student_name_manual: rec.student_name_manual || '',
+            sbd_scanned: rec.sbd_scanned || '',
+            sbd_mode_matched: rec.sbd_mode_matched || '',
+            exam_code_scanned: rec.exam_code_scanned || '0000',
+            id_mode: rec._id_mode || 'auto',
+            overwrite_duplicate: true,
+            answers_json: rec.answers_json || {},
+            score_p1: rec.score_p1,
+            score_p2: rec.score_p2,
+            score_p3: rec.score_p3,
+            score_p4: rec.score_p4 || 0,
+            total_score: rec.total_score
+          }
+        });
+        if (imgs && imgs.sheetDataUrl) {
+          await NP.OMR.ImageVault.put(res.id, imgs.sheetDataUrl, imgs.nameCropDataUrl || '');
+          NP.OMR.ImageVault.uploadToCloud(rec.session_id, res.id, imgs.sheetDataUrl, imgs.nameCropDataUrl || '').then((urls) => {
+            if (urls.image_url) {
+              NP.rpc('rpc_omr_save_result', {
+                p_token: NP.state.session.token,
+                p_payload: { id: res.id, session_id: rec.session_id, image_url: urls.image_url, name_crop_url: urls.name_crop_url }
+              }).catch(() => {});
+            }
+          }).catch(() => {});
+          if (res.id !== rec.id) await NP.OMR.ImageVault.remove(rec.id);
+        }
+        removeOfflineResultRecord(rec.id);
+        synced++;
+      } catch (e) {
+        // Mạng vẫn gián đoạn -> giữ nguyên bản ghi Offline để đồng bộ sau
+      }
+    }
+    return { synced, remaining: loadOfflineResults(sessionId).length };
   }
 
   const FS = {
@@ -78,7 +161,7 @@
   }
 
   // ===================================================================
-  // 1. LƯU BÀI CHẤM 2 TẦNG (INDEXEDDB TỨC THÌ + SUPABASE STORAGE NỀN)
+  // 2. LƯU BÀI CHẤM 2 TẦNG (ONLINE + TỰ CHUYỂN OFFLINE KHI MẤT MẠNG)
   // ===================================================================
   async function saveGradedOutcome(ctx, out, overrideStudent = null, forcedCodeOverride = '') {
     const s = ctx.session, st = ctx.struct, camCfg = ctx.camCfg;
@@ -94,57 +177,104 @@
       cropUrl = imgs.nameCropDataUrl;
     }
 
-    const res = await NP.rpc('rpc_omr_save_result', {
-      p_token: NP.state.session.token,
-      p_payload: {
-        session_id: s.id,
-        student_id: matched && matched.id ? matched.id : null,
-        roster_student_id: matched && matched.roster_id ? matched.roster_id : null,
-        student_name_manual: matched ? (matched.full_name || '') : '',
-        sbd_scanned: out.scanned.sbd || '',
-        sbd_mode_matched: out.studentMatch?.matchedMode || '',
-        exam_code_scanned: graded.examCodeUsed,
-        id_mode: st.id_mode || 'auto',
-        overwrite_duplicate: !!camCfg.overwriteDuplicate,
-        answers_json: { p1: out.scanned.p1, p2: out.scanned.p2, p3: out.scanned.p3 },
-        score_p1: graded.score_p1,
-        score_p2: graded.score_p2,
-        score_p3: graded.score_p3,
-        score_p4: 0,
-        total_score: graded.total_score
-      }
-    });
+    const basePayload = {
+      session_id: s.id,
+      student_id: matched && matched.id ? matched.id : null,
+      roster_student_id: matched && matched.roster_id ? matched.roster_id : null,
+      student_name_manual: matched ? (matched.full_name || '') : '',
+      sbd_scanned: out.scanned.sbd || '',
+      sbd_mode_matched: out.studentMatch?.matchedMode || '',
+      exam_code_scanned: graded.examCodeUsed,
+      id_mode: st.id_mode || 'auto',
+      overwrite_duplicate: !!camCfg.overwriteDuplicate,
+      answers_json: { p1: out.scanned.p1, p2: out.scanned.p2, p3: out.scanned.p3 },
+      score_p1: graded.score_p1,
+      score_p2: graded.score_p2,
+      score_p3: graded.score_p3,
+      score_p4: 0,
+      total_score: graded.total_score
+    };
 
-    await NP.OMR.ImageVault.put(res.id, sheetUrl, cropUrl);
-    NP.OMR.ImageVault.uploadToCloud(s.id, res.id, sheetUrl, cropUrl).then((urls) => {
+    let savedId = null;
+    let savedOffline = false;
+
+    if (navigator.onLine !== false) {
+      try {
+        const res = await NP.rpc('rpc_omr_save_result', {
+          p_token: NP.state.session.token,
+          p_payload: basePayload
+        }, 8000);
+        savedId = res.id;
+      } catch (e) {
+        savedOffline = true;
+      }
+    } else {
+      savedOffline = true;
+    }
+
+    if (savedOffline || !savedId) {
+      savedOffline = true;
+      savedId = `offline_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const offlineRec = {
+        id: savedId,
+        session_id: s.id,
+        student_id: basePayload.student_id,
+        roster_student_id: basePayload.roster_student_id,
+        student_full_name: matched?.full_name || '',
+        student_name_manual: basePayload.student_name_manual,
+        class_code: matched?.class_code || '',
+        order_index: matched?.order_index || null,
+        vnedu_code: matched?.vnedu_code || '',
+        exam_sbd: matched?.exam_sbd || '',
+        sbd_scanned: basePayload.sbd_scanned,
+        sbd_mode_matched: basePayload.sbd_mode_matched,
+        exam_code_scanned: basePayload.exam_code_scanned,
+        answers_json: basePayload.answers_json,
+        score_p1: basePayload.score_p1,
+        score_p2: basePayload.score_p2,
+        score_p3: basePayload.score_p3,
+        score_p4: 0,
+        total_score: basePayload.total_score,
+        scanned_at: new Date().toISOString(),
+        _offline: true,
+        _id_mode: basePayload.id_mode
+      };
+      await NP.OMR.ImageVault.put(savedId, sheetUrl, cropUrl);
+      saveOfflineResultRecord(offlineRec);
+      const results = await ctx.reloadResults();
+      return { savedRec: offlineRec, graded, sheetUrl, cropUrl, totalCount: results.length, savedOffline: true };
+    }
+
+    await NP.OMR.ImageVault.put(savedId, sheetUrl, cropUrl);
+    NP.OMR.ImageVault.uploadToCloud(s.id, savedId, sheetUrl, cropUrl).then((urls) => {
       if (urls.image_url) {
         NP.rpc('rpc_omr_save_result', {
           p_token: NP.state.session.token,
-          p_payload: { id: res.id, session_id: s.id, image_url: urls.image_url, name_crop_url: urls.name_crop_url }
+          p_payload: { id: savedId, session_id: s.id, image_url: urls.image_url, name_crop_url: urls.name_crop_url }
         }).catch(() => {});
       }
     }).catch(() => {});
 
     const results = await ctx.reloadResults();
-    const savedRec = results.find((r) => r.id === res.id) || {
-      id: res.id, total_score: graded.total_score,
+    const savedRec = results.find((r) => r.id === savedId) || {
+      id: savedId, total_score: graded.total_score,
       student_full_name: matched?.full_name || '', class_code: matched?.class_code || '',
       order_index: matched?.order_index || '', vnedu_code: matched?.vnedu_code || '',
       exam_sbd: matched?.exam_sbd || '', sbd_scanned: out.scanned.sbd,
       exam_code_scanned: graded.examCodeUsed
     };
-    return { savedRec, graded, sheetUrl, cropUrl, totalCount: results.length };
+    return { savedRec, graded, sheetUrl, cropUrl, totalCount: results.length, savedOffline: false };
   }
 
   // ===================================================================
-  // 2. CAMERA TOÀN MÀN HÌNH 100DVH (4 KHÓA + THẺ GIỮ CHÉP ĐIỂM 3 GIÂY)
+  // 3. CAMERA TOÀN MÀN HÌNH 100DVH (6 LỚP KHÓA + THẺ CHÉP ĐIỂM 3 GIÂY)
   // ===================================================================
   async function openFullscreenScanner(ctx) {
     if (FS.open) return;
     NP.OMR.unlockAudio();
     FS.open = true; FS.paused = false; FS.processing = false;
     FS.lastSig = ''; FS.sawBlank = true;
-    FS.stabilizer = NP.OMR.createCornerStabilizer(2, 20);
+    FS.stabilizer = NP.OMR.createCornerStabilizer(3, 14);
     document.body.classList.add('v35-omr-fullscreen');
 
     const s = ctx.session, st = ctx.struct, camCfg = ctx.camCfg;
@@ -155,10 +285,10 @@
       <video id="omr-fs-vid" class="omr-fs-vid" playsinline autoplay muted></video>
       <div class="omr-fs-hud">
         <div class="omr-fs-top">
-          <span class="omr-fs-pill" id="fs-corner-pill">Canh 4 góc phiếu CV 1239: 0/4</span>
+          <span class="omr-fs-pill" id="fs-corner-pill">Canh 4 góc phiếu: 0/4</span>
           <span class="omr-fs-pill">Đã chấm: <strong id="fs-cnt">${ctx.getCount()}</strong></span>
         </div>
-        <div id="fs-light-pill" class="omr-fs-pill warn" style="display:none; align-self:flex-start;">Thiếu sáng — Bấm bật Đèn Flash</div>
+        <div id="fs-light-pill" class="omr-fs-pill warn" style="display:none; align-self:flex-start;">Thiếu sáng — Bật Đèn Flash</div>
       </div>
       <div class="omr-fs-stage">
         <div class="omr-fs-guide" id="omr-fs-guide">
@@ -195,20 +325,20 @@
       if (waitRemoveOld) FS.sawBlank = false;
     };
 
-    const showScoreHoldCard = ({ savedRec, graded, cropUrl, totalCount }) => {
+    const showScoreHoldCard = ({ savedRec, graded, cropUrl, totalCount, savedOffline }) => {
       FS.paused = true;
       ov.querySelector('#fs-cnt').textContent = totalCount;
       const sec = Number(camCfg.holdSec);
-      const stuName = savedRec.student_full_name || savedRec.student_name_manual || 'Chưa gắn tên học sinh';
-      const clsStr = savedRec.class_code ? ` — Lớp ${savedRec.class_code}` : '';
-      const sttStr = savedRec.order_index ? `STT ${savedRec.order_index}. ` : '';
+      const stuName = savedRec.student_full_name || savedRec.student_name_manual || 'Chưa gắn tên';
+      const clsStr = savedRec.class_code ? ` — ${savedRec.class_code}` : '';
+      const sttStr = savedRec.order_index ? `${savedRec.order_index}. ` : '';
       const idStr = savedRec.exam_sbd ? `SBD: ${savedRec.exam_sbd}` : `SBD: ${savedRec.sbd_scanned || 'Trống'}`;
 
       holdSlot.innerHTML = `
         <div class="omr-hold-card">
           <div class="omr-hold-box">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
-              <span class="badge badge-success">✓ Đã lưu bài</span>
+              <span class="badge ${savedOffline ? 'badge-warm' : 'badge-success'}">${savedOffline ? '✓ Lưu Offline' : '✓ Đã lưu bài'}</span>
               <span class="badge badge-teal code-mono">Mã đề: ${NP.esc(graded.examCodeUsed)}</span>
             </div>
             <div class="omr-hold-score">${Number(graded.total_score).toFixed(2)}</div>
@@ -219,12 +349,12 @@
             <div style="font-size:12.5px; color:#058391; font-weight:700; margin-top:2px;">
               ${NP.esc(idStr)}${savedRec.vnedu_code ? ` • vnEdu: ${NP.esc(savedRec.vnedu_code)}` : ''}
             </div>
-            ${graded.multiCount > 0 ? `<div style="margin-top:6px; font-size:12px; font-weight:800; color:#DC2626;">⚠ Có ${graded.multiCount} vị trí tô đúp (tính 0 điểm)</div>` : ''}
+            ${graded.multiCount > 0 ? `<div style="margin-top:6px; font-size:12px; font-weight:800; color:#DC2626;">⚠ ${graded.multiCount} vị trí tô đúp (0 điểm)</div>` : ''}
             ${cropUrl ? `<img src="${cropUrl}" style="height:44px; max-width:100%; object-fit:contain; border:1px solid #CBD5E1; border-radius:6px; margin-top:8px;" />` : ''}
             <div class="omr-hold-prog"><div class="omr-hold-fill" id="omr-hold-bar"></div></div>
             <div style="display:flex; gap:8px;">
               <button type="button" class="btn btn-outline btn-sm" id="btn-hold-pin" style="flex:1;">Giữ xem lâu</button>
-              <button type="button" class="btn btn-primary btn-sm" id="btn-hold-next" style="flex:1.4;">Quét tờ tiếp →</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-hold-next" style="flex:1.4;">Tờ tiếp theo →</button>
             </div>
           </div>
         </div>`;
@@ -238,7 +368,7 @@
       document.getElementById('btn-hold-pin').onclick = (e) => {
         if (FS.holdTimer) { clearTimeout(FS.holdTimer); FS.holdTimer = null; }
         if (bar) { bar.style.transition = 'none'; bar.style.transform = 'scaleX(1)'; }
-        e.currentTarget.textContent = 'Đang giữ màn hình';
+        e.currentTarget.textContent = 'Đang giữ';
         e.currentTarget.disabled = true;
       };
       document.getElementById('btn-hold-next').onclick = () => resumeScan(true);
@@ -252,12 +382,12 @@
       holdSlot.innerHTML = `
         <div class="omr-hold-card">
           <div class="omr-hold-box" style="text-align:left;">
-            <div style="font-size:15px; font-weight:900; color:#DC2626; margin-bottom:6px;">⚠ Mã đề "${NP.esc(out.examCodeScanned)}" chưa có đáp án!</div>
-            <div style="font-size:12.5px; color:#475569; margin-bottom:10px;">Hệ thống không lưu điểm ảo. Chọn đúng mã đề của phiếu này hoặc quét lại:</div>
+            <div style="font-size:15px; font-weight:900; color:#DC2626; margin-bottom:6px;">⚠ Mã đề "${NP.esc(out.examCodeScanned)}" chưa có đáp án</div>
+            <div style="font-size:12.5px; color:#475569; margin-bottom:10px;">Chọn đúng mã đề cho tờ phiếu này hoặc quét lại:</div>
             <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px;">
-              ${validCodes.map((cd) => `<button type="button" class="btn btn-soft btn-sm" data-pick-cd="${NP.esc(cd)}">Chấm Mã ${NP.esc(cd)}</button>`).join('')}
+              ${validCodes.map((cd) => `<button type="button" class="btn btn-soft btn-sm" data-pick-cd="${NP.esc(cd)}">Mã ${NP.esc(cd)}</button>`).join('')}
             </div>
-            <button type="button" class="btn btn-outline btn-block btn-sm" id="btn-inv-retry">Quét lại tờ này</button>
+            <button type="button" class="btn btn-outline btn-block btn-sm" id="btn-inv-retry">Quét lại</button>
           </div>
         </div>`;
       holdSlot.querySelectorAll('[data-pick-cd]').forEach((b) => {
@@ -287,11 +417,11 @@
             </div>
             <img src="${out.nameCropDataUrl}" style="width:100%; height:56px; object-fit:contain; border:1px solid #CBD5E1; border-radius:8px; background:#F8FAFC; margin-bottom:8px;" />
             ${sugg.length ? `
-              <div style="font-size:11.5px; font-weight:700; color:#475569; margin-bottom:4px;">Gợi ý gần khớp (chạm để gắn tên &amp; lưu):</div>
+              <div style="font-size:11.5px; font-weight:700; color:#475569; margin-bottom:4px;">Gợi ý gần khớp (chạm để lưu):</div>
               <div style="display:flex; flex-direction:column; gap:5px; margin-bottom:8px;">
                 ${sugg.map((stItem, idx) => `<button type="button" class="btn btn-soft btn-sm" style="justify-content:space-between;" data-sugg-idx="${idx}"><span>${NP.esc(stItem.full_name)} (${NP.esc(stItem.class_code)})</span><span class="code-mono">${NP.esc(stItem.exam_sbd || stItem.vnedu_last8 || '')}</span></button>`).join('')}
               </div>` : ''}
-            <input id="fs-stu-search" class="form-control" placeholder="Gõ nhanh tên học sinh để gắn..." style="margin-bottom:6px; font-size:13px;" />
+            <input id="fs-stu-search" class="form-control" placeholder="Tìm nhanh tên học sinh..." style="margin-bottom:6px; font-size:13px;" />
             <div id="fs-stu-hits" style="max-height:110px; overflow-y:auto; display:flex; flex-direction:column; gap:4px; margin-bottom:10px;"></div>
             <div style="display:flex; gap:6px;">
               <button type="button" class="btn btn-outline btn-sm" id="btn-sbd-retry" style="flex:1;">Quét lại</button>
@@ -306,9 +436,7 @@
         if (camCfg.beep) NP.OMR.playBeep('success');
         showScoreHoldCard(saved);
       };
-      holdSlot.querySelectorAll('[data-sugg-idx]').forEach((b) => {
-        b.onclick = () => pickAndSave(sugg[Number(b.dataset.suggIdx)]);
-      });
+      holdSlot.querySelectorAll('[data-sugg-idx]').forEach((b) => { b.onclick = () => pickAndSave(sugg[Number(b.dataset.suggIdx)]); });
       const sInp = document.getElementById('fs-stu-search'), hitsBox = document.getElementById('fs-stu-hits');
       sInp.oninput = () => {
         const q = NP.removeAccents(sInp.value.trim());
@@ -337,18 +465,18 @@
       if (!det.foundAll) {
         FS.sawBlank = true;
         cPill.className = 'omr-fs-pill';
-        cPill.textContent = `Canh 4 góc phiếu CV 1239: ${det.foundCount}/4`;
+        cPill.textContent = det.lighting === 'too_dark' ? 'Đưa vào tờ phiếu đủ sáng' : `Canh 4 góc phiếu: ${det.foundCount}/4`;
         FS.stabilizer.reset();
         if (manual) {
           if (camCfg.beep) NP.OMR.playBeep('error');
-          NP.toast(`Mới thấy ${det.foundCount}/4 góc. Đặt phẳng phiếu vào 4 ô góc!`, 'warn');
+          NP.toast(`Chưa khớp 4 góc mẫu phiếu (${det.foundCount}/4). Đặt phẳng tờ phiếu thật!`, 'warn');
         }
         return;
       }
 
-      cPill.className = 'omr-fs-pill ok';
-      cPill.textContent = '✓ Đủ 4/4 góc — Giữ yên máy...';
       const stab = FS.stabilizer.push(det);
+      cPill.className = 'omr-fs-pill ok';
+      cPill.textContent = stab.ready ? '✓ Đang xác thực mẫu phiếu...' : `✓ Khớp 4 góc — Giữ yên (${stab.streak}/3)`;
       if (!manual && !stab.ready) return;
 
       FS.processing = true;
@@ -362,16 +490,25 @@
           rois, requireValidExamCode: true
         });
         if (!out.ok) {
-          if (out.reason === 'invalid_exam_code') showInvalidCodePause(out);
-          else if (manual) {
+          if (out.reason === 'invalid_exam_code') {
+            showInvalidCodePause(out);
+          } else if (out.reason === 'not_authentic_sheet' || out.reason === 'not_cv1239_sheet') {
+            cPill.className = 'omr-fs-pill warn';
+            cPill.textContent = 'Không đúng mẫu phiếu — Đặt tờ phiếu thật';
+            FS.stabilizer.reset();
+            if (manual) {
+              if (camCfg.beep) NP.OMR.playBeep('error');
+              NP.toast(`Không đúng mẫu phiếu (${out.verifiedAnchors || 0}/16 mốc nội bộ).`, 'warn');
+            }
+          } else if (manual) {
             if (camCfg.beep) NP.OMR.playBeep('error');
-            NP.toast(out.reason === 'not_cv1239_sheet' ? `Không phải phiếu CV 1239 hợp lệ (${out.verifiedAnchors}/8 mốc).` : 'Chưa bắt đủ 4 góc.', 'warn');
+            NP.toast('Chưa nhận đủ 4 góc mẫu phiếu.', 'warn');
           }
           return;
         }
         if (!manual && !FS.sawBlank && out.scanned.signature === FS.lastSig) {
           cPill.className = 'omr-fs-pill warn';
-          cPill.textContent = 'Tờ này vừa chấm xong — Rút ra đặt tờ mới!';
+          cPill.textContent = 'Tờ này vừa chấm xong — Đặt tờ mới!';
           return;
         }
         if (camCfg.requireSbdMatch && !out.studentMatch?.matched) {
@@ -404,13 +541,13 @@
       const nxt = cyc[(cyc.indexOf(Number(camCfg.holdSec)) + 1) % cyc.length];
       camCfg.holdSec = nxt; saveCamCfg(camCfg);
       ov.querySelector('#fs-hold-lbl').textContent = nxt ? `${nxt}s` : 'Chạm';
-      NP.toast(nxt ? `Giữ kết quả ${nxt} giây để ghi điểm` : 'Dừng hẳn tới khi bấm Tiếp', 'info');
+      NP.toast(nxt ? `Giữ kết quả ${nxt} giây` : 'Dừng tới khi bấm Tiếp', 'info');
     };
 
     try {
       const cam = await NP.OMR.openRearCamera(videoEl, { width: 1920, height: 1080 });
       FS.stream = cam.stream;
-      FS.timer = setInterval(() => tickFrame(false), 280);
+      FS.timer = setInterval(() => tickFrame(false), 260);
     } catch (err) {
       closeFullscreenCamera();
       NP.toast(err.message, 'error');
@@ -418,7 +555,7 @@
   }
 
   // ===================================================================
-  // 3. CHẤM HÀNG LOẠT TỪ ẢNH CHỤP SẴN / CAMERA GỐC
+  // 4. CHẤM HÀNG LOẠT TỪ ẢNH CHỤP SẴN / CAMERA GỐC
   // ===================================================================
   async function handlePhotoBatch(ctx, fileList, statusEl) {
     const files = Array.from(fileList || []);
@@ -430,7 +567,7 @@
       const f = files[i];
       if (statusEl) {
         statusEl.style.display = 'block';
-        statusEl.innerHTML = `<div class="info-banner teal"><span class="spinner-sm" style="border-color:var(--bg-soft); border-top-color:var(--primary);"></span><div>Đang chấm ảnh ${i + 1}/${files.length}: <strong>${NP.esc(f.name)}</strong>...</div></div>`;
+        statusEl.innerHTML = `<div class="info-banner teal"><span class="spinner-sm" style="border-color:var(--bg-soft); border-top-color:var(--primary);"></span><div>Đang chấm ${i + 1}/${files.length}: <strong>${NP.esc(f.name)}</strong>...</div></div>`;
       }
       try {
         const img = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(f); });
@@ -448,20 +585,20 @@
           requireValidExamCode: false
         });
         if (out.ok) { await saveGradedOutcome(ctx, out, null, ''); okCnt++; }
-        else fails.push(`${f.name} (${out.reason === 'not_cv1239_sheet' ? 'Không khớp mốc CV 1239' : `${out.foundCount || 0}/4 góc`})`);
+        else fails.push(`${f.name} (${out.reason === 'not_authentic_sheet' ? 'Không đúng mẫu phiếu' : `${out.foundCount || 0}/4 góc`})`);
       } catch (e) { fails.push(`${f.name} (Lỗi ảnh)`); }
     }
 
     if (camCfg.beep && okCnt > 0) NP.OMR.playBeep('success');
     if (statusEl) {
       statusEl.style.display = 'block';
-      statusEl.innerHTML = `<div class="info-banner ${fails.length ? 'warm' : 'success'}">${NP.icon(fails.length ? 'alert' : 'check', 'ico-sm')}<div><strong>Hoàn tất: Chấm thành công ${okCnt}/${files.length} ảnh!</strong>${fails.length ? `<div style="margin-top:4px; font-size:12px;">Ảnh cần chụp lại: ${NP.esc(fails.join('; '))}</div>` : ''}</div></div>`;
+      statusEl.innerHTML = `<div class="info-banner ${fails.length ? 'warm' : 'success'}">${NP.icon(fails.length ? 'alert' : 'check', 'ico-sm')}<div><strong>Chấm thành công ${okCnt}/${files.length} ảnh</strong>${fails.length ? `<div style="margin-top:4px; font-size:12px;">Cần chụp lại: ${NP.esc(fails.join('; '))}</div>` : ''}</div></div>`;
     }
     if (ctx.onAfterBatch) ctx.onAfterBatch();
   }
 
   // ===================================================================
-  // 4. XUẤT & CHIA SẺ HỒ SƠ (PDF GỘP ZALO, ZIP, ẢNH, EXCEL VNEDU, SHEETS)
+  // 5. CHIA SẺ & LƯU HỒ SƠ BÀI CHẤM (PDF GỘP ZALO / ZIP / JPG / EXCEL)
   // ===================================================================
   async function collectSheetPages(session, results, ids) {
     const items = [];
@@ -475,22 +612,27 @@
     return items;
   }
 
-  async function exportOrSharePdf(session, results, ids) {
-    NP.toast(`Đang đóng gói ${ids.length} phiếu thành 1 file PDF A4...`, 'info');
+  async function exportOrSharePdf(session, results, ids, forceDownload = false) {
+    NP.toast(`Đang gộp ${ids.length} bài thành 1 file PDF A4...`, 'info');
     const items = await collectSheetPages(session, results, ids);
-    if (!items.length) return NP.toast('Không có dữ liệu bài chấm để xuất.', 'warn');
+    if (!items.length) return NP.toast('Chưa có bài chấm để xuất.', 'warn');
     const pdfBlob = NP.CV1239.buildImagesPdfBlob(items.map((x) => x.sheetDataUrl));
     const safeTitle = String(session.title || 'HoSoBaiLam').replace(/[^\w\u00C0-\u1EF9]+/g, '_').slice(0, 36);
     const fname = `${safeTitle}_${items.length}Bai.pdf`;
+    if (forceDownload) {
+      downloadBlob(pdfBlob, fname);
+      NP.toast(`Đã lưu file PDF (${fname}) về máy!`, 'success');
+      return;
+    }
     const res = await NP.CV1239.shareOrDownloadFile(pdfBlob, fname, `Hồ sơ bài chấm ${session.title}`);
-    if (res.downloaded) NP.toast(`Đã tải file PDF gộp ${items.length} bài (${fname})!`, 'success');
+    if (res.downloaded) NP.toast(`Đã tải file PDF (${fname})!`, 'success');
   }
 
   async function exportOrShareZip(session, results, ids) {
     if (typeof window.JSZip === 'undefined') return NP.toast('Thư viện nén ZIP đang tải.', 'warn');
     NP.toast(`Đang nén ${ids.length} ảnh phiếu chấm...`, 'info');
     const items = await collectSheetPages(session, results, ids);
-    if (!items.length) return NP.toast('Không có bài nào để nén.', 'warn');
+    if (!items.length) return NP.toast('Chưa có bài để nén.', 'warn');
     const zip = new window.JSZip();
     items.forEach(({ rec, sheetDataUrl }, idx) => {
       const nm = (rec.student_full_name || rec.student_name_manual || rec.sbd_scanned || rec.id.slice(0, 6)).replace(/[^\w\u00C0-\u1EF9]+/g, '_');
@@ -499,7 +641,7 @@
     const blob = await zip.generateAsync({ type: 'blob' });
     const safeTitle = String(session.title || 'PhieuCham').replace(/[^\w\u00C0-\u1EF9]+/g, '_').slice(0, 36);
     const res = await NP.CV1239.shareOrDownloadFile(blob, `${safeTitle}_${items.length}Anh.zip`, 'Gói ảnh phiếu chấm');
-    if (res.downloaded) NP.toast(`Đã tải gói ZIP gồm ${items.length} ảnh!`, 'success');
+    if (res.downloaded) NP.toast(`Đã tải gói ZIP (${items.length} ảnh)!`, 'success');
   }
 
   async function exportOrShareImages(session, results, ids, tryShare = true) {
@@ -517,7 +659,7 @@
       if (tryShare) await NP.CV1239.shareOrDownloadFile(blob, `Phieu_${nm}.jpg`, `Bài làm ${nm}`);
       else downloadBlob(blob, `Phieu_${nm}.jpg`);
     }
-    NP.toast(`Đã xử lý ${items.length} ảnh phiếu chấm!`, 'success');
+    NP.toast(`Đã xử lý ${items.length} ảnh!`, 'success');
   }
 
   function exportOmrExcelVnEdu(session, results) {
@@ -546,7 +688,7 @@
         if (r) used.add(r.id);
         return {
           'STT': st.order_index, 'Mã học sinh (vnEdu)': st.vnedu_code, 'SBD (8 số)': st.exam_sbd || '',
-          'Họ và tên đệm': st.last_name, 'Tên': st.first_name, 'Lớp': clsCode,
+          'Họ đệm': st.last_name, 'Tên': st.first_name, 'Lớp': clsCode,
           'Mã đề': r ? r.exam_code_scanned : '', 'Điểm tổng': r ? Number(r.total_score) : '',
           'Phần I': r ? Number(r.score_p1) : '', 'Phần II': r ? Number(r.score_p2) : '',
           'Phần III': r ? Number(r.score_p3) : '', 'Tự luận': r ? Number(r.score_p4 || 0) : ''
@@ -558,18 +700,18 @@
     const unmatched = results.filter((r) => !used.has(r.id));
     if (unmatched.length) {
       window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(unmatched.map((r, i) => ({
-        'STT': i + 1, 'SBD quét được': r.sbd_scanned, 'Tên ghi tay': r.student_name_manual,
+        'STT': i + 1, 'SBD': r.sbd_scanned, 'Tên ghi tay': r.student_name_manual,
         'Mã đề': r.exam_code_scanned, 'Điểm tổng': Number(r.total_score),
         'P1': Number(r.score_p1), 'P2': Number(r.score_p2), 'P3': Number(r.score_p3), 'P4': Number(r.score_p4 || 0)
       }))), 'ChuaGanTen');
     }
-    window.XLSX.writeFile(wb, `BangDiem_OMR_vnEdu_${session.title.replace(/\s+/g, '_')}.xlsx`);
-    NP.toast('Đã xuất bảng điểm Excel chuẩn 100% STT vnEdu!', 'success');
+    window.XLSX.writeFile(wb, `BangDiem_${session.title.replace(/\s+/g, '_')}.xlsx`);
+    NP.toast('Đã xuất bảng điểm Excel theo đúng STT lớp!', 'success');
   }
 
   async function pushOmrGoogleSheet(session, results) {
     const hook = NP.state?.session?.user?.google_sheet_webhook;
-    if (!hook) return NP.toast('Gắn link Web App Google Sheets ở mục "Tài khoản & Drive" trước nhé!', 'warn');
+    if (!hook) return NP.toast('Gắn link Google Sheets ở mục Tài khoản & Drive trước nhé!', 'warn');
     const headers = ['STT', 'Lớp', 'Mã vnEdu', 'SBD', 'Họ và tên', 'Mã đề', 'Điểm tổng', 'P1', 'P2', 'P3', 'Tự luận'];
     const rows = results.map((r, i) => [
       r.order_index || (i + 1), r.class_code || '', r.vnedu_code || '', r.exam_sbd || r.sbd_scanned || '',
@@ -578,12 +720,12 @@
     ]);
     try {
       await NP.pushToGoogleSheet(hook, `OMR_${session.title}`, headers, rows);
-      NP.toast('Đã đẩy điểm chấm phiếu sang Google Sheets!', 'success');
+      NP.toast('Đã đẩy điểm sang Google Sheets!', 'success');
     } catch (err) { NP.toast(err.message, 'error'); }
   }
 
   // ===================================================================
-  // 5. ĐỒ THỊ CỘT PHỔ ĐIỂM 10 KHOẢNG VECTOR SVG (< 2 KB)
+  // 6. ĐỒ THỊ CỘT PHỔ ĐIỂM 10 KHOẢNG VECTOR SVG TRỰC QUAN
   // ===================================================================
   function buildScoreHistogramSvg(scores, avgNum) {
     const bins = new Array(10).fill(0);
@@ -617,9 +759,13 @@
   }
 
   NP.OMR_CAM = {
-    version: '4.0',
+    version: '4.1',
     loadCamCfg,
     saveCamCfg,
+    loadOfflineResults,
+    saveOfflineResultRecord,
+    removeOfflineResultRecord,
+    syncOfflineResults,
     closeFullscreenCamera,
     openFullscreenScanner,
     handlePhotoBatch,
