@@ -1,26 +1,20 @@
-// =====================================================================
-// NGỌC PHÚ PHYSICS — v4.2: sw.js (Service Worker PWA Network-First)
-// - Đạt chuẩn 100% cài đặt App trên Android Chrome, Edge & Desktop
-// - Network-First: có mạng luôn lấy bản GitHub mới nhất, mất mạng chạy
-//   bản đệm Offline (không bao giờ kẹt bản cũ!)
-// - Không can thiệp API Supabase & Google Apps Script
-// =====================================================================
-
-const CACHE_NAME = 'np-physics-v42';
+// NGỌC PHÚ PHYSICS — v4.3: sw.js (PWA chuẩn Android / iOS / Desktop)
+const CACHE_NAME = 'np-physics-v43';
 const CORE_ASSETS = [
   './',
   './index.html',
   './styles.css',
   './v35-ui.css',
-  './icon-192.png',
-  './icon-512.png',
+  './logo.png',
   './manifest.webmanifest'
 ];
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS).catch(() => {}))
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.all(CORE_ASSETS.map((url) => cache.add(url).catch(() => null)))
+    )
   );
 });
 
@@ -35,7 +29,6 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
-
   const url = new URL(req.url);
   if (url.hostname.includes('supabase.co') || url.hostname.includes('script.google.com')) return;
   if (url.origin !== self.location.origin) return;
