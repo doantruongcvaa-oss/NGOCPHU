@@ -3,9 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>NGỌC PHÚ PHYSICS — Hệ Thống Khảo Thí Thông Minh</title>
+  <title>NGỌC PHÚ PHYSICS — Khảo thí Thông minh</title>
   <meta name="theme-color" content="#07A4B5" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect x='4' y='4' width='112' height='112' rx='26' fill='%23ffffff' stroke='%2307A4B5' stroke-width='5'/%3E%3Crect x='10' y='10' width='100' height='100' rx='21' fill='none' stroke='%23F5B942' stroke-width='2.4'/%3E%3Cellipse cx='60' cy='60' rx='18' ry='42' fill='none' stroke='%2306B6D4' stroke-width='3'/%3E%3Cellipse cx='60' cy='60' rx='42' ry='18' transform='rotate(-32 60 60)' fill='none' stroke='%23F5B942' stroke-width='3.2'/%3E%3Cellipse cx='60' cy='60' rx='42' ry='18' transform='rotate(32 60 60)' fill='none' stroke='%230E7490' stroke-width='2.6'/%3E%3Cpolygon points='60,40 72,50 72,70 60,80 48,70 48,50' fill='%2310B981' stroke='%23ECFDF5' stroke-width='2'/%3E%3C/svg%3E" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Ngọc Phú Physics" />
+
+  <!-- PWA Manifest & Biểu tượng ứng dụng 192/512 -->
+  <link rel="manifest" href="./manifest.webmanifest?v=4.2" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png?v=4.2" />
+  <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png?v=4.2" />
+  <link rel="apple-touch-icon" sizes="512x512" href="./icon-512.png?v=4.2" />
+
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,400&display=swap" rel="stylesheet" />
@@ -24,8 +34,8 @@
   <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 
-  <link rel="stylesheet" href="styles.css?v=4.1" />
-  <link rel="stylesheet" href="v35-ui.css?v=4.1" />
+  <link rel="stylesheet" href="styles.css?v=4.2" />
+  <link rel="stylesheet" href="v35-ui.css?v=4.2" />
 </head>
 <body>
   <div id="app" class="app-root">
@@ -49,7 +59,7 @@
   <div id="toast-container" class="toast-container no-print" aria-live="polite"></div>
   <div id="modal-root" class="no-print"></div>
 
-  <!-- Bộ giám sát chống treo khởi động -->
+  <!-- Giám sát khởi động & Đăng ký PWA Service Worker -->
   <script>
     (function () {
       try {
@@ -64,6 +74,29 @@
       window.addEventListener('unhandledrejection', function (e) {
         if (e && e.reason) window.__NP_ERRORS__.push(String(e.reason.message || e.reason));
       });
+
+      // Bắt sự kiện cài đặt App (PWA) trên Android Chrome / Edge / Desktop
+      window.__NP_INSTALL_PROMPT__ = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__NP_INSTALL_PROMPT__ = e;
+        document.documentElement.setAttribute('data-pwa-can-install', '1');
+        var btn = document.getElementById('v4-pwa-install-btn');
+        if (btn) btn.style.display = 'inline-flex';
+      });
+      window.addEventListener('appinstalled', function () {
+        window.__NP_INSTALL_PROMPT__ = null;
+        document.documentElement.removeAttribute('data-pwa-can-install');
+        var btn = document.getElementById('v4-pwa-install-btn');
+        if (btn) btn.style.display = 'none';
+        if (window.NP && window.NP.toast) window.NP.toast('Đã cài đặt Ngọc Phú Physics thành ứng dụng!', 'success');
+      });
+
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('./sw.js?v=4.2', { scope: './' }).catch(function () {});
+        });
+      }
 
       setTimeout(function () {
         var loader = document.querySelector('#app .initial-loader');
@@ -97,7 +130,7 @@
     })();
   </script>
 
-  <!-- LÕI CẤU HÌNH HỆ THỐNG (v4.1) -->
+  <!-- LÕI CẤU HÌNH HỆ THỐNG (v4.2) -->
   <script>
     window.NP = window.NP || {};
 
@@ -105,7 +138,7 @@
       APP_NAME: 'NGỌC PHÚ PHYSICS',
       APP_BRAND_EN: 'NGỌC PHÚ PHYSICS',
       APP_SYSTEM_TITLE: 'Hệ thống khảo thí trực tuyến',
-      APP_VERSION: 'v4.1',
+      APP_VERSION: 'v4.2',
       APP_TAGLINE: 'Thi trực tuyến • Đảo đề • Chấm phiếu Camera',
       SCHOOL_NAME: 'TRƯỜNG THPT CHU VĂN AN A',
       DEPARTMENT_NAME: 'SỞ GD&ĐT TP. ĐỒNG NAI',
@@ -115,7 +148,7 @@
         phone: '0979545416',
         phoneDisplay: '0979 545 416',
         year: '2026',
-        version: 'v4.1 Pro'
+        version: 'v4.2 Pro'
       },
       SUPABASE_URL: 'https://vjvrjcvqbgjpotonxmme.supabase.co',
       SUPABASE_KEY: 'sb_publishable_jkvq7p5aNlCCnulZcTVUag_n5XepalB',
@@ -173,18 +206,55 @@
 
     window.NP.Modules = window.NP.Modules || {};
 
-    window.NP.rpc = async function (fnName, params = {}, timeoutMs = 15000) {
-      if (!window.NP.sb) throw new Error('Chưa kết nối được máy chủ. Vui lòng kiểm tra mạng.');
-      const timer = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('Máy chủ phản hồi quá lâu, vui lòng thử lại.')), timeoutMs)
-      );
-      const { data, error } = await Promise.race([
-        window.NP.sb.rpc(fnName, params),
-        timer
-      ]);
-      if (error) throw new Error(error.message || 'Lỗi kết nối máy chủ.');
-      return data;
-    };
+    // KHÓA CHỐNG TRÀN NGĂN XẾP ("Maximum call stack size exceeded"):
+    // Ngăn việc v35-export-work.js & v35-excel-analytics.js bọc lồng NP.rpc lặp vô hạn
+    (function () {
+      var baseRpc = async function (fnName, params = {}, timeoutMs = 15000) {
+        if (!window.NP.sb) throw new Error('Chưa kết nối được máy chủ. Vui lòng kiểm tra mạng.');
+        const timer = new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('Máy chủ phản hồi quá lâu, vui lòng thử lại.')), timeoutMs)
+        );
+        const { data, error } = await Promise.race([
+          window.NP.sb.rpc(fnName, params),
+          timer
+        ]);
+        if (error) throw new Error(error.message || 'Lỗi kết nối máy chủ.');
+        return data;
+      };
+      var _curRpc = baseRpc;
+      var _hookFlags = {};
+      var _hookSigs = new Set();
+      var _wrapCount = 0;
+
+      Object.defineProperty(window.NP, 'rpc', {
+        configurable: true,
+        enumerable: true,
+        get: function () { return _curRpc; },
+        set: function (nextFn) {
+          if (typeof nextFn !== 'function') return;
+          var isExport = !!nextFn.__v35ExportHooked;
+          var isExcel = !!nextFn.__v35ExcelHooked;
+          if (isExport && _hookFlags.__v35ExportHooked) return;
+          if (isExcel && _hookFlags.__v35ExcelHooked) return;
+
+          var sig = '';
+          try { sig = Function.prototype.toString.call(nextFn).slice(0, 180); } catch (e) {}
+          if (sig && _hookSigs.has(sig)) return;
+          if (_wrapCount >= 5) return;
+
+          if (isExport) _hookFlags.__v35ExportHooked = true;
+          if (isExcel) _hookFlags.__v35ExcelHooked = true;
+          if (sig) _hookSigs.add(sig);
+
+          // Bảo toàn toàn bộ cờ hook trên hàm mới để không module nào bọc lặp
+          Object.keys(_hookFlags).forEach(function (k) {
+            try { nextFn[k] = true; } catch (e) {}
+          });
+          _wrapCount++;
+          _curRpc = nextFn;
+        }
+      });
+    })();
 
     window.NP.getSession = function () {
       try { const raw = localStorage.getItem(window.NP.CONFIG.SESSION_STORAGE_KEY); return raw ? JSON.parse(raw) : null; }
@@ -301,7 +371,7 @@
       return true;
     };
 
-    // Quản lý 4 chủ đề giao diện đồng bộ toàn cục (Ngọc lam / Tím học thuật / Xanh lục bảo / Tối)
+    // Quản lý 4 chủ đề giao diện đồng bộ toàn cục
     window.NP.setTheme = function (themeId) {
       const valid = ['teal', 'indigo', 'emerald', 'dark'];
       const t = valid.includes(themeId) ? themeId : 'teal';
@@ -310,11 +380,55 @@
       document.querySelectorAll('[data-np-theme]').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.npTheme === t);
       });
+      if (window.NP_V35 && typeof window.NP_V35.syncThemeUi === 'function') {
+        window.NP_V35.syncThemeUi(t);
+      }
     };
 
-    // Logo Vector SVG 4K Ngọc Phú Physics (nhúng trực tiếp — hiển thị tức thì 100%, không cần ảnh rời)
+    // Hướng dẫn / kích hoạt cài đặt ứng dụng PWA trên Android, iOS & Desktop
+    window.NP.isStandalonePwa = function () {
+      return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+    };
+    window.NP.promptInstallPwa = async function () {
+      if (window.NP.isStandalonePwa()) {
+        return window.NP.toast('Ứng dụng đã được cài đặt trên thiết bị này.', 'success');
+      }
+      if (window.__NP_INSTALL_PROMPT__) {
+        const dp = window.__NP_INSTALL_PROMPT__;
+        dp.prompt();
+        const choice = await dp.userChoice.catch(() => ({ outcome: 'dismissed' }));
+        if (choice.outcome === 'accepted') window.__NP_INSTALL_PROMPT__ = null;
+        return;
+      }
+      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+      window.NP.openModal({
+        title: 'Cài đặt ứng dụng', icon: 'download',
+        bodyHtml: isIOS
+          ? `<div style="font-size:13.5px; line-height:1.6;">
+              <p>Trên <strong>iPhone / iPad (Safari)</strong>:</p>
+              <ol style="padding-left:20px; margin-top:8px;">
+                <li>Chạm nút <strong>Chia sẻ</strong> (ô vuông có mũi tên hướng lên ở thanh dưới).</li>
+                <li>Cuộn xuống chọn <strong>Thêm vào MH chính</strong> (Add to Home Screen).</li>
+                <li>Chạm <strong>Thêm</strong> để mở như ứng dụng độc lập.</li>
+              </ol>
+            </div>`
+          : `<div style="font-size:13.5px; line-height:1.6;">
+              <p>Trên <strong>Android / Máy tính (Chrome, Edge)</strong>:</p>
+              <ol style="padding-left:20px; margin-top:8px;">
+                <li>Nếu trước đó đã cài bản cũ (<em>Thầy Phú Vật Lý</em>), vui lòng <strong>Gỡ cài đặt</strong> lối tắt cũ trước.</li>
+                <li>Bấm menu <strong>⋮</strong> góc trên phải trình duyệt → chọn <strong>Cài đặt ứng dụng</strong> (hoặc <strong>Thêm vào màn hình chính</strong>).</li>
+              </ol>
+            </div>`,
+        footerHtml: `<button type="button" class="btn btn-primary btn-sm" onclick="window.NP.closeModal()">Đã hiểu</button>`
+      });
+    };
+
+    // Biểu tượng Vector SVG + Logo mới nền đại dương viền vàng kim (ưu tiên icon-192.png, dự phòng SVG đồng bộ)
+    const FALLBACK_LOGO_SVG = `<svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="npBg" x1="0" y1="0" x2="120" y2="120" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#083A54"/><stop offset="55%" stop-color="#07A4B5"/><stop offset="100%" stop-color="#0E5A87"/></linearGradient></defs><rect width="120" height="120" rx="26" fill="url(#npBg)"/><rect x="5.5" y="5.5" width="109" height="109" rx="22" stroke="#F5C860" stroke-width="2.2"/><ellipse cx="60" cy="60" rx="18" ry="44" stroke="#BAE6FD" stroke-width="2.4" stroke-opacity=".75"/><ellipse cx="60" cy="60" rx="44" ry="18" transform="rotate(-30 60 60)" stroke="#FDE076" stroke-width="2.6"/><ellipse cx="60" cy="60" rx="44" ry="18" transform="rotate(30 60 60)" stroke="#7DF9FF" stroke-width="2.2" stroke-opacity=".8"/><path d="M21 86V34h12l18 31V34h9v52H48L30 55v31H21Zm45 0V34h14c12 0 20 6 20 17s-8 17-20 17h-4v18H66Zm10-27h4c6 0 10-3 10-8s-4-8-10-8h-4v16Z" fill="#fff"/><polygon points="60,49 67,55 67,65 60,71 53,65 53,55" fill="#10B981" stroke="#ECFDF5" stroke-width="1.3"/></svg>`;
+
     window.NP.ICONS = {
-      logo: `<svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="npT" x1="10" y1="10" x2="110" y2="110" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#06B6D4"/><stop offset="52%" stop-color="#07A4B5"/><stop offset="100%" stop-color="#0C4A6E"/></linearGradient><linearGradient id="npG" x1="15" y1="98" x2="105" y2="20" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#D97706"/><stop offset="50%" stop-color="#F5B942"/><stop offset="100%" stop-color="#FDE68A"/></linearGradient><linearGradient id="npGem" x1="60" y1="38" x2="60" y2="82" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#6EE7B7"/><stop offset="52%" stop-color="#10B981"/><stop offset="100%" stop-color="#047857"/></linearGradient></defs><rect x="3.5" y="3.5" width="113" height="113" rx="26" fill="#FFFFFF" stroke="url(#npT)" stroke-width="3.6"/><rect x="9.5" y="9.5" width="101" height="101" rx="21" stroke="url(#npG)" stroke-width="1.8"/><ellipse cx="60" cy="60" rx="17.5" ry="42" stroke="url(#npT)" stroke-width="2.2"/><ellipse cx="60" cy="60" rx="42" ry="17.5" transform="rotate(-32 60 60)" stroke="url(#npG)" stroke-width="2.4"/><ellipse cx="60" cy="60" rx="42" ry="17.5" transform="rotate(32 60 60)" stroke="url(#npT)" stroke-width="2" stroke-opacity="0.72"/><circle cx="67.5" cy="20" r="3.2" fill="#06B6D4"/><circle cx="95" cy="40" r="3.4" fill="#F5B942"/><circle cx="26" cy="80" r="3.2" fill="#F5B942"/><circle cx="64" cy="100" r="3" fill="#0E7490"/><path d="M22 86 C26 78 26 42 22 34 L34 34 L54 71 L54 44 C54 37 51 34 48 34 L62 34 C59 34 58 38 58 44 L58 86 L48 86 L29 50 L29 76 C29 82 31 85 33 86 Z" fill="url(#npT)" stroke="#083344" stroke-width="0.8" stroke-linejoin="round"/><path d="M64 34 C76 34 94 34 94 50 C94 64 81 69 69 69 L69 78 C69 83 71 85 74 86 L59 86 C62 84 63 81 63 76 L63 42 C63 38 61 35 58 34 Z M69 41 L69 62 C78 62 85 58 85 50.5 C85 43 79 41 69 41 Z" fill="url(#npT)" stroke="url(#npG)" stroke-width="1.2" stroke-linejoin="round"/><polygon points="60,42 70,50 70,70 60,78 50,70 50,50" fill="url(#npGem)" stroke="#ECFDF5" stroke-width="1.3"/><polygon points="60,42 70,50 60,56 50,50" fill="#A7F3D0" fill-opacity="0.8"/><polygon points="60,56 70,50 70,70 60,64" fill="#059669" fill-opacity="0.72"/></svg>`,
+      logo: `<img src="./icon-192.png?v=4.2" alt="NP" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" onerror="this.style.display='none';if(this.nextElementSibling)this.nextElementSibling.style.display='block';" /><span style="display:none;width:100%;height:100%;">${FALLBACK_LOGO_SVG}</span>`,
+      palette: `<svg viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="17.5" cy="10.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="8.5" cy="7.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="6.5" cy="12.5" r="1.2" fill="currentColor" stroke="none"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.75 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"/></svg>`,
       mic: `<svg viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 10.5a7 7 0 0 0 14 0"/><line x1="12" y1="17.5" x2="12" y2="21.5"/><line x1="8.5" y1="21.5" x2="15.5" y2="21.5"/></svg>`,
       copyright: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M14.8 9.2a4 4 0 1 0 0 5.6"/></svg>`,
       mail: `<svg viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="m3.5 6.5 8.5 6 8.5-6"/></svg>`,
@@ -363,7 +477,7 @@
       arrowUp: `<svg viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>`,
       arrowRight: `<svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>`,
       arrowLeft: `<svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>`,
-      settings: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`
+      settings: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`
     };
 
     window.NP.icon = function (name, cls = '') {
@@ -438,9 +552,9 @@
       window.NP.openModal({
         title: 'Bản quyền & Liên hệ', icon: 'copyright',
         bodyHtml: `
-          <div style="text-align:center; padding:16px 14px; background:linear-gradient(135deg, #0E5A6D 0%, #07A4B5 55%, #4F46E5 100%); border-radius:14px; color:#fff; margin-bottom:12px;">
-            <div style="width:66px; height:66px; margin:0 auto 8px; border-radius:16px; background:#fff; padding:2px; box-shadow:0 8px 20px rgba(0,0,0,0.22); display:flex; align-items:center; justify-content:center;">${window.NP.icon('logo', 'ico-lg')}</div>
-            <div style="font-size:17px; font-weight:900;">${window.NP.esc(cfg.APP_NAME)}</div>
+          <div style="text-align:center; padding:16px 14px; background:linear-gradient(135deg, #083A54 0%, #07A4B5 55%, #0E5A87 100%); border-radius:14px; color:#fff; margin-bottom:12px;">
+            <div style="width:74px; height:74px; margin:0 auto 10px; border-radius:18px; overflow:hidden; box-shadow:0 8px 22px rgba(0,0,0,0.3);">${window.NP.icon('logo', 'ico-lg')}</div>
+            <div style="font-size:17.5px; font-weight:900;">${window.NP.esc(cfg.APP_NAME)}</div>
             <div style="font-size:12px; opacity:0.92; margin-top:2px;">${window.NP.esc(cfg.APP_SYSTEM_TITLE)} • ${window.NP.esc(c.version)}</div>
           </div>
           <div style="display:flex; flex-direction:column; gap:8px;">
@@ -457,11 +571,12 @@
               <button type="button" class="btn-icon" id="btn-cp-phone" title="Sao chép">${window.NP.icon('copy', 'ico-sm')}</button>
             </div>
           </div>`,
-        footerHtml: `<button type="button" class="btn btn-primary btn-sm" onclick="window.NP.closeModal()">Đóng</button>`
+        footerHtml: `<button type="button" class="btn btn-outline btn-sm" id="btn-modal-pwa">${window.NP.icon('download', 'ico-sm')} Cài App</button><button type="button" class="btn btn-primary btn-sm" onclick="window.NP.closeModal()">Đóng</button>`
       });
       const cp = async (v, m) => { try { await navigator.clipboard.writeText(v); window.NP.toast(m, 'success'); } catch (e) { window.NP.toast(v, 'info'); } };
       const bE = document.getElementById('btn-cp-email'); if (bE) bE.onclick = () => cp(c.email, 'Đã chép: ' + c.email);
       const bP = document.getElementById('btn-cp-phone'); if (bP) bP.onclick = () => cp(c.phone, 'Đã chép: ' + c.phone);
+      const bPwa = document.getElementById('btn-modal-pwa'); if (bPwa) bPwa.onclick = window.NP.promptInstallPwa;
     };
 
     window.NP.renderGlobalCopyrightFooter = function () {
@@ -486,25 +601,24 @@
     window.NP.renderGlobalCopyrightFooter();
   </script>
 
-  <!-- ĐỒNG BỘ MÔ-ĐUN v4.1 -->
-  <script src="theme-switcher.js?v=4.1" onerror="this.dataset.pending='1'"></script>
-  <script src="app-core.js?v=4.1" onerror="window.__NP_ERRORS__.push('Không tải được app-core.js.')"></script>
-  <script src="roster-hybrid.js?v=4.1" onerror="this.dataset.pending='1'"></script>
-  <script src="docx-parser.js?v=4.1" onerror="this.dataset.pending='1'"></script>
-  <script src="module-exams.js?v=4.1" onerror="this.dataset.pending='1'"></script>
-  <script src="module-take-exam.js?v=4.1" onerror="this.dataset.pending='1'"></script>
-  <script src="module-monitor.js?v=4.1" onerror="this.dataset.pending='1'"></script>
-  <script src="omr-sheet-cv1239.js?v=4.1" onerror="this.dataset.pending='1'"></script>
-  <script src="module-shuffler.js?v=4.1" onerror="this.dataset.pending='1'"></script>
-  <script src="omr-engine.js?v=4.1" onerror="this.dataset.pending='1'"></script>
-  <script src="module-omr.js?v=4.1" onerror="this.dataset.pending='1'"></script>
+  <!-- ĐỒNG BỘ MÔ-ĐUN v4.2 (ĐÃ GỠ theme-switcher.js CŨ GÂY TRÙNG NÚT) -->
+  <script src="app-core.js?v=4.2" onerror="window.__NP_ERRORS__.push('Không tải được app-core.js.')"></script>
+  <script src="roster-hybrid.js?v=4.2" onerror="this.dataset.pending='1'"></script>
+  <script src="docx-parser.js?v=4.2" onerror="this.dataset.pending='1'"></script>
+  <script src="module-exams.js?v=4.2" onerror="this.dataset.pending='1'"></script>
+  <script src="module-take-exam.js?v=4.2" onerror="this.dataset.pending='1'"></script>
+  <script src="module-monitor.js?v=4.2" onerror="this.dataset.pending='1'"></script>
+  <script src="omr-sheet-cv1239.js?v=4.2" onerror="this.dataset.pending='1'"></script>
+  <script src="module-shuffler.js?v=4.2" onerror="this.dataset.pending='1'"></script>
+  <script src="omr-engine.js?v=4.2" onerror="this.dataset.pending='1'"></script>
+  <script src="module-omr.js?v=4.2" onerror="this.dataset.pending='1'"></script>
 
-  <script src="v35-ui.js?v=4.1"></script>
-  <script src="voice-assistant.js?v=4.1" onerror="this.dataset.pending='1'"></script>
-  <script src="v35-exam-patch.js?v=4.1"></script>
-  <script src="v35-export-work.js?v=4.1"></script>
-  <script src="v35-docx-exam.js?v=4.1"></script>
-  <script src="v35-docx-key.js?v=4.1"></script>
-  <script src="v35-excel-analytics.js?v=4.1"></script>
+  <script src="v35-ui.js?v=4.2"></script>
+  <script src="voice-assistant.js?v=4.2" onerror="this.dataset.pending='1'"></script>
+  <script src="v35-exam-patch.js?v=4.2"></script>
+  <script src="v35-export-work.js?v=4.2"></script>
+  <script src="v35-docx-exam.js?v=4.2"></script>
+  <script src="v35-docx-key.js?v=4.2"></script>
+  <script src="v35-excel-analytics.js?v=4.2"></script>
 </body>
 </html>
