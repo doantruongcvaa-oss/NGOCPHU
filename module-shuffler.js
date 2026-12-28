@@ -1,1205 +1,1073 @@
 // =====================================================================
-// THẦY PHÚ VẬT LÝ — ĐỢT 5.2: module-shuffler.js (V3)
-// - Đảo đề trực tuyến & Offline (giữ nguyên 100% công thức OMML & ảnh Word)
-// - Tiêu đề chuẩn THPT Chu Văn An A, tự gán mã đề 4 số (0201–0204)
-// - Cân bằng mật độ đáp án A-B-C-D & chống trùng 3 đáp án liên tiếp
-// - Xuất trọn bộ .ZIP (các file .docx mã đề + 1 file Bảng đáp án & HDC)
-// - Đồng bộ 1 chạm sang Chấm phiếu Camera OMR, Google Sheets & In Phiếu CV 1239
+// NGỌC PHÚ PHYSICS — v4.0: module-shuffler.js (BƯỚC 5.3)
+// Trình Đảo Đề Word (.docx) Trực tuyến & Offline chuẩn CV 7991 & CV 1239:
+// 1. Giữ nguyên 100% công thức OMML, hình ảnh, bảng biểu & định dạng Word
+// 2. Sửa triệt để lỗi 4 phương án A-D nằm cùng 1 dòng (tự tách node XML
+//    thông minh) & phương án nằm trong bảng 1x4 / 2x2 -> 0% lệch đáp án
+// 3. Tách riêng 2 công tắc "Đảo câu hỏi" & "Đảo đáp án" + Tôn trọng tuyệt
+//    đối khóa `#` (ghim câu hỏi / ghim vị trí đáp án) + tự ghim "Cả A, B..."
+// 4. Cân bằng đáp án A/B/C/D chống trùng chuỗi; xóa sạch *, #, gạch chân,
+//    màu đỏ; đủ 17 môn GDPT 2018 & đồng bộ 1 chạm sang Chấm phiếu OMR v4.0
 // =====================================================================
 
 (function () {
   const NP = window.NP;
   if (!NP) return;
 
-  function loadScriptOnce(src, checkFn) {
-    if (checkFn()) return Promise.resolve(true);
-    return new Promise((resolve, reject) => {
-      const s = document.createElement('script');
-      s.src = src;
-      s.onload = () => (checkFn() ? resolve(true) : reject(new Error(`Không khởi tạo được ${src}.`)));
-      s.onerror = () => reject(new Error(`Chưa tìm thấy tệp ${src} trên GitHub.`));
-      document.head.appendChild(s);
-    });
-  }
+  const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const REL_NS = 'http://schemas.openxmlformats.org/package/2006/relationships';
+  const CT_NS = 'http://schemas.openxmlformats.org/package/2006/content-types';
 
-  const ensureParser = () => loadScriptOnce('docx-parser.js', () => !!NP.DocxParser);
-  const ensureSheet = () => loadScriptOnce('omr-sheet-cv1239.js', () => !!NP.CV1239);
-
-  const SHF = {
-    tab: 'shuffle',
-    sourceType: null,
-    sourceFileName: '',
-    sourceArrayBuffer: null,
-    xmlBlueprint: null,
-    questions: [],
-    preNoteText: '',
-    teacherExams: [],
-    variants: [],
-    answerKeyBlob: null,
-    answerKeyName: '',
-    zipBlob: null,
+  const SHUF = {
+    rawZip: null,
+    fileName: '',
+    docXmlDoc: null,
+    parsed: null,
+    generated: null,
     cfg: {
+      examTitle: 'KIỂM TRA, ĐÁNH GIÁ CUỐI HỌC KÌ I',
+      subject: 'Vật lí',
+      grade: 12,
+      duration: 45,
+      schoolYear: '2026 - 2027',
       deptName: '',
       schoolName: '',
-      pageCountText: '04',
-      examTitle: 'ĐỀ KIỂM TRA, ĐÁNH GIÁ CUỐI HỌC KÌ I',
-      schoolYear: '2026 - 2027',
-      subject: 'Vật lí',
-      grade: '12',
-      duration: '45',
-      codesRaw: '0201, 0202, 0203, 0204',
-      shuffleQ: true,
-      shuffleOpt: true,
-      keepLevelOrder: false,
-      balanceMcq: true,
-      keepEssayFixed: true,
-      p1Total: 3.0,
-      p2Total: 2.0,
-      p3Total: 2.0,
-      p4Total: 3.0,
-      p2RuleText: 'Mỗi ý trả lời đúng được 0,25 điểm (1 ý: 0,25đ; 2 ý: 0,50đ; 3 ý: 0,75đ; 4 ý: 1,0đ).',
-      driveEssayUrl: ''
-    },
-    sheetMeta: {
-      examTitle: 'KIỂM TRA, ĐÁNH GIÁ CUỐI HỌC KÌ I',
-      subject: 'Vật lí 12',
-      examDate: '......./......./2026',
-      council: 'SỞ GD&ĐT TP. ĐỒNG NAI',
-      school: 'TRƯỜNG THPT CHU VĂN AN A',
-      includeBack: true,
-      prefillCodes: false,
-      codesText: '0201, 0202, 0203, 0204'
+      codesText: '0201, 0202, 0203, 0204',
+      shuffleQuestions: true,
+      shuffleOptions: true,
+      autoPinComboOption: true,
+      balanceMcqKeys: true,
+      resetNumPerSection: true,
+      layoutMcq: 'auto', // 'auto' | '1col' | '2col' | '4col'
+      p1Pts: 0.25,
+      p2Scale: [0.1, 0.25, 0.5, 1.0],
+      p3Pts: 0.5,
+      idMode: 'auto'
     },
     container: null
   };
 
-  function initDefaultsFromUser() {
-    const u = NP.state?.session?.user || {};
-    if (!SHF.cfg.deptName) SHF.cfg.deptName = u.department_name || NP.CONFIG.DEPARTMENT_NAME;
-    if (!SHF.cfg.schoolName) SHF.cfg.schoolName = u.school_name || NP.CONFIG.SCHOOL_NAME;
-    if (!SHF.cfg.driveEssayUrl && u.google_drive_folder_url) SHF.cfg.driveEssayUrl = u.google_drive_folder_url;
-    if (u.subject_specialty) {
-      SHF.cfg.subject = u.subject_specialty;
-      SHF.sheetMeta.subject = `${u.subject_specialty} ${SHF.cfg.grade}`;
-    }
-    SHF.sheetMeta.council = SHF.cfg.deptName;
-    SHF.sheetMeta.school = SHF.cfg.schoolName;
+  function escXml(s) {
+    return String(s ?? '')
+      .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
   }
 
-  function parseCodesList(raw) {
-    const arr = String(raw || '').split(/[\s,;|]+/).map((x) => x.trim()).filter(Boolean);
-    return arr.length ? arr : ['0201', '0202', '0203', '0204'];
+  function safeFile(s) {
+    return String(s || 'DeDao')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[đĐ]/g, (m) => (m === 'đ' ? 'd' : 'D'))
+      .replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 56) || 'DeDao';
   }
 
-  function shuffleArray(arr) {
-    const a = [...arr];
-    for (let i = a.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [a[i], a[j]] = [a[j], a[i]];
-    }
-    return a;
+  function getElLocalName(node) {
+    return node ? (node.localName || String(node.nodeName || '').split(':').pop()) : '';
   }
 
-  // ===================================================================
-  // BỘ TRỘN XML GỐC TRỰC TIẾP TRÊN .DOCX (GIỮ NGUYÊN 100% OMML & ẢNH)
-  // ===================================================================
-  const OOXML_BASE = 'http://schemas.' + 'openxmlformats.org/';
-  const W_NS = OOXML_BASE + 'wordprocessingml/2006/main';
-  const R_NS = OOXML_BASE + 'officeDocument/2006/relationships';
-  const M_NS = OOXML_BASE + 'officeDocument/2006/math';
-
-  function xmlEsc(s) {
-    return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
-
-  function xt(name, attrs, inner) {
-    const a = Object.keys(attrs || {}).map((k) => ` ${k}="${attrs[k]}"`).join('');
-    return inner !== undefined && inner !== '' ? `<${name}${a}>${inner}</${name}>` : `<${name}${a}/>`;
-  }
-
-  function nodeText(el) {
-    if (!el) return '';
+  function getParaText(node) {
+    if (!node) return '';
     let out = '';
-    const ts = el.getElementsByTagNameNS('*', 't');
-    for (let i = 0; i < ts.length; i++) out += ts[i].textContent || '';
-    return out.replace(/\u00A0/g, ' ').trim();
-  }
-
-  function detectSecFromText(t) {
-    if (!t || t.length > 240) return null;
-    if (/^PHẦN\s+(IV|4)\b/i.test(t) || /^PHẦN\s+[A-Z0-9\s.:-]*TỰ\s+LUẬN/i.test(t) || /^IV\.\s*(\(|Câu|Phần|Tự luận)/i.test(t)) return 4;
-    if (/^PHẦN\s+(III|3)\b/i.test(t) || /^III\.\s*(\(|Câu|Phần|Trắc nghiệm)/i.test(t)) return 3;
-    if (/^PHẦN\s+(II|2)\b/i.test(t) || /^II\.\s*(\(|Câu|Phần|Trắc nghiệm)/i.test(t)) return /TỰ\s+LUẬN/i.test(t) ? 4 : 2;
-    if (/^PHẦN\s+(I|1)\b/i.test(t) || /^I\.\s*(\(|Câu|Phần|Trắc nghiệm)/i.test(t)) {
-      if (/PHẦN\s+TRẮC\s+NGHIỆM\s*\(/i.test(t) && !/nhiều phương án/i.test(t)) return null;
-      return 1;
-    }
-    return null;
-  }
-
-  async function extractXmlBlueprint(arrayBuffer) {
-    const zip = await window.JSZip.loadAsync(arrayBuffer);
-    const docEntry = zip.file('word/document.xml');
-    if (!docEntry) return null;
-    const docXml = await docEntry.async('string');
-    const xmlDoc = new DOMParser().parseFromString(docXml, 'application/xml');
-    const body = xmlDoc.getElementsByTagNameNS('*', 'body')[0];
-    if (!body) return null;
-
-    const ser = new XMLSerializer();
-    const children = Array.from(body.childNodes).filter((n) => n.nodeType === 1);
-    const preNotes = [];
-    const sections = { 1: { intro: [], blocks: [] }, 2: { intro: [], blocks: [] }, 3: { intro: [], blocks: [] }, 4: { intro: [], blocks: [] } };
-    let sectPrXml = '';
-    let curSec = 0;
-    let curBlock = null;
-    let stopped = false;
-
-    const flush = () => {
-      if (curBlock && curSec >= 1 && curSec <= 4) {
-        sections[curSec].blocks.push(curBlock);
-        curBlock = null;
+    const walk = (el) => {
+      for (let ch = el.firstChild; ch; ch = ch.nextSibling) {
+        if (ch.nodeType !== 1) continue;
+        const ln = getElLocalName(ch);
+        if (ln === 't') out += ch.textContent || '';
+        else if (ln === 'tab') out += '\t';
+        else if (ln === 'br' || ln === 'cr') out += '\n';
+        else walk(ch);
       }
     };
-
-    for (const node of children) {
-      const ln = (node.localName || '').toLowerCase();
-      if (ln === 'sectpr') {
-        sectPrXml = ser.serializeToString(node);
-        continue;
-      }
-      if (stopped) continue;
-
-      const txt = nodeText(node);
-      if (/^[-–—\s]*HẾT[-–—\s]*$/i.test(txt) || /^BẢNG\s+ĐÁP\s+ÁN/i.test(txt) || /^ĐÁP\s+ÁN\s+VÀ\s+HƯỚNG\s+DẪN/i.test(txt)) {
-        flush();
-        stopped = true;
-        continue;
-      }
-      if (/^[-–—•]\s*(Thí sinh không được sử dụng tài liệu|Cán bộ coi thi không giải thích)/i.test(txt)) {
-        continue;
-      }
-      if (curSec === 0 && ln === 'tbl' && /SỞ\s+G|ĐỀ\s+KIỂM\s+TRA|TRƯỜNG\s+THPT/i.test(txt)) {
-        continue;
-      }
-
-      const secFound = ln === 'p' ? detectSecFromText(txt) : null;
-      if (secFound) {
-        flush();
-        curSec = secFound;
-        sections[curSec].intro.push(ser.serializeToString(node));
-        continue;
-      }
-
-      const isQStart = /^Câu\s+\d+\s*(?:\([^)]*\))?\s*[:.]/i.test(txt);
-      if (isQStart) {
-        flush();
-        if (curSec === 0) curSec = 1;
-        curBlock = { section: curSec, nodesXml: [ser.serializeToString(node)] };
-        continue;
-      }
-
-      if (curBlock) {
-        if (ln === 'p' && /^(Lời giải|Hướng dẫn giải|Đáp án)\s*[:.]/i.test(txt)) continue;
-        curBlock.nodesXml.push(ser.serializeToString(node));
-      } else if (curSec === 0) {
-        if (txt && /Cho\s+biết/i.test(txt)) preNotes.push(ser.serializeToString(node));
-      } else if (txt) {
-        sections[curSec].intro.push(ser.serializeToString(node));
-      }
-    }
-    flush();
-
-    return { preNotes, sections, sectPrXml };
-  }
-
-  function renumberQuestionXmlNode(node, newNum) {
-    const ts = node.getElementsByTagNameNS('*', 't');
-    let acc = '';
-    const runs = [];
-    for (let i = 0; i < ts.length; i++) {
-      runs.push(ts[i]);
-      acc += ts[i].textContent || '';
-      if (acc.length > 24) break;
-    }
-    const m = acc.match(/^(\s*Câu\s+)(\d+)(\s*(?:\([^)]*\))?\s*[:.])/i);
-    if (!m) return;
-    const newPrefix = m[1] + String(newNum) + m[3];
-    let targetLen = m[0].length;
-    for (let i = 0; i < runs.length && targetLen > 0; i++) {
-      const cur = runs[i].textContent || '';
-      if (i === 0) {
-        if (cur.length >= targetLen) { runs[i].textContent = newPrefix + cur.slice(targetLen); targetLen = 0; }
-        else { runs[i].textContent = newPrefix; targetLen -= cur.length; }
-      } else {
-        if (cur.length >= targetLen) { runs[i].textContent = cur.slice(targetLen); targetLen = 0; }
-        else { runs[i].textContent = ''; targetLen -= cur.length; }
-      }
-    }
-  }
-
-  function relabelOptionXmlNode(containerNode, newLabel, isTf) {
-    const ts = containerNode.getElementsByTagNameNS('*', 't');
-    let acc = '';
-    const runs = [];
-    for (let i = 0; i < ts.length; i++) {
-      runs.push(ts[i]);
-      acc += ts[i].textContent || '';
-      if (acc.length > 10) break;
-    }
-    const re = isTf ? /^(\s*)(?:\*?#?\s*)([a-d])(\)\s*)/i : /^(\s*)(?:\*?#?\s*)([A-D])(\.\s*)/;
-    const m = acc.match(re);
-    if (!m) return;
-    const rep = m[1] + newLabel + m[3];
-    let need = m[0].length;
-    for (let i = 0; i < runs.length && need > 0; i++) {
-      const cur = runs[i].textContent || '';
-      const rNode = runs[i].parentNode;
-      if (rNode) {
-        const rPr = Array.from(rNode.childNodes).find((c) => (c.localName || '').toLowerCase() === 'rpr');
-        if (rPr) {
-          Array.from(rPr.childNodes).forEach((pr) => {
-            const pln = (pr.localName || '').toLowerCase();
-            if (pln === 'u' || pln === 'color') rPr.removeChild(pr);
-          });
-        }
-      }
-      if (i === 0) {
-        if (cur.length >= need) { runs[i].textContent = rep + cur.slice(need); need = 0; }
-        else { runs[i].textContent = rep; need -= cur.length; }
-      } else {
-        if (cur.length >= need) { runs[i].textContent = cur.slice(need); need = 0; }
-        else { runs[i].textContent = ''; need -= cur.length; }
-      }
-    }
-  }
-
-  function transformQuestionXmlBlock(nodesXml, newNum, optPermIds, qType) {
-    const parser = new DOMParser();
-    const ser = new XMLSerializer();
-    const wrapped = xt('w:root', { 'xmlns:w': W_NS, 'xmlns:m': M_NS, 'xmlns:r': R_NS }, nodesXml.join(''));
-    const doc = parser.parseFromString(wrapped, 'application/xml');
-    const nodes = Array.from(doc.documentElement.childNodes).filter((n) => n.nodeType === 1);
-    if (!nodes.length) return '';
-
-    renumberQuestionXmlNode(nodes[0], newNum);
-
-    if (optPermIds && optPermIds.length >= 2 && (qType === 'mcq' || qType === 'true_false')) {
-      const isTf = qType === 'true_false';
-      const newLabels = isTf ? ['a', 'b', 'c', 'd'] : ['A', 'B', 'C', 'D'];
-      const optRegex = isTf ? /^\s*\*?#?\s*([a-d])\)/i : /^\s*\*?#?\s*([A-D])\./;
-
-      let doneTableOpt = false;
-      if (!isTf) {
-        for (const n of nodes) {
-          if ((n.localName || '').toLowerCase() !== 'tbl') continue;
-          const cells = Array.from(n.getElementsByTagNameNS('*', 'tc'));
-          const byId = {};
-          cells.forEach((tc) => {
-            const m = nodeText(tc).match(optRegex);
-            if (m) byId[m[1].toUpperCase()] = tc;
-          });
-          if (Object.keys(byId).length >= 2) {
-            const clones = {};
-            Object.keys(byId).forEach((k) => { clones[k] = byId[k].cloneNode(true); });
-            const orderedCells = cells.filter((tc) => optRegex.test(nodeText(tc)));
-            optPermIds.forEach((origId, slotIdx) => {
-              const targetCell = orderedCells[slotIdx];
-              const srcClone = clones[String(origId).toUpperCase()];
-              if (!targetCell || !srcClone) return;
-              const tcPr = Array.from(targetCell.childNodes).find((c) => (c.localName || '').toLowerCase() === 'tcpr');
-              while (targetCell.firstChild) targetCell.removeChild(targetCell.firstChild);
-              if (tcPr) targetCell.appendChild(tcPr);
-              Array.from(srcClone.childNodes).forEach((ch) => {
-                if ((ch.localName || '').toLowerCase() !== 'tcpr') targetCell.appendChild(ch.cloneNode(true));
-              });
-              relabelOptionXmlNode(targetCell, newLabels[slotIdx], false);
-            });
-            doneTableOpt = true;
-            break;
-          }
-        }
-      }
-
-      if (!doneTableOpt) {
-        const optIndices = [];
-        const byId = {};
-        nodes.forEach((n, idx) => {
-          if ((n.localName || '').toLowerCase() !== 'p') return;
-          const m = nodeText(n).match(optRegex);
-          if (m) {
-            const k = isTf ? m[1].toLowerCase() : m[1].toUpperCase();
-            if (!byId[k]) { byId[k] = n; optIndices.push(idx); }
-          }
-        });
-        if (optIndices.length >= 2) {
-          const clones = {};
-          Object.keys(byId).forEach((k) => { clones[k] = byId[k].cloneNode(true); });
-          optPermIds.forEach((origId, slotIdx) => {
-            const targetIdx = optIndices[slotIdx];
-            const k = isTf ? String(origId).toLowerCase() : String(origId).toUpperCase();
-            if (targetIdx === undefined || !clones[k]) return;
-            const cloned = clones[k].cloneNode(true);
-            relabelOptionXmlNode(cloned, newLabels[slotIdx], isTf);
-            nodes[targetIdx] = cloned;
-          });
-        }
-      }
-    }
-
-    return nodes.map((n) => ser.serializeToString(n)).join('');
-  }
-
-  // Tạo khối XML đầu đề chuẩn 100% TRƯỜNG THPT CHU VĂN AN A
-  function buildOfficialHeaderXml(cfg, examCode) {
-    const p = (txt, o = {}) => {
-      const sz = String(o.size || 24);
-      const rPr = xt('w:rFonts', { 'w:ascii': 'Times New Roman', 'w:hAnsi': 'Times New Roman' })
-        + xt('w:sz', { 'w:val': sz })
-        + (o.bold ? xt('w:b') : '')
-        + (o.italic ? xt('w:i') : '');
-      const pPr = xt('w:spacing', { 'w:before': String(o.before || 20), 'w:after': String(o.after || 40) })
-        + (o.align ? xt('w:jc', { 'w:val': o.align }) : '');
-      return xt('w:p', {}, xt('w:pPr', {}, pPr) + xt('w:r', {}, xt('w:rPr', {}, rPr) + xt('w:t', { 'xml:space': 'preserve' }, xmlEsc(txt))));
-    };
-
-    const noBorders = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV']
-      .map((sd) => xt('w:' + sd, { 'w:val': 'none', 'w:sz': '0', 'w:space': '0', 'w:color': 'auto' })).join('');
-    const boxBorders = ['top', 'left', 'bottom', 'right']
-      .map((sd) => xt('w:' + sd, { 'w:val': 'single', 'w:sz': '8', 'w:space': '0', 'w:color': '000000' })).join('');
-
-    const codeBox = xt('w:tbl', {},
-      xt('w:tblPr', {}, xt('w:jc', { 'w:val': 'right' }) + xt('w:tblW', { 'w:w': '2200', 'w:type': 'dxa' }) + xt('w:tblBorders', {}, boxBorders)) +
-      xt('w:tr', {}, xt('w:tc', {}, xt('w:tcPr', {}, xt('w:tcW', { 'w:w': '2200', 'w:type': 'dxa' })) + p(`Mã đề: ${examCode}`, { bold: true, size: 24, align: 'center', before: 30, after: 30 })))
-    );
-
-    const leftCell = xt('w:tc', {},
-      xt('w:tcPr', {}, xt('w:tcW', { 'w:w': '4000', 'w:type': 'dxa' })) +
-      p(cfg.deptName.toUpperCase(), { bold: false, size: 22, align: 'center', after: 20 }) +
-      p(cfg.schoolName.toUpperCase(), { bold: true, size: 22, align: 'center', after: 20 }) +
-      p('——————————', { bold: false, size: 18, align: 'center', before: 0, after: 30 }) +
-      p(`(Đề thi có ${cfg.pageCountText || '...'} trang)`, { bold: false, italic: true, size: 22, align: 'center', after: 40 })
-    );
-
-    const rightCell = xt('w:tc', {},
-      xt('w:tcPr', {}, xt('w:tcW', { 'w:w': '5600', 'w:type': 'dxa' })) +
-      p(cfg.examTitle.toUpperCase(), { bold: true, size: 22, align: 'center', after: 20 }) +
-      p(`NĂM HỌC ${cfg.schoolYear}`, { bold: true, size: 22, align: 'center', after: 20 }) +
-      p(`MÔN: ${cfg.subject.toUpperCase()} – LỚP ${cfg.grade}`, { bold: true, size: 22, align: 'center', after: 20 }) +
-      p(`Thời gian làm bài: ${cfg.duration} phút (không kể thời gian giao đề)`, { bold: false, italic: true, size: 21, align: 'center', after: 60 })
-    );
-
-    const hdrTbl = xt('w:tbl', {},
-      xt('w:tblPr', {}, xt('w:tblW', { 'w:w': '9600', 'w:type': 'dxa' }) + xt('w:tblBorders', {}, noBorders)) +
-      xt('w:tr', {}, leftCell + rightCell)
-    );
-
-    const stuLine = xt('w:tbl', {},
-      xt('w:tblPr', {}, xt('w:tblW', { 'w:w': '9600', 'w:type': 'dxa' }) + xt('w:tblBorders', {}, noBorders)) +
-      xt('w:tr', {},
-        xt('w:tc', {}, xt('w:tcPr', {}, xt('w:tcW', { 'w:w': '7200', 'w:type': 'dxa' })) + p('Họ, tên học sinh: ........................................................................ Số báo danh: ............................', { bold: false, size: 23, before: 80, after: 80 })) +
-        xt('w:tc', {}, xt('w:tcPr', {}, xt('w:tcW', { 'w:w': '2400', 'w:type': 'dxa' })) + codeBox)
-      )
-    );
-
-    return hdrTbl + stuLine;
-  }
-
-  function buildFooterXml(examCode) {
-    const hdr = '<' + '?xml version="1.0" encoding="UTF-8" standalone="yes"?' + '>';
-    const rPr = xt('w:rPr', {}, xt('w:rFonts', { 'w:ascii': 'Times New Roman', 'w:hAnsi': 'Times New Roman' }) + xt('w:sz', { 'w:val': '21' }) + xt('w:i'));
-    const txtRun = (t) => xt('w:r', {}, rPr + xt('w:t', { 'xml:space': 'preserve' }, xmlEsc(t)));
-    const fieldRun = (fld) =>
-      xt('w:r', {}, rPr + xt('w:fldChar', { 'w:fldCharType': 'begin' })) +
-      xt('w:r', {}, rPr + xt('w:instrText', { 'xml:space': 'preserve' }, ` ${fld} `)) +
-      xt('w:r', {}, rPr + xt('w:fldChar', { 'w:fldCharType': 'separate' })) +
-      xt('w:r', {}, rPr + xt('w:t', {}, '1')) +
-      xt('w:r', {}, rPr + xt('w:fldChar', { 'w:fldCharType': 'end' }));
-    const p = xt('w:p', {}, xt('w:pPr', {}, xt('w:jc', { 'w:val': 'right' })) +
-      txtRun('Trang ') + fieldRun('PAGE') + txtRun('/') + fieldRun('NUMPAGES') + txtRun(` - Mã đề ${examCode}`));
-    return hdr + xt('w:ftr', { 'xmlns:w': W_NS }, p);
-  }
-
-  async function generateVariantDocx(examCode, plan) {
-    const cfg = SHF.cfg;
-    const endSign =
-      NP.DocxParser.makeWordPara('------ HẾT ------', { bold: true, align: 'center', before: 160, after: 40 }) +
-      NP.DocxParser.makeWordPara('– Thí sinh không được sử dụng tài liệu. Cán bộ coi thi không giải thích gì thêm!', { italic: true, size: 21, align: 'center', after: 40 });
-
-    const headerXml = buildOfficialHeaderXml(cfg, examCode);
-
-    if (SHF.sourceType === 'docx' && SHF.sourceArrayBuffer && SHF.xmlBlueprint) {
-      const zip = await window.JSZip.loadAsync(SHF.sourceArrayBuffer);
-      const docXml = await zip.file('word/document.xml').async('string');
-      const bp = SHF.xmlBlueprint;
-
-      let bodyInner = headerXml + bp.preNotes.join('');
-      [1, 2, 3, 4].forEach((sec) => {
-        const items = plan.bySec[sec] || [];
-        if (!items.length) return;
-        const secBp = bp.sections[sec];
-        if (secBp && secBp.intro.length) {
-          bodyInner += secBp.intro.join('');
-        } else {
-          const defTitles = {
-            1: `PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn (${cfg.p1Total} điểm)`,
-            2: `PHẦN II. Câu trắc nghiệm đúng sai (${cfg.p2Total} điểm)`,
-            3: `PHẦN III. Câu trắc nghiệm trả lời ngắn (${cfg.p3Total} điểm)`,
-            4: `PHẦN IV. Tự luận (${cfg.p4Total} điểm)`
-          };
-          bodyInner += NP.DocxParser.makeWordPara(defTitles[sec], { bold: true, before: 140, after: 60 });
-        }
-
-        items.forEach((it, idx) => {
-          const xmlBlk = secBp && secBp.blocks[it.origSecIdx];
-          if (xmlBlk) {
-            bodyInner += transformQuestionXmlBlock(xmlBlk.nodesXml, idx + 1, it.optPermIds, it.q.q_type);
-          } else {
-            bodyInner += renderPlainQuestionWordXml(it.q, idx + 1, it.optPermIds);
-          }
-        });
-      });
-
-      bodyInner += endSign;
-
-      const ftrRid = 'rIdNpFtr1';
-      zip.file('word/footer1.xml', buildFooterXml(examCode));
-
-      const ctXml = await zip.file('[Content_Types].xml').async('string');
-      if (!ctXml.includes('/word/footer1.xml')) {
-        const ftrMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml';
-        const closeT = '<' + '/Types>';
-        zip.file('[Content_Types].xml', ctXml.replace(closeT, xt('Override', { PartName: '/word/footer1.xml', ContentType: ftrMime }) + closeT));
-      }
-
-      const relsPath = 'word/_rels/document.xml.rels';
-      const relsXml = await zip.file(relsPath).async('string');
-      if (!relsXml.includes(ftrRid)) {
-        const ftrType = OOXML_BASE + 'officeDocument/2006/relationships/footer';
-        const closeR = '<' + '/Relationships>';
-        zip.file(relsPath, relsXml.replace(closeR, xt('Relationship', { Id: ftrRid, Type: ftrType, Target: 'footer1.xml' }) + closeR));
-      }
-
-      let sectPr = bp.sectPrXml || xt('w:sectPr', {}, xt('w:pgSz', { 'w:w': '11906', 'w:h': '16838' }) + xt('w:pgMar', { 'w:top': '950', 'w:right': '950', 'w:bottom': '950', 'w:left': '1050' }));
-      sectPr = sectPr.replace(/<w:footerReference[^>]*\/>/g, '');
-      sectPr = sectPr.replace(/<w:sectPr([^>]*)>/, `<w:sectPr$1>` + xt('w:footerReference', { 'w:type': 'default', 'r:id': ftrRid }));
-
-      const newDocXml = docXml.replace(/<w:body>[\s\S]*<\/w:body>/, `<w:body>${bodyInner}${sectPr}</w:body>`);
-      zip.file('word/document.xml', newDocXml);
-
-      return await zip.generateAsync({
-        type: 'blob',
-        mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-      });
-    }
-
-    let bodyInner = headerXml;
-    if (SHF.preNoteText) bodyInner += NP.DocxParser.makeWordPara(SHF.preNoteText, { italic: true, size: 22 });
-    const defTitles = {
-      1: `PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn (${cfg.p1Total} điểm)`,
-      2: `PHẦN II. Câu trắc nghiệm đúng sai (${cfg.p2Total} điểm)`,
-      3: `PHẦN III. Câu trắc nghiệm trả lời ngắn (${cfg.p3Total} điểm)`,
-      4: `PHẦN IV. Tự luận (${cfg.p4Total} điểm)`
-    };
-    [1, 2, 3, 4].forEach((sec) => {
-      const items = plan.bySec[sec] || [];
-      if (!items.length) return;
-      bodyInner += NP.DocxParser.makeWordPara(defTitles[sec], { bold: true, before: 140, after: 60 });
-      items.forEach((it, idx) => { bodyInner += renderPlainQuestionWordXml(it.q, idx + 1, it.optPermIds); });
-    });
-    bodyInner += endSign;
-    return await NP.DocxParser.buildDocxBlob(bodyInner);
-  }
-
-  function renderPlainQuestionWordXml(q, num, optPermIds) {
-    const clean = (s) => String(s || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-    let out = NP.DocxParser.makeWordPara(`Câu ${num}. ${clean(q.content_md)}`, { before: 80, after: 40 });
-    const byId = {};
-    (q.options || []).forEach((o) => { byId[String(o.id).toUpperCase()] = o; byId[String(o.id).toLowerCase()] = o; });
-    const order = (optPermIds && optPermIds.length) ? optPermIds : (q.options || []).map((o) => o.id);
-    if (q.q_type === 'mcq' || q.q_type === 'multi_select') {
-      const lbs = ['A', 'B', 'C', 'D'];
-      order.forEach((oid, i) => {
-        const o = byId[oid];
-        if (o) out += NP.DocxParser.makeWordPara(`${lbs[i] || oid}. ${clean(o.text)}`, { before: 20, after: 20 });
-      });
-    } else if (q.q_type === 'true_false') {
-      const lbs = ['a', 'b', 'c', 'd'];
-      order.forEach((oid, i) => {
-        const o = byId[oid];
-        if (o) out += NP.DocxParser.makeWordPara(`${lbs[i] || oid}) ${clean(o.text)}`, { before: 20, after: 20 });
-      });
-    }
+    walk(node);
     return out;
   }
 
-  function buildShufflePlanForVariant() {
-    const cfg = SHF.cfg;
-    const lvlRank = { nhan_biet: 1, thong_hieu: 2, van_dung: 3, van_dung_cao: 4 };
-    const bySec = { 1: [], 2: [], 3: [], 4: [] };
-    const secOrigIdx = { 1: 0, 2: 0, 3: 0, 4: 0 };
+  function isRedHex(val) {
+    const h = String(val || '').replace('#', '').trim().toUpperCase();
+    if (!/^[0-9A-F]{6}$/.test(h)) return false;
+    const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+    return r >= 165 && g <= 95 && b <= 95;
+  }
 
-    SHF.questions.forEach((q) => {
-      const s = q.section_number >= 1 && q.section_number <= 4 ? q.section_number : 1;
-      bySec[s].push({ q, origSecIdx: secOrigIdx[s]++ });
+  function hasKeyMarkOnPrefix(pNode, prefixLen) {
+    let seen = 0, marked = false;
+    const runs = pNode.getElementsByTagNameNS(W_NS, 'r');
+    for (let i = 0; i < runs.length; i++) {
+      const r = runs[i];
+      let txt = '';
+      const ts = r.getElementsByTagNameNS(W_NS, 't');
+      for (let j = 0; j < ts.length; j++) txt += ts[j].textContent || '';
+      if (!txt) continue;
+
+      const start = seen;
+      seen += txt.length;
+      if (start >= prefixLen) break;
+
+      const rPr = r.getElementsByTagNameNS(W_NS, 'rPr')[0];
+      if (rPr) {
+        const u = rPr.getElementsByTagNameNS(W_NS, 'u')[0];
+        if (u && (u.getAttribute('w:val') || u.getAttribute('val') || 'single') !== 'none') marked = true;
+        const c = rPr.getElementsByTagNameNS(W_NS, 'color')[0];
+        if (c && isRedHex(c.getAttribute('w:val') || c.getAttribute('val'))) marked = true;
+        const hl = rPr.getElementsByTagNameNS(W_NS, 'highlight')[0];
+        if (hl && (hl.getAttribute('w:val') || hl.getAttribute('val') || 'none') !== 'none') marked = true;
+      }
+    }
+    return marked;
+  }
+
+  // Tách 1 đoạn <w:p> chứa nhiều phương án cùng dòng thành từng đoạn độc lập (bảo toàn 100% OMML & ảnh)
+  function splitInlineOptionsParagraph(pNode, doc, isTf) {
+    const raw = getParaText(pNode);
+    const re = isTf
+      ? /(?:^|[\t\n]|[ ]{2,})([*#]{0,2}[a-dA-D]\s*\))/g
+      : /(?:^|[\t\n]|[ ]{2,})([*#]{0,2}[A-D]\s*\.)/g;
+
+    const matches = [];
+    let m;
+    while ((m = re.exec(raw)) !== null) {
+      const labelOffset = m[0].indexOf(m[1]);
+      matches.push({ start: m.index + Math.max(0, labelOffset), rawLabel: m[1] });
+    }
+    if (matches.length <= 1) return [pNode];
+
+    const letters = matches.map((x) => x.rawLabel.replace(/[^a-dA-D]/g, '').toUpperCase());
+    if (new Set(letters).size < 2) return [pNode];
+
+    const pPr = pNode.getElementsByTagNameNS(W_NS, 'pPr')[0];
+    const cutPoints = matches.map((x) => x.start);
+    const outParas = cutPoints.map(() => {
+      const np = doc.createElementNS(W_NS, 'w:p');
+      if (pPr) np.appendChild(pPr.cloneNode(true));
+      return np;
     });
 
-    const keys = { p1: {}, p2: {}, p3: {} };
-    const stats = { A: 0, B: 0, C: 0, D: 0 };
-    const lastTwo = [];
+    const getBucketIdx = (pos) => {
+      let idx = 0;
+      for (let i = 1; i < cutPoints.length; i++) if (pos >= cutPoints[i]) idx = i;
+      return idx;
+    };
 
-    [1, 2, 3, 4].forEach((sec) => {
-      let arr = [...bySec[sec]];
-      const shouldShuffleQ = cfg.shuffleQ && !(sec === 4 && cfg.keepEssayFixed);
+    let cursor = 0;
+    for (const ch of [...pNode.childNodes]) {
+      if (ch.nodeType !== 1) continue;
+      const ln = getElLocalName(ch);
+      if (ln === 'pPr') continue;
 
-      if (shouldShuffleQ && arr.length > 1) {
-        if (cfg.keepLevelOrder) {
-          const groups = {};
-          arr.forEach((it) => {
-            const r = lvlRank[it.q.cognitive_level] || 1;
-            if (!groups[r]) groups[r] = [];
-            groups[r].push(it);
-          });
-          arr = Object.keys(groups).sort().flatMap((r) => shuffleArray(groups[r]));
+      if (ln === 'r') {
+        const hasComplex = ch.getElementsByTagNameNS(W_NS, 'drawing').length > 0 ||
+          ch.getElementsByTagNameNS(W_NS, 'pict').length > 0 ||
+          ch.getElementsByTagNameNS(W_NS, 'object').length > 0;
+        if (hasComplex) {
+          outParas[getBucketIdx(cursor)].appendChild(ch.cloneNode(true));
+          continue;
+        }
+        const rPr = ch.getElementsByTagNameNS(W_NS, 'rPr')[0];
+        for (const sub of [...ch.childNodes]) {
+          if (sub.nodeType !== 1) continue;
+          const sln = getElLocalName(sub);
+          if (sln === 'rPr') continue;
+          if (sln === 'tab' || sln === 'br' || sln === 'cr') { cursor += 1; continue; }
+          if (sln === 't') {
+            const text = sub.textContent || '';
+            let localStart = 0;
+            while (localStart < text.length) {
+              const absPos = cursor + localStart;
+              const bIdx = getBucketIdx(absPos);
+              const nextCut = (bIdx + 1 < cutPoints.length) ? cutPoints[bIdx + 1] : Infinity;
+              const takeEnd = Math.min(text.length, nextCut - cursor);
+              const seg = text.slice(localStart, takeEnd);
+              if (seg) {
+                const nr = doc.createElementNS(W_NS, 'w:r');
+                if (rPr) nr.appendChild(rPr.cloneNode(true));
+                const nt = doc.createElementNS(W_NS, 'w:t');
+                nt.setAttribute('xml:space', 'preserve');
+                nt.textContent = seg;
+                nr.appendChild(nt);
+                outParas[bIdx].appendChild(nr);
+              }
+              localStart = takeEnd;
+            }
+            cursor += text.length;
+          } else {
+            const nr = doc.createElementNS(W_NS, 'w:r');
+            if (rPr) nr.appendChild(rPr.cloneNode(true));
+            nr.appendChild(sub.cloneNode(true));
+            outParas[getBucketIdx(cursor)].appendChild(nr);
+          }
+        }
+      } else {
+        const subLen = getParaText(ch).length;
+        outParas[getBucketIdx(cursor)].appendChild(ch.cloneNode(true));
+        cursor += subLen;
+      }
+    }
+
+    return outParas.filter((p) => getParaText(p).trim().length > 0 || p.getElementsByTagNameNS(W_NS, 'drawing').length > 0);
+  }
+
+  function tryExtractOptionsFromTable(tblNode, isTf) {
+    const tcs = [...tblNode.getElementsByTagNameNS(W_NS, 'tc')];
+    if (tcs.length < 2 || tcs.length > 6) return null;
+    const reStart = isTf ? /^\s*[*#]{0,2}[a-dA-D]\s*\)/ : /^\s*[*#]{0,2}[A-D]\s*\./;
+    const extracted = [];
+    for (const tc of tcs) {
+      const ps = [...tc.childNodes].filter((n) => n.nodeType === 1 && getElLocalName(n) === 'p');
+      const txt = ps.map(getParaText).join(' ').trim();
+      if (!txt) continue;
+      if (!reStart.test(txt)) return null;
+      extracted.push(ps);
+    }
+    return extracted.length >= 2 ? extracted : null;
+  }
+
+  function cleanKeyStyleOnRun(rNode, doc, forceBold = false) {
+    let rPr = rNode.getElementsByTagNameNS(W_NS, 'rPr')[0];
+    if (!rPr) {
+      rPr = doc.createElementNS(W_NS, 'w:rPr');
+      rNode.insertBefore(rPr, rNode.firstChild);
+    }
+    [...rPr.getElementsByTagNameNS(W_NS, 'u')].forEach((n) => n.parentNode.removeChild(n));
+    [...rPr.getElementsByTagNameNS(W_NS, 'highlight')].forEach((n) => n.parentNode.removeChild(n));
+    [...rPr.getElementsByTagNameNS(W_NS, 'color')].forEach((n) => {
+      if (isRedHex(n.getAttribute('w:val') || n.getAttribute('val'))) n.parentNode.removeChild(n);
+    });
+    if (forceBold && !rPr.getElementsByTagNameNS(W_NS, 'b')[0]) {
+      rPr.appendChild(doc.createElementNS(W_NS, 'w:b'));
+    }
+  }
+
+  function rewriteLeadingLabel(pNode, doc, regexPrefix, newLabelText) {
+    const raw = getParaText(pNode);
+    const m = raw.match(regexPrefix);
+    if (!m) return;
+    let toRemove = m[0].length, inserted = false;
+
+    for (const r of [...pNode.getElementsByTagNameNS(W_NS, 'r')]) {
+      if (toRemove <= 0) break;
+      const rPr = r.getElementsByTagNameNS(W_NS, 'rPr')[0];
+      for (const t of [...r.getElementsByTagNameNS(W_NS, 't')]) {
+        if (toRemove <= 0) break;
+        const txt = t.textContent || '';
+        if (!txt) continue;
+        if (txt.length <= toRemove) {
+          toRemove -= txt.length;
+          if (!inserted) {
+            t.textContent = newLabelText;
+            t.setAttribute('xml:space', 'preserve');
+            cleanKeyStyleOnRun(r, doc, true);
+            inserted = true;
+          } else t.textContent = '';
         } else {
-          const unpinned = shuffleArray(arr.filter((it) => !it.q.is_pinned));
-          let uIdx = 0;
-          arr = arr.map((it) => (it.q.is_pinned ? it : unpinned[uIdx++]));
+          const rest = txt.slice(toRemove);
+          toRemove = 0;
+          if (!inserted) {
+            const lblRun = doc.createElementNS(W_NS, 'w:r');
+            lblRun.appendChild(rPr ? rPr.cloneNode(true) : doc.createElementNS(W_NS, 'w:rPr'));
+            cleanKeyStyleOnRun(lblRun, doc, true);
+            const lblT = doc.createElementNS(W_NS, 'w:t');
+            lblT.setAttribute('xml:space', 'preserve');
+            lblT.textContent = newLabelText;
+            lblRun.appendChild(lblT);
+            r.parentNode.insertBefore(lblRun, r);
+            t.textContent = rest;
+            t.setAttribute('xml:space', 'preserve');
+            inserted = true;
+          } else {
+            t.textContent = rest;
+            t.setAttribute('xml:space', 'preserve');
+          }
+        }
+      }
+    }
+  }
+
+  function stripOptionMarks(nodes, doc) {
+    nodes.forEach((p) => {
+      if (getElLocalName(p) !== 'p') return;
+      const runs = p.getElementsByTagNameNS(W_NS, 'r');
+      let seen = 0;
+      for (let i = 0; i < runs.length && seen < 6; i++) {
+        const txt = getParaText(runs[i]);
+        if (txt) { cleanKeyStyleOnRun(runs[i], doc, false); seen += txt.length; }
+      }
+    });
+  }
+
+  // ===================================================================
+  // 1. BỘ PHÂN TÍCH FILE WORD (.DOCX) THÀNH 4 PHẦN CV 7991 CHUẨN XML
+  // ===================================================================
+  async function parseDocxForShuffler(file) {
+    if (typeof window.JSZip === 'undefined') throw new Error('Thư viện JSZip đang tải, thầy thử lại sau 2 giây.');
+    const zip = await window.JSZip.loadAsync(await file.arrayBuffer());
+    const docEntry = zip.file('word/document.xml');
+    if (!docEntry) throw new Error('File không đúng định dạng Word (.docx).');
+
+    const xmlStr = await docEntry.async('string');
+    const doc = new DOMParser().parseFromString(xmlStr, 'application/xml');
+    const body = doc.getElementsByTagNameNS(W_NS, 'body')[0];
+    if (!body) throw new Error('Không đọc được nội dung word/document.xml.');
+
+    const sections = {
+      1: { num: 1, title: 'PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn.', questions: [] },
+      2: { num: 2, title: 'PHẦN II. Câu trắc nghiệm đúng sai.', questions: [] },
+      3: { num: 3, title: 'PHẦN III. Câu trắc nghiệm trả lời ngắn.', questions: [] },
+      4: { num: 4, title: 'PHẦN IV. Tự luận.', questions: [] }
+    };
+    const essayNodes = [], trailingAnswerLines = [];
+    let curSec = 1, curQ = null, curOpt = null, inAnswerSection = false, inSolution = false;
+
+    const finalizeQ = () => {
+      if (!curQ) return;
+      sections[curQ.section].questions.push(curQ);
+      curQ = null; curOpt = null; inSolution = false;
+    };
+
+    const reSec = /^\s*PH[ẦA]N\s+(I{1,3}|IV|[1-4])\b/i;
+    const reEndMark = /^\s*[-—–_*\s]*H[ẾE]T[-—–_*\s]*$/i;
+    const reAnsHeading = /^\s*(B[ẢA]NG\s+)?[ĐD][ÁA]P\s+[ÁA]N\b|^\s*H[ƯỚU][ỚO]NG\s+D[ẪA]N\s+CH[ẤA]M\b/i;
+    const reQStart = /^\s*([#])?\s*(?:C[âa]u|B[àa]i)\s*(\d+)\s*[:.)]\s*/i;
+    const reSolStart = /^\s*(?:L[ờo]i\s+gi[ảa]i|H[ướu][ớo]ng\s+d[ẫa]n\s+gi[ảa]i|HDG)\s*[:.]/i;
+    const reShortKey = /^\s*(?:[ĐD][áa]p\s*[áa]n|[ĐD]A|KQ|K[ếe]t\s*qu[ảa])\s*[:=]\s*(.+)$/i;
+    const reOptP1 = /^\s*([*#]{0,2})([A-D])\s*\./;
+    const reOptP2 = /^\s*([*#]{0,2})([a-dA-D])\s*\)/;
+
+    const bodyChildren = [...body.childNodes].filter((n) => n.nodeType === 1 && getElLocalName(n) !== 'sectPr');
+
+    for (const node of bodyChildren) {
+      const ln = getElLocalName(node);
+      const text = getParaText(node).trim();
+
+      if (ln === 'p' && reEndMark.test(text)) { finalizeQ(); inAnswerSection = true; continue; }
+      if (ln === 'p' && reAnsHeading.test(text)) { finalizeQ(); inAnswerSection = true; trailingAnswerLines.push(text); continue; }
+      if (inAnswerSection) { if (text) trailingAnswerLines.push(text); continue; }
+
+      if (ln === 'p') {
+        const sm = text.match(reSec);
+        if (sm) {
+          finalizeQ();
+          const rom = sm[1].toUpperCase();
+          curSec = rom === 'I' || rom === '1' ? 1 : rom === 'II' || rom === '2' ? 2 : rom === 'III' || rom === '3' ? 3 : 4;
+          sections[curSec].title = text;
+          continue;
         }
       }
 
-      bySec[sec] = arr.map((it, newIdx) => {
-        const q = it.q;
-        const qNum = newIdx + 1;
-        let optPermIds = (q.options || []).map((o) => o.id);
+      if (curSec === 4) { essayNodes.push(node.cloneNode(true)); continue; }
 
-        if (q.q_type === 'mcq' && optPermIds.length >= 2) {
-          const origKey = String(q.correct_answer?.correct || '').toUpperCase();
-          const letters = ['A', 'B', 'C', 'D'].slice(0, optPermIds.length);
-          if (cfg.shuffleOpt && origKey && optPermIds.includes(origKey)) {
-            if (cfg.balanceMcq) {
-              let candidates = [...letters];
-              if (lastTwo.length === 2 && lastTwo[0] === lastTwo[1]) {
-                candidates = candidates.filter((l) => l !== lastTwo[0]);
-              }
-              const minCount = Math.min(...candidates.map((l) => stats[l] || 0));
-              const best = candidates.filter((l) => (stats[l] || 0) === minCount);
-              const targetLetter = best[Math.floor(Math.random() * best.length)];
-              const targetIdx = letters.indexOf(targetLetter);
-              const others = shuffleArray(optPermIds.filter((id) => id !== origKey));
-              optPermIds = [];
-              let oi = 0;
-              for (let k = 0; k < letters.length; k++) {
-                optPermIds.push(k === targetIdx ? origKey : others[oi++]);
-              }
-            } else {
-              optPermIds = shuffleArray(optPermIds);
-            }
+      if (ln === 'p' && reQStart.test(text)) {
+        finalizeQ();
+        const qm = text.match(reQStart);
+        curQ = {
+          section: curSec,
+          origNum: parseInt(qm[2], 10) || (sections[curSec].questions.length + 1),
+          pinned: !!qm[1],
+          stemNodes: [node.cloneNode(true)],
+          options: [],
+          shortKey: '',
+          solutionNodes: []
+        };
+        continue;
+      }
+
+      if (!curQ) continue;
+      if (ln === 'p' && curSec === 3 && reShortKey.test(text)) {
+        const km = text.match(reShortKey);
+        if (km) curQ.shortKey = km[1].trim();
+        continue;
+      }
+      if (ln === 'p' && reSolStart.test(text)) { inSolution = true; curQ.solutionNodes.push(node.cloneNode(true)); continue; }
+      if (inSolution) { curQ.solutionNodes.push(node.cloneNode(true)); continue; }
+
+      if (ln === 'tbl' && (curSec === 1 || curSec === 2)) {
+        const tblOpts = tryExtractOptionsFromTable(node, curSec === 2);
+        if (tblOpts) {
+          for (const optParas of tblOpts) {
+            const om = getParaText(optParas[0]).match(curSec === 2 ? reOptP2 : reOptP1);
+            if (!om) continue;
+            const marks = om[1] || '';
+            curQ.options.push({
+              origId: curSec === 2 ? om[2].toLowerCase() : om[2].toUpperCase(),
+              isCorrect: marks.includes('*') || hasKeyMarkOnPrefix(optParas[0], om[0].length),
+              lockPos: marks.includes('#'),
+              nodes: optParas.map((p) => p.cloneNode(true))
+            });
           }
-          const newKeyIdx = optPermIds.indexOf(origKey);
-          const newLetter = newKeyIdx >= 0 ? letters[newKeyIdx] : origKey;
-          if (newLetter) {
-            keys.p1[String(qNum)] = newLetter;
-            if (stats[newLetter] !== undefined) stats[newLetter]++;
-            lastTwo.push(newLetter);
-            if (lastTwo.length > 2) lastTwo.shift();
-          }
-        } else if (q.q_type === 'true_false' && optPermIds.length >= 2) {
-          if (cfg.shuffleOpt) optPermIds = shuffleArray(optPermIds);
-          const subL = ['a', 'b', 'c', 'd'];
-          const tfObj = {};
-          optPermIds.forEach((origId, slotIdx) => {
-            const origVal = q.correct_answer ? q.correct_answer[String(origId).toLowerCase()] : undefined;
-            if (origVal !== undefined) tfObj[subL[slotIdx]] = !!origVal;
-          });
-          keys.p2[String(qNum)] = tfObj;
-        } else if (q.q_type === 'short_answer') {
-          const acc = q.correct_answer?.accepted || [];
-          keys.p3[String(qNum)] = acc[0] || '';
+          curOpt = curQ.options[curQ.options.length - 1] || null;
+          continue;
         }
+      }
 
-        return { ...it, optPermIds };
+      if (ln === 'p' && (curSec === 1 || curSec === 2)) {
+        const subParas = splitInlineOptionsParagraph(node, doc, curSec === 2);
+        let handledAsOpt = false;
+        for (const sp of subParas) {
+          const om = getParaText(sp).match(curSec === 2 ? reOptP2 : reOptP1);
+          if (om) {
+            handledAsOpt = true;
+            const marks = om[1] || '';
+            curOpt = {
+              origId: curSec === 2 ? om[2].toLowerCase() : om[2].toUpperCase(),
+              isCorrect: marks.includes('*') || hasKeyMarkOnPrefix(sp, om[0].length),
+              lockPos: marks.includes('#'),
+              nodes: [sp.cloneNode(true)]
+            };
+            curQ.options.push(curOpt);
+          } else if (curOpt) curOpt.nodes.push(sp.cloneNode(true));
+          else curQ.stemNodes.push(sp.cloneNode(true));
+        }
+        if (handledAsOpt) continue;
+      }
+
+      if (curOpt) curOpt.nodes.push(node.cloneNode(true));
+      else curQ.stemNodes.push(node.cloneNode(true));
+    }
+
+    finalizeQ();
+    if (trailingAnswerLines.length) applyTrailingAnswerBlock(sections, trailingAnswerLines.join('\n'));
+
+    SHUF.rawZip = zip;
+    SHUF.fileName = file.name;
+    SHUF.docXmlDoc = doc;
+    SHUF.parsed = { sections, essayNodes };
+    SHUF.generated = null;
+    return SHUF.parsed;
+  }
+
+  function applyTrailingAnswerBlock(sections, text) {
+    let sec = 1;
+    for (const rawLine of String(text || '').split('\n')) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      if (/PH[ẦA]N\s*(I|1)\b/i.test(line) && !/PH[ẦA]N\s*(II|III|IV)/i.test(line)) { sec = 1; continue; }
+      if (/PH[ẦA]N\s*(II|2)\b/i.test(line) && !/PH[ẦA]N\s*III/i.test(line)) { sec = 2; continue; }
+      if (/PH[ẦA]N\s*(III|3)\b/i.test(line)) { sec = 3; continue; }
+
+      if (sec === 1) {
+        [...line.toUpperCase().matchAll(/(\d+)\s*[:.\-]\s*([A-D])\b/g)].forEach((m) => {
+          const q = sections[1].questions[parseInt(m[1], 10) - 1];
+          if (q && !q.options.some((o) => o.isCorrect)) q.options.forEach((o) => { o.isCorrect = (o.origId === m[2]); });
+        });
+      } else if (sec === 2) {
+        [...line.toUpperCase().matchAll(/(\d+)\s*[:.\-]\s*([ĐSDTF]{4})/g)].forEach((m) => {
+          const q = sections[2].questions[parseInt(m[1], 10) - 1];
+          if (q && !q.options.some((o) => o.isCorrect)) {
+            ['a', 'b', 'c', 'd'].forEach((id, idx) => {
+              const opt = q.options.find((o) => o.origId === id);
+              if (opt) opt.isCorrect = ['Đ', 'D', 'T'].includes(m[2][idx]);
+            });
+          }
+        });
+      } else if (sec === 3) {
+        [...line.matchAll(/(\d+)\s*[:=]\s*([-0-9,.]+)/g)].forEach((m) => {
+          const q = sections[3].questions[parseInt(m[1], 10) - 1];
+          if (q && !q.shortKey) q.shortKey = m[2].trim();
+        });
+      }
+    }
+  }
+
+  // ===================================================================
+  // 2. THUẬT TOÁN ĐẢO CÂU HỎI & ĐẢO PHƯƠNG ÁN (TÔN TRỌNG # + CÂN BẰNG)
+  // ===================================================================
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function shuffleWithPins(arr, pinCheckFn, rng) {
+    const out = new Array(arr.length), freeIdx = [], freeItems = [];
+    arr.forEach((item, i) => {
+      if (pinCheckFn(item, i)) out[i] = item;
+      else { freeIdx.push(i); freeItems.push(item); }
+    });
+    for (let i = freeItems.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [freeItems[i], freeItems[j]] = [freeItems[j], freeItems[i]];
+    }
+    freeIdx.forEach((pos, k) => { out[pos] = freeItems[k]; });
+    return out;
+  }
+
+  function isComboOptionText(opt) {
+    const txt = NP.removeAccents(opt.nodes.map(getParaText).join(' '));
+    return /(ca\s*(a|b|c|2|3|hai|ba|bon)|tat\s*ca\s*(cac\s*)?(phuong\s*an|dap\s*an|cau)\s*(tren|deu))/i.test(txt);
+  }
+
+  function shuffleOptionsBalanced(options, isTf, rng, cfg, keyCounts, prevKey) {
+    if (!cfg.shuffleOptions || options.length < 2) return [...options];
+    const isLocked = (o) => o.lockPos || (!isTf && cfg.autoPinComboOption && isComboOptionText(o));
+    const res = shuffleWithPins(options, isLocked, rng);
+
+    if (!isTf && cfg.balanceMcqKeys && res.length === 4) {
+      const corrIdx = res.findIndex((o) => o.isCorrect);
+      if (corrIdx >= 0 && !isLocked(res[corrIdx])) {
+        const letters = ['A', 'B', 'C', 'D'];
+        const freeSlots = [0, 1, 2, 3].filter((i) => !isLocked(res[i]));
+        if (freeSlots.length >= 2) {
+          freeSlots.sort((a, b) => (keyCounts[a] + (letters[a] === prevKey ? 2 : 0)) - (keyCounts[b] + (letters[b] === prevKey ? 2 : 0)));
+          const bestSlot = freeSlots[0];
+          if (bestSlot !== corrIdx) [res[bestSlot], res[corrIdx]] = [res[corrIdx], res[bestSlot]];
+        }
+      }
+    }
+    return res;
+  }
+
+  // ===================================================================
+  // 3. SINH HEADER CHUẨN BỘ GD&ĐT & ĐÓNG GÓI TỪNG MÃ ĐỀ WORD (.DOCX)
+  // ===================================================================
+  function createXmlEl(doc, xmlFragment) {
+    const wrapped = `<root xmlns:w="${W_NS}" xmlns:r="${R_NS}">${xmlFragment}</root>`;
+    const parsed = new DOMParser().parseFromString(wrapped, 'application/xml');
+    return doc.importNode(parsed.documentElement.firstChild, true);
+  }
+
+  function buildExamHeaderNode(doc, cfg, code) {
+    const u = NP.state?.session?.user || {};
+    const dept = (cfg.deptName || u.department_name || NP.CONFIG.DEPARTMENT_NAME || 'SỞ GD&ĐT TP. ĐỒNG NAI').toUpperCase();
+    const school = (cfg.schoolName || u.school_name || NP.CONFIG.SCHOOL_NAME || 'TRƯỜNG THPT CHU VĂN AN A').toUpperCase();
+    const title = (cfg.examTitle || 'KIỂM TRA ĐỊNH KÌ').toUpperCase();
+    const sub = cfg.subject || 'Vật lí';
+
+    const tblXml = `
+      <w:tbl>
+        <w:tblPr>
+          <w:tblW w:w="10036" w:type="dxa"/>
+          <w:tblLayout w:type="fixed"/>
+          <w:tblBorders>
+            <w:top w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+            <w:left w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+            <w:bottom w:val="single" w:sz="8" w:space="0" w:color="000000"/>
+            <w:right w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+            <w:insideH w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+            <w:insideV w:val="none" w:sz="0" w:space="0" w:color="auto"/>
+          </w:tblBorders>
+        </w:tblPr>
+        <w:tblGrid><w:gridCol w:w="4100"/><w:gridCol w:w="5936"/></w:tblGrid>
+        <w:tr>
+          <w:tc><w:tcPr><w:tcW w:w="4100" w:type="dxa"/></w:tcPr>
+            <w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="20"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="22"/></w:rPr><w:t>${escXml(dept)}</w:t></w:r></w:p>
+            <w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="20"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:b/><w:u w:val="single"/><w:sz w:val="22"/></w:rPr><w:t>${escXml(school)}</w:t></w:r></w:p>
+            <w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="40"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:i/><w:sz w:val="20"/></w:rPr><w:t>(Đề thi chính thức)</w:t></w:r></w:p>
+          </w:tc>
+          <w:tc><w:tcPr><w:tcW w:w="5936" w:type="dxa"/></w:tcPr>
+            <w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="20"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:b/><w:sz w:val="23"/></w:rPr><w:t>${escXml(title)}</w:t></w:r></w:p>
+            <w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="20"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:b/><w:sz w:val="22"/></w:rPr><w:t>NĂM HỌC ${escXml(cfg.schoolYear)} — MÔN: ${escXml(sub.toUpperCase())} ${cfg.grade}</w:t></w:r></w:p>
+            <w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="40"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:i/><w:sz w:val="21"/></w:rPr><w:t>Thời gian làm bài: ${cfg.duration} phút, không kể thời gian phát đề</w:t></w:r></w:p>
+          </w:tc>
+        </w:tr>
+      </w:tbl>`;
+
+    const infoXml = `
+      <w:p><w:pPr><w:spacing w:before="80" w:after="100"/></w:pPr>
+        <w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:b/><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">Họ, tên thí sinh: ....................................................   Số báo danh: .......................   </w:t></w:r>
+        <w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:b/><w:sz w:val="23"/></w:rPr><w:t>Mã đề: ${escXml(code)}</w:t></w:r>
+      </w:p>`;
+
+    return [createXmlEl(doc, tblXml), createXmlEl(doc, infoXml)];
+  }
+
+  function buildSectionHeadingNode(doc, text) {
+    return createXmlEl(doc, `<w:p><w:pPr><w:spacing w:before="140" w:after="70"/><w:keepNext/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:b/><w:sz w:val="24"/></w:rPr><w:t>${escXml(text)}</w:t></w:r></w:p>`);
+  }
+
+  function buildOptionsGridTable(doc, optionNodesList, colsCount) {
+    const totalW = 10036, colW = Math.floor(totalW / colsCount);
+    const tbl = doc.createElementNS(W_NS, 'w:tbl');
+    tbl.appendChild(createXmlEl(doc, `<w:tblPr><w:tblW w:w="${totalW}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders><w:top w:val="none" w:sz="0" w:space="0" w:color="auto"/><w:left w:val="none" w:sz="0" w:space="0" w:color="auto"/><w:bottom w:val="none" w:sz="0" w:space="0" w:color="auto"/><w:right w:val="none" w:sz="0" w:space="0" w:color="auto"/><w:insideH w:val="none" w:sz="0" w:space="0" w:color="auto"/><w:insideV w:val="none" w:sz="0" w:space="0" w:color="auto"/></w:tblBorders><w:tblCellMar><w:top w:w="20" w:type="dxa"/><w:bottom w:w="20" w:type="dxa"/><w:left w:w="60" w:type="dxa"/><w:right w:w="60" w:type="dxa"/></w:tblCellMar></w:tblPr>`));
+
+    const grid = doc.createElementNS(W_NS, 'w:tblGrid');
+    for (let c = 0; c < colsCount; c++) {
+      const gc = doc.createElementNS(W_NS, 'w:gridCol');
+      gc.setAttribute('w:w', String(colW));
+      grid.appendChild(gc);
+    }
+    tbl.appendChild(grid);
+
+    for (let i = 0; i < optionNodesList.length; i += colsCount) {
+      const tr = doc.createElementNS(W_NS, 'w:tr');
+      for (let c = 0; c < colsCount; c++) {
+        const tc = doc.createElementNS(W_NS, 'w:tc');
+        tc.appendChild(createXmlEl(doc, `<w:tcPr><w:tcW w:w="${colW}" w:type="dxa"/></w:tcPr>`));
+        const optNodes = optionNodesList[i + c];
+        if (optNodes && optNodes.length) optNodes.forEach((n) => tc.appendChild(n));
+        else tc.appendChild(doc.createElementNS(W_NS, 'w:p'));
+        tr.appendChild(tc);
+      }
+      tbl.appendChild(tr);
+    }
+    return tbl;
+  }
+
+  function decideMcqCols(optNodesList, prefMode) {
+    if (prefMode === '1col') return 1;
+    if (prefMode === '2col') return 2;
+    if (prefMode === '4col') return 4;
+    let maxLen = 0, hasImg = false;
+    optNodesList.forEach((nodes) => {
+      if (nodes.length > 1) maxLen = 999;
+      nodes.forEach((n) => {
+        if (n.getElementsByTagNameNS(W_NS, 'drawing').length > 0 || n.getElementsByTagNameNS(W_NS, 'pict').length > 0) hasImg = true;
+        maxLen = Math.max(maxLen, getParaText(n).trim().length);
       });
     });
-
-    return { bySec, keys, stats };
+    if (hasImg || maxLen > 52) return 1;
+    if (maxLen > 20) return 2;
+    return 4;
   }
 
-  async function generateMasterAnswerKeyDocx(variants) {
-    const cfg = SHF.cfg;
-    const mp = NP.DocxParser.makeWordPara;
-    const mt = NP.DocxParser.makeWordTable;
-    const codesStr = variants.map((v) => v.code).join(', ');
+  async function buildShuffledVariant(code, seedIdx) {
+    const cfg = SHUF.cfg;
+    const rng = mulberry32(Date.now() + seedIdx * 7919 + parseInt(String(code).replace(/\D/g, '') || '1', 10) * 131);
+
+    const newZip = new window.JSZip();
+    const copyTasks = [];
+    SHUF.rawZip.forEach((relPath, entry) => {
+      if (relPath === 'word/document.xml' || entry.dir) return;
+      copyTasks.push(entry.async('uint8array').then((bytes) => newZip.file(relPath, bytes)));
+    });
+    await Promise.all(copyTasks);
+
+    const doc = SHUF.docXmlDoc.cloneNode(true);
+    const body = doc.getElementsByTagNameNS(W_NS, 'body')[0];
+    const sectPr = body.getElementsByTagNameNS(W_NS, 'sectPr')[0];
+    const sectPrClone = sectPr ? sectPr.cloneNode(true) : null;
+    while (body.firstChild) body.removeChild(body.firstChild);
+
+    buildExamHeaderNode(doc, cfg, code).forEach((n) => body.appendChild(n));
+
+    const keys = { p1: {}, p2: {}, p3: {} };
+    let globalQNum = 0;
+    const reQPrefix = /^\s*[#]?\s*(?:C[âa]u|B[àa]i)\s*\d+\s*[:.)]\s*/i;
+    const reOpt1Prefix = /^\s*[*#]{0,2}[A-D]\s*\.\s*/;
+    const reOpt2Prefix = /^\s*[*#]{0,2}[a-dA-D]\s*\)\s*/;
+
+    for (const secNum of [1, 2, 3]) {
+      const secObj = SHUF.parsed.sections[secNum];
+      if (!secObj.questions.length) continue;
+
+      body.appendChild(buildSectionHeadingNode(doc, secObj.title));
+      const qList = cfg.shuffleQuestions ? shuffleWithPins(secObj.questions, (q) => q.pinned, rng) : [...secObj.questions];
+      const keyCounts = [0, 0, 0, 0];
+      let prevKey = '';
+
+      qList.forEach((q, qi) => {
+        globalQNum++;
+        const qNumShow = cfg.resetNumPerSection ? (qi + 1) : globalQNum;
+        const stemClones = q.stemNodes.map((n) => doc.importNode(n, true));
+        if (stemClones.length && getElLocalName(stemClones[0]) === 'p') {
+          rewriteLeadingLabel(stemClones[0], doc, reQPrefix, `Câu ${qNumShow}. `);
+        }
+        stemClones.forEach((n) => body.appendChild(n));
+
+        if (secNum === 1 && q.options.length) {
+          const shufOpts = shuffleOptionsBalanced(q.options, false, rng, cfg, keyCounts, prevKey);
+          const letters = ['A', 'B', 'C', 'D', 'E', 'F'];
+          const optNodeGroups = shufOpts.map((o, oi) => {
+            const newLet = letters[oi] || o.origId;
+            if (o.isCorrect) {
+              keys.p1[String(qi + 1)] = newLet;
+              if (oi < 4) keyCounts[oi]++;
+              prevKey = newLet;
+            }
+            const clones = o.nodes.map((n) => doc.importNode(n, true));
+            stripOptionMarks(clones, doc);
+            if (clones.length && getElLocalName(clones[0]) === 'p') {
+              rewriteLeadingLabel(clones[0], doc, reOpt1Prefix, `${newLet}. `);
+            }
+            return clones;
+          });
+
+          const cols = decideMcqCols(optNodeGroups, cfg.layoutMcq);
+          if (cols > 1 && optNodeGroups.length === 4) body.appendChild(buildOptionsGridTable(doc, optNodeGroups, cols));
+          else optNodeGroups.forEach((grp) => grp.forEach((n) => body.appendChild(n)));
+        } else if (secNum === 2 && q.options.length) {
+          const shufOpts = shuffleOptionsBalanced(q.options, true, rng, cfg, null, '');
+          const subs = ['a', 'b', 'c', 'd', 'e', 'f'];
+          keys.p2[String(qi + 1)] = {};
+          shufOpts.forEach((o, oi) => {
+            const newSub = subs[oi] || o.origId;
+            keys.p2[String(qi + 1)][newSub] = !!o.isCorrect;
+            const clones = o.nodes.map((n) => doc.importNode(n, true));
+            stripOptionMarks(clones, doc);
+            if (clones.length && getElLocalName(clones[0]) === 'p') {
+              rewriteLeadingLabel(clones[0], doc, reOpt2Prefix, `${newSub}) `);
+            }
+            clones.forEach((n) => body.appendChild(n));
+          });
+        } else if (secNum === 3) {
+          keys.p3[String(qi + 1)] = q.shortKey || '';
+        }
+      });
+    }
+
+    if (SHUF.parsed.essayNodes.length) {
+      body.appendChild(buildSectionHeadingNode(doc, SHUF.parsed.sections[4].title));
+      SHUF.parsed.essayNodes.forEach((n) => body.appendChild(doc.importNode(n, true)));
+    }
+
+    body.appendChild(createXmlEl(doc, `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="180" w:after="60"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:b/><w:sz w:val="22"/></w:rPr><w:t>---------- HẾT ----------</w:t></w:r></w:p>`));
+    if (sectPrClone) body.appendChild(sectPrClone);
+
+    newZip.file('word/document.xml', new XMLSerializer().serializeToString(doc));
+    const blob = await newZip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+    return { code, blob, keys, filename: `De_${safeFile(cfg.subject)}_${code}.docx` };
+  }
+
+  async function buildMasterAnswerKeyDocx(variants) {
+    const cfg = SHUF.cfg;
+    const p1Cnt = SHUF.parsed.sections[1].questions.length;
+    const p2Cnt = SHUF.parsed.sections[2].questions.length;
+    const p3Cnt = SHUF.parsed.sections[3].questions.length;
+
+    const mkRun = (txt, bold = false, sz = 22) => `<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="${sz}"/>${bold ? '<w:b/>' : ''}</w:rPr><w:t xml:space="preserve">${escXml(txt)}</w:t></w:r>`;
+    const mkP = (runs, align = 'left') => `<w:p><w:pPr><w:jc w:val="${align}"/><w:spacing w:before="30" w:after="30"/></w:pPr>${runs}</w:p>`;
+    const mkTbl = (headers, rows) => {
+      const colW = Math.floor(10036 / headers.length);
+      const bdr = `<w:tblBorders><w:top w:val="single" w:sz="6" w:space="0" w:color="334155"/><w:left w:val="single" w:sz="6" w:space="0" w:color="334155"/><w:bottom w:val="single" w:sz="6" w:space="0" w:color="334155"/><w:right w:val="single" w:sz="6" w:space="0" w:color="334155"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="94A3B8"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="94A3B8"/></w:tblBorders>`;
+      const hRow = `<w:tr>${headers.map((h) => `<w:tc><w:tcPr><w:tcW w:w="${colW}" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="EEF2F6"/></w:tcPr>${mkP(mkRun(h, true, 20), 'center')}</w:tc>`).join('')}</w:tr>`;
+      const bRows = rows.map((r) => `<w:tr>${r.map((c, ci) => `<w:tc><w:tcPr><w:tcW w:w="${colW}" w:type="dxa"/></w:tcPr>${mkP(mkRun(c, ci > 0, 20), 'center')}</w:tc>`).join('')}</w:tr>`).join('');
+      return `<w:tbl><w:tblPr><w:tblW w:w="10036" w:type="dxa"/><w:tblLayout w:type="fixed"/>${bdr}</w:tblPr><w:tblGrid>${headers.map(() => `<w:gridCol w:w="${colW}"/>`).join('')}</w:tblGrid>${hRow}${bRows}</w:tbl>`;
+    };
+
     const parts = [
-      mp(cfg.deptName.toUpperCase(), { size: 22, align: 'center', after: 20 }),
-      mp(cfg.schoolName.toUpperCase(), { bold: true, size: 22, align: 'center', after: 60 }),
-      mp(`ĐÁP ÁN VÀ HƯỚNG DẪN CHẤM — ${cfg.examTitle.toUpperCase()} (${variants.length} MÃ ĐỀ)`, { bold: true, size: 25, align: 'center', color: '058391' }),
-      mp(`Môn: ${cfg.subject} – Lớp ${cfg.grade} | Năm học: ${cfg.schoolYear} | Mã đề: ${codesStr}`, { italic: true, size: 22, align: 'center', after: 140 })
+      mkP(mkRun(`BẢNG ĐÁP ÁN TỔNG HỢP (${variants.length} MÃ ĐỀ) — ${cfg.examTitle.toUpperCase()}`, true, 26), 'center'),
+      mkP(mkRun(`Môn: ${cfg.subject} ${cfg.grade} • Năm học: ${cfg.schoolYear} • Thang Đ/S Phần II: ${cfg.p2Scale.join(' / ')}`, false, 21), 'center')
     ];
+    const codes = variants.map((v) => v.code);
 
-    const p1Count = SHF.questions.filter((q) => q.section_number === 1).length;
-    if (p1Count > 0) {
-      parts.push(mp(`I. PHẦN TRẮC NGHIỆM NHIỀU PHƯƠNG ÁN LỰA CHỌN (${cfg.p1Total} điểm)`, { bold: true, before: 100 }));
-      const hdr = ['Mã đề \\ Câu', ...Array.from({ length: p1Count }, (_, i) => String(i + 1))];
-      const rows = [hdr, ...variants.map((v) => [v.code, ...Array.from({ length: p1Count }, (_, i) => v.keys.p1[String(i + 1)] || '')])];
-      parts.push(mt(rows));
+    if (p1Cnt > 0) {
+      parts.push(mkP(mkRun(`PHẦN I. Trắc nghiệm nhiều phương án lựa chọn (${p1Cnt} câu)`, true, 23)));
+      const rows = Array.from({ length: p1Cnt }, (_, i) => [`Câu ${i + 1}`, ...variants.map((v) => v.keys.p1[String(i + 1)] || '—')]);
+      parts.push(mkTbl(['Câu', ...codes.map((c) => `Mã ${c}`)], rows));
     }
-
-    const p2Count = SHF.questions.filter((q) => q.section_number === 2).length;
-    if (p2Count > 0) {
-      parts.push(mp(`II. PHẦN TRẮC NGHIỆM ĐÚNG – SAI (${cfg.p2Total} điểm)`, { bold: true, before: 140 }));
-      parts.push(mp(`Quy tắc chấm: ${cfg.p2RuleText}`, { italic: true, size: 21 }));
-      const hdr = ['Mã đề', ...Array.from({ length: p2Count }, (_, i) => `Câu ${i + 1} (a-b-c-d)`)];
-      const rows = [hdr, ...variants.map((v) => [
-        v.code,
-        ...Array.from({ length: p2Count }, (_, i) => {
+    if (p2Cnt > 0) {
+      parts.push(mkP(mkRun(`PHẦN II. Trắc nghiệm Đúng / Sai (${p2Cnt} câu)`, true, 23)));
+      const rows = Array.from({ length: p2Cnt }, (_, i) => [
+        `Câu ${i + 1}`,
+        ...variants.map((v) => {
           const o = v.keys.p2[String(i + 1)] || {};
-          return ['a', 'b', 'c', 'd'].map((k) => (o[k] === true ? 'Đ' : o[k] === false ? 'S' : '-')).join('');
+          return ['a', 'b', 'c', 'd'].map((s) => `${o[s] ? 'Đ' : 'S'}`).join(' - ');
         })
-      ])];
-      parts.push(mt(rows));
-    }
-
-    const p3Count = SHF.questions.filter((q) => q.section_number === 3).length;
-    if (p3Count > 0) {
-      parts.push(mp(`III. PHẦN TRẮC NGHIỆM TRẢ LỜI NGẮN (${cfg.p3Total} điểm)`, { bold: true, before: 140 }));
-      const hdr = ['Mã đề', ...Array.from({ length: p3Count }, (_, i) => `Câu ${i + 1}`)];
-      const rows = [hdr, ...variants.map((v) => [v.code, ...Array.from({ length: p3Count }, (_, i) => v.keys.p3[String(i + 1)] || '')])];
-      parts.push(mt(rows));
-    }
-
-    const p4Qs = SHF.questions.filter((q) => q.section_number === 4);
-    if (p4Qs.length > 0 || cfg.driveEssayUrl) {
-      parts.push(mp(`IV. PHẦN TỰ LUẬN (${cfg.p4Total} điểm — Chung cho tất cả mã đề)`, { bold: true, before: 140 }));
-      if (cfg.driveEssayUrl) {
-        parts.push(mp(`Link Google Drive file Hướng dẫn chấm Tự luận chi tiết: ${cfg.driveEssayUrl}`, { italic: true, color: '058391' }));
-      }
-      if (p4Qs.length > 0) {
-        const rows = [['Câu', 'Nội dung đáp án & Hướng dẫn chấm chi tiết', 'Điểm']];
-        p4Qs.forEach((q, idx) => {
-          rows.push([`Câu ${idx + 1}`, (q.explanation_md || q.content_md || '').replace(/<[^>]+>/g, ' '), `${q.points}đ`]);
-        });
-        parts.push(mt(rows, [1200, 7200, 1200]));
-      }
-    }
-
-    return await NP.DocxParser.buildDocxBlob(parts.join(''));
-  }
-
-  // ===================================================================
-  // GIAO DIỆN CHÍNH (2 TAB: ĐẢO ĐỀ TRỰC TUYẾN & XUẤT PHIẾU CV 1239)
-  // ===================================================================
-  async function render(container) {
-    SHF.container = container;
-    initDefaultsFromUser();
-    NP.setGhostFooterActions('');
-    container.innerHTML = `<div class="card"><div class="empty-state"><div class="spinner-ring" style="margin:0 auto 12px;"></div><p>Đang khởi động trình Đảo đề &amp; Phiếu CV 1239...</p></div></div>`;
-
-    try {
-      await Promise.all([
-        ensureParser().catch(() => {}),
-        ensureSheet().catch(() => {}),
-        NP.rpc('rpc_teacher_list_exams', { p_token: NP.state.session.token }).then((r) => { SHF.teacherExams = r.exams || []; }).catch(() => {})
       ]);
-      renderShell(container);
-    } catch (err) {
-      NP.toast(err.message, 'error');
+      parts.push(mkTbl(['Câu', ...codes.map((c) => `Mã ${c}`)], rows));
     }
+    if (p3Cnt > 0) {
+      parts.push(mkP(mkRun(`PHẦN III. Trắc nghiệm Trả lời ngắn (${p3Cnt} câu)`, true, 23)));
+      const rows = Array.from({ length: p3Cnt }, (_, i) => [`Câu ${i + 1}`, ...variants.map((v) => v.keys.p3[String(i + 1)] || '—')]);
+      parts.push(mkTbl(['Câu', ...codes.map((c) => `Mã ${c}`)], rows));
+    }
+
+    const zip = new window.JSZip();
+    zip.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="${CT_NS}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`);
+    zip.file('_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`);
+    zip.file('word/_rels/document.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${REL_NS}"/>`);
+    zip.file('word/document.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="${W_NS}"><w:body>${parts.join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="850" w:right="850" w:bottom="850" w:left="1020"/></w:sectPr></w:body></w:document>`);
+
+    return await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
   }
 
-  function renderShell(container) {
+  function downloadBlob(blob, filename) {
+    if (NP.CV1239?.shareOrDownloadFile) return NP.CV1239.shareOrDownloadFile(blob, filename, filename);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename; document.body.appendChild(a); a.click();
+    setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 2500);
+  }
+
+  // ===================================================================
+  // 4. GIAO DIỆN ĐẢO ĐỀ TRỰC TUYẾN v4.0 (GỌN MOBILE & ĐỒNG BỘ 1 CHẠM OMR)
+  // ===================================================================
+  function render(container) {
+    SHUF.container = container;
+    const u = NP.state?.session?.user || {};
+    if (!SHUF.cfg.deptName) SHUF.cfg.deptName = u.department_name || NP.CONFIG.DEPARTMENT_NAME;
+    if (!SHUF.cfg.schoolName) SHUF.cfg.schoolName = u.school_name || NP.CONFIG.SCHOOL_NAME;
+    if (u.subject_specialty && SHUF.cfg.subject === 'Vật lí' && !SHUF.parsed) SHUF.cfg.subject = u.subject_specialty;
+
+    const p = SHUF.parsed;
+    const c1 = p ? p.sections[1].questions.length : 0;
+    const c2 = p ? p.sections[2].questions.length : 0;
+    const c3 = p ? p.sections[3].questions.length : 0;
+    const c4 = p ? p.essayNodes.length : 0;
+    const missP1 = p ? p.sections[1].questions.filter((q) => !q.options.some((o) => o.isCorrect)).length : 0;
+    const missP3 = p ? p.sections[3].questions.filter((q) => !q.shortKey).length : 0;
+    const subjects = NP.PRESETS?.SUBJECTS || ['Vật lí', 'Toán học', 'Hóa học', 'Sinh học', 'Tiếng Anh'];
+
     container.innerHTML = `
       <div class="page-header">
         <div>
-          <h1 class="page-title">Đảo đề Trực tuyến &amp; Xuất Phiếu Tô CV 1239</h1>
-          <p class="page-sub">Đảo trực tiếp trên file Word gốc (bảo toàn 100% công thức OMML &amp; hình vẽ), xuất gói .ZIP, đồng bộ 1 chạm sang Chấm phiếu Camera.</p>
+          <h1 class="page-title">Đảo Đề Word Giữ Nguyên Công Thức (CV 7991)</h1>
+          <p class="page-sub">Tự tách 4 phương án cùng dòng, tôn trọng khóa <code>#</code>, cân bằng đáp án A–D &amp; đẩy 1 chạm sang Chấm phiếu Camera OMR.</p>
         </div>
         <div class="toolbar-right">
-          <button class="btn btn-soft btn-sm" id="btn-shf-dl-sample">${NP.icon('download', 'ico-sm')} File đề mẫu (.docx)</button>
+          <button class="btn btn-soft btn-sm" id="btn-sh-print-cv">${NP.icon('printer', 'ico-sm')} In Phiếu CV 1239</button>
         </div>
       </div>
 
-      <div class="class-pills">
-        <button class="class-pill ${SHF.tab === 'shuffle' ? 'active' : ''}" data-stab="shuffle">${NP.icon('shuffle', 'ico-sm')} 1. Đảo đề Word chuyên nghiệp</button>
-        <button class="class-pill ${SHF.tab === 'sheet' ? 'active' : ''}" data-stab="sheet">${NP.icon('printer', 'ico-sm')} 2. Xuất Phiếu tô A4 (QM 2025 - CV 1239)</button>
-      </div>
-
-      <div id="shf-body"></div>
-    `;
-
-    document.getElementById('btn-shf-dl-sample').onclick = () => NP.DocxParser?.downloadSampleDocx();
-    container.querySelectorAll('[data-stab]').forEach((b) => {
-      b.onclick = () => {
-        if (SHF.tab === 'shuffle') collectShufflerForm();
-        else collectSheetForm();
-        SHF.tab = b.dataset.stab;
-        renderShell(container);
-      };
-    });
-
-    const body = document.getElementById('shf-body');
-    if (SHF.tab === 'shuffle') renderShufflerTab(body);
-    else renderSheetTab(body);
-  }
-
-  function renderShufflerTab(body) {
-    const c = SHF.cfg;
-    const cnt = (n) => SHF.questions.filter((q) => q.section_number === n).length;
-    const missingKeys = SHF.questions.filter((q) => !NP.DocxParser?.hasValidKey(q)).length;
-
-    body.innerHTML = `
-      <div class="form-grid-2" style="align-items:start; margin-bottom:16px;">
-        <div class="card">
-          <div class="card-header"><strong>Bước 1: Nạp đề gốc (.docx sạch hoặc từ Kho đề)</strong></div>
-          <div class="card-body">
-            <label class="dropzone" id="shf-dropzone" for="shf-docx-inp" style="display:block; margin-bottom:12px;">
-              <div style="color:var(--primary); margin-bottom:6px;">${NP.icon('upload', 'ico-lg')}</div>
-              <div style="font-weight:800;">Kéo thả file đề Word (.docx) vào đây hoặc bấm chọn</div>
-              <div style="font-size:12px; color:var(--text-sub);">Đảo trực tiếp trên XML gốc — giữ nguyên 100% công thức Word Equation &amp; đồ thị</div>
-              <input id="shf-docx-inp" type="file" accept=".docx" style="display:none;" />
-            </label>
-
-            <div style="display:flex; gap:8px; align-items:center; margin-bottom:12px;">
-              <select id="shf-db-exam" class="form-control" style="flex:1;">
-                <option value="">-- Hoặc chọn đề có sẵn từ Kho đề của tôi --</option>
-                ${SHF.teacherExams.map((e) => `<option value="${e.id}">${NP.esc(e.title)} (${e.question_count} câu)</option>`).join('')}
-              </select>
-              <button class="btn btn-outline btn-sm" id="btn-shf-load-db">Nạp đề</button>
-            </div>
-
-            ${SHF.questions.length ? `
-              <div class="info-banner ${missingKeys ? 'warm' : 'success'}" style="margin-bottom:10px;">
-                ${NP.icon(missingKeys ? 'alert' : 'check', 'ico-sm')}
-                <div>
-                  <strong>${NP.esc(SHF.sourceFileName || 'Đề đã nạp')}</strong> (${SHF.sourceType === 'docx' ? 'Chế độ bảo toàn XML gốc 100%' : 'Từ Kho đề'})<br/>
-                  Tổng <strong>${SHF.questions.length} câu</strong>: P.I = ${cnt(1)} • P.II = ${cnt(2)} • P.III = ${cnt(3)} • P.IV = ${cnt(4)}
-                  ${missingKeys ? `<br/><strong style="color:var(--danger);">Còn ${missingKeys} câu chưa có đáp án</strong> — dán nhanh ở khung bên dưới để tạo bảng đáp án chuẩn!` : ' • Đủ 100% đáp án!'}
-                </div>
-              </div>
-              <details ${missingKeys ? 'open' : ''} style="background:var(--bg-main); padding:10px 12px; border-radius:10px; border:1px solid var(--border);">
-                <summary style="cursor:pointer; font-weight:700; font-size:13px; color:var(--primary-hover);">Dán bảng đáp án nhanh cho đề sạch (nếu file chưa kèm đáp án)</summary>
-                <div style="margin-top:10px; display:flex; flex-direction:column; gap:8px;">
-                  <input id="shf-qk-1" class="form-control code-mono" placeholder="Phần I: VD 1B 2D 3A 4C... hoặc BDAC..." />
-                  <input id="shf-qk-2" class="form-control code-mono" placeholder="Phần II: VD 1:ĐSĐĐ 2:ĐĐĐS" />
-                  <input id="shf-qk-3" class="form-control code-mono" placeholder="Phần III: VD 48 | 2,2 | 105 | 3,75" />
-                  <button type="button" class="btn btn-soft btn-sm" id="btn-shf-apply-qk">${NP.icon('check', 'ico-sm')} Áp dụng bảng đáp án</button>
-                </div>
-              </details>
-            ` : ''}
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-header"><strong>Bước 2: Tiêu đề chuẩn &amp; Mã đề tự gán</strong></div>
-          <div class="card-body">
-            <div class="form-grid-2">
-              <div class="form-group"><label class="form-label">Sở GD&amp;ĐT (không đậm)</label><input id="sc-dept" class="form-control" value="${NP.esc(c.deptName)}" /></div>
-              <div class="form-group"><label class="form-label">Tên trường (in đậm)</label><input id="sc-school" class="form-control" value="${NP.esc(c.schoolName)}" /></div>
-            </div>
-            <div class="form-group">
-              <label class="form-label">Tên kỳ kiểm tra (Chọn hoặc tự gõ — in đậm)</label>
-              <input id="sc-title" class="form-control" list="sc-title-list" value="${NP.esc(c.examTitle)}" />
-              <datalist id="sc-title-list">${NP.PRESETS.PURPOSES.map((p) => `<option value="ĐỀ ${NP.esc(p.toUpperCase())}"></option>`).join('')}</datalist>
-            </div>
-            <div class="form-grid-4">
-              <div class="form-group"><label class="form-label">Môn học</label><input id="sc-sub" class="form-control" list="sc-sub-l" value="${NP.esc(c.subject)}" /><datalist id="sc-sub-l">${NP.PRESETS.SUBJECTS.map((s) => `<option value="${NP.esc(s)}"></option>`).join('')}</datalist></div>
-              <div class="form-group"><label class="form-label">Lớp</label><input id="sc-grade" class="form-control" value="${NP.esc(c.grade)}" /></div>
-              <div class="form-group"><label class="form-label">Thời gian (p)</label><input id="sc-dur" class="form-control" value="${NP.esc(c.duration)}" /></div>
-              <div class="form-group"><label class="form-label">Số trang</label><input id="sc-pages" class="form-control" value="${NP.esc(c.pageCountText)}" placeholder="04" /></div>
-            </div>
-            <div class="form-grid-2">
-              <div class="form-group"><label class="form-label">Năm học</label><input id="sc-year" class="form-control" value="${NP.esc(c.schoolYear)}" /></div>
-              <div class="form-group"><label class="form-label">Link Google Drive đáp án Tự luận</label><input id="sc-drive" class="form-control" type="url" value="${NP.esc(c.driveEssayUrl)}" placeholder="https://drive.google.com/..." /></div>
-            </div>
-            <div class="form-group" style="margin-bottom:0;">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
-                <label class="form-label" style="margin:0;">Danh sách Mã đề 4 số tự gán *</label>
-                <div style="display:flex; gap:5px;">
-                  <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11.5px;" id="btn-gen-4">4 mã (0201–0204)</button>
-                  <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11.5px;" id="btn-gen-6">6 mã (0201–0206)</button>
-                </div>
-              </div>
-              <input id="sc-codes" class="form-control code-mono" value="${NP.esc(c.codesRaw)}" placeholder="VD: 0201, 0202, 0203, 0204" />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="card" style="margin-bottom:16px;">
+      <div class="card" style="margin-bottom:12px;">
         <div class="card-header">
-          <strong>Bước 3: Tùy chọn Trộn chuyên nghiệp &amp; Xuất bản hàng loạt</strong>
-          <button class="btn btn-primary" id="btn-run-shuffle" ${SHF.questions.length ? '' : 'disabled'}>
-            ${NP.icon('shuffle', 'ico-sm')} Trộn &amp; Xuất tất cả mã đề ngay
-          </button>
+          <strong>1. Tải file Đề gốc Word (.docx)</strong>
+          ${SHUF.fileName ? `<span class="badge badge-success">${NP.esc(SHUF.fileName)}</span>` : ''}
         </div>
         <div class="card-body">
-          <div class="form-grid-3" style="margin-bottom:12px;">
-            <label class="switch-row"><span><strong>Trộn câu hỏi</strong> trong từng phần</span><input type="checkbox" id="sc-shuf-q" ${c.shuffleQ ? 'checked' : ''} /></label>
-            <label class="switch-row"><span><strong>Trộn phương án</strong> A-B-C-D &amp; a-b-c-d</span><input type="checkbox" id="sc-shuf-o" ${c.shuffleOpt ? 'checked' : ''} /></label>
-            <label class="switch-row"><span><strong>Cân bằng mật độ</strong> A-B-C-D (chống lặp 3)</span><input type="checkbox" id="sc-bal" ${c.balanceMcq ? 'checked' : ''} /></label>
-            <label class="switch-row"><span><strong>Giữ thứ tự mức độ</strong> (Biết→Hiểu→VD)</span><input type="checkbox" id="sc-lvl" ${c.keepLevelOrder ? 'checked' : ''} /></label>
-            <label class="switch-row"><span><strong>Giữ nguyên Phần IV Tự luận</strong> chung</span><input type="checkbox" id="sc-essay" ${c.keepEssayFixed ? 'checked' : ''} /></label>
-            <div style="display:flex; gap:6px; align-items:center; padding:6px 10px; background:var(--bg-main); border:1px solid var(--border); border-radius:10px; font-size:12px;">
-              <strong>Điểm 4 phần:</strong>
-              <input id="sc-p1t" type="number" step="0.5" value="${c.p1Total}" style="width:46px; border:1px solid var(--border); border-radius:5px; text-align:center;" title="Điểm P1" />
-              <input id="sc-p2t" type="number" step="0.5" value="${c.p2Total}" style="width:46px; border:1px solid var(--border); border-radius:5px; text-align:center;" title="Điểm P2" />
-              <input id="sc-p3t" type="number" step="0.5" value="${c.p3Total}" style="width:46px; border:1px solid var(--border); border-radius:5px; text-align:center;" title="Điểm P3" />
-              <input id="sc-p4t" type="number" step="0.5" value="${c.p4Total}" style="width:46px; border:1px solid var(--border); border-radius:5px; text-align:center;" title="Điểm P4" />
+          <label class="dropzone" id="sh-dropzone" for="sh-file-inp" style="display:block; padding:18px 14px;">
+            <div style="color:var(--primary); margin-bottom:6px;">${NP.icon('upload', 'ico-lg')}</div>
+            <div style="font-weight:800; font-size:14px;">Kéo thả hoặc bấm chọn file đề gốc (.docx)</div>
+            <div style="font-size:12px; color:var(--text-sub); margin-top:3px;">Tự đọc gạch chân / chữ đỏ / dấu <code>*</code> / bảng đáp án cuối đề • Dùng <code>#</code> trước Câu hoặc Phương án để ghim vị trí</div>
+            <input id="sh-file-inp" type="file" accept=".docx" style="display:none;" />
+          </label>
+
+          ${p ? `
+            <div class="stats-grid" style="margin-top:12px; margin-bottom:0;">
+              <div class="stat-card"><div class="stat-ico teal">${NP.icon('fileText')}</div><div><div class="stat-num">${c1}</div><div class="stat-label">Phần I (ABCD)${missP1 ? ` • Thiếu ${missP1} ĐA` : ''}</div></div></div>
+              <div class="stat-card"><div class="stat-ico success">${NP.icon('check')}</div><div><div class="stat-num">${c2}</div><div class="stat-label">Phần II (Đúng/Sai)</div></div></div>
+              <div class="stat-card"><div class="stat-ico warm">${NP.icon('edit')}</div><div><div class="stat-num">${c3}</div><div class="stat-label">Phần III (TL ngắn)${missP3 ? ` • Thiếu ${missP3} ĐA` : ''}</div></div></div>
+              <div class="stat-card"><div class="stat-ico teal">${NP.icon('shield')}</div><div><div class="stat-num">${c4 ? 'Có' : '0'}</div><div class="stat-label">Phần IV (Tự luận)</div></div></div>
             </div>
-          </div>
-          <div id="shf-progress-box" style="display:none;"></div>
+            ${(missP1 > 0 || missP3 > 0) ? `<div class="info-banner warm" style="margin-top:10px; margin-bottom:0;">${NP.icon('alert', 'ico-sm')}<div>Còn <strong>${missP1}</strong> câu P.I và <strong>${missP3}</strong> câu P.III chưa có đáp án trong file Word. Thầy bấm <button type="button" class="btn btn-soft btn-sm" id="btn-sh-quick-keys" style="margin-left:4px;">Nhập nhanh đáp án đề gốc</button> trước khi đảo nhé!</div></div>` : ''}
+          ` : ''}
         </div>
       </div>
 
-      ${SHF.variants.length ? renderShuffleResultsHtml() : ''}
+      <div class="card" style="margin-bottom:12px;">
+        <div class="card-header"><strong>2. Cấu hình Đảo đề &amp; Thang điểm đồng bộ OMR</strong></div>
+        <div class="card-body">
+          <div class="form-grid-2">
+            <div class="form-group"><label class="form-label">Tiêu đề kỳ kiểm tra (In đầu đề)</label><input id="sh-title" class="form-control" value="${NP.esc(SHUF.cfg.examTitle)}" /></div>
+            <div class="form-group"><label class="form-label">Danh sách Mã đề 4 số (cách bởi dấu phẩy)</label><input id="sh-codes" class="form-control code-mono" value="${NP.esc(SHUF.cfg.codesText)}" /></div>
+          </div>
+          <div class="form-grid-4">
+            <div class="form-group"><label class="form-label">Môn thi</label>
+              <select id="sh-sub" class="form-control">
+                ${subjects.map((s) => `<option value="${NP.esc(s)}" ${s === SHUF.cfg.subject ? 'selected' : ''}>${NP.esc(s)}</option>`).join('')}
+                ${!subjects.includes(SHUF.cfg.subject) ? `<option value="${NP.esc(SHUF.cfg.subject)}" selected>${NP.esc(SHUF.cfg.subject)}</option>` : ''}
+              </select>
+            </div>
+            <div class="form-group"><label class="form-label">Khối</label>
+              <select id="sh-grade" class="form-control"><option value="12" ${SHUF.cfg.grade == 12 ? 'selected' : ''}>Khối 12</option><option value="11" ${SHUF.cfg.grade == 11 ? 'selected' : ''}>Khối 11</option><option value="10" ${SHUF.cfg.grade == 10 ? 'selected' : ''}>Khối 10</option></select>
+            </div>
+            <div class="form-group"><label class="form-label">Thời gian (phút)</label><input id="sh-dur" class="form-control" type="number" min="5" value="${SHUF.cfg.duration}" /></div>
+            <div class="form-group"><label class="form-label">Bố cục A–D (P.I)</label>
+              <select id="sh-layout" class="form-control">
+                <option value="auto" ${SHUF.cfg.layoutMcq === 'auto' ? 'selected' : ''}>Tự động (4/2/1 cột)</option>
+                <option value="4col" ${SHUF.cfg.layoutMcq === '4col' ? 'selected' : ''}>4 phương án / dòng</option>
+                <option value="2col" ${SHUF.cfg.layoutMcq === '2col' ? 'selected' : ''}>2 phương án / dòng</option>
+                <option value="1col" ${SHUF.cfg.layoutMcq === '1col' ? 'selected' : ''}>1 phương án / dòng</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-grid-4">
+            <div class="form-group"><label class="form-label">Điểm/câu P.I</label><input id="sh-p1p" class="form-control" type="number" step="0.05" value="${SHUF.cfg.p1Pts}" /></div>
+            <div class="form-group"><label class="form-label">Điểm/câu P.III</label><input id="sh-p3p" class="form-control" type="number" step="0.05" value="${SHUF.cfg.p3Pts}" /></div>
+            <div class="form-group"><label class="form-label">Thang Đ/S P.II (1;2;3;4 ý)</label><input id="sh-p2sc" class="form-control code-mono" value="${SHUF.cfg.p2Scale.join(', ')}" /></div>
+            <div class="form-group"><label class="form-label">Định danh OMR</label>
+              <select id="sh-idmode" class="form-control">
+                <option value="auto" ${SHUF.cfg.idMode === 'auto' ? 'selected' : ''}>Tự động (SBD &amp; vnEdu)</option>
+                <option value="sbd" ${SHUF.cfg.idMode === 'sbd' ? 'selected' : ''}>SBD 8 số riêng (GK/CK)</option>
+                <option value="vnedu" ${SHUF.cfg.idMode === 'vnedu' ? 'selected' : ''}>8 số cuối vnEdu</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-grid-2" style="margin-bottom:12px;">
+            <label class="switch-row"><span><strong>Trộn thứ tự câu hỏi</strong> (giữ nguyên câu có dấu <code>#</code>)</span><input type="checkbox" id="sh-sq" ${SHUF.cfg.shuffleQuestions ? 'checked' : ''} /></label>
+            <label class="switch-row"><span><strong>Trộn phương án A–D &amp; a–d</strong> (tôn trọng khóa <code>#</code>)</span><input type="checkbox" id="sh-so" ${SHUF.cfg.shuffleOptions ? 'checked' : ''} /></label>
+            <label class="switch-row"><span><strong>Tự ghim đáp án "Cả A, B..."</strong> ở vị trí cuối</span><input type="checkbox" id="sh-pin-combo" ${SHUF.cfg.autoPinComboOption ? 'checked' : ''} /></label>
+            <label class="switch-row"><span><strong>Cân bằng đáp án A/B/C/D</strong> &amp; đánh lại Câu 1 mỗi phần</span><input type="checkbox" id="sh-bal" ${SHUF.cfg.balanceMcqKeys ? 'checked' : ''} /></label>
+          </div>
+          <button class="btn btn-primary" id="btn-run-shuffle" ${p ? '' : 'disabled'}>${NP.icon('shuffle', 'ico-sm')} Tiến hành Đảo đề &amp; Tạo bảng đáp án</button>
+        </div>
+      </div>
+
+      ${SHUF.generated ? `
+        <div class="card">
+          <div class="card-header">
+            <strong style="color:var(--success);">3. Đã đảo xong ${SHUF.generated.variants.length} mã đề chuẩn Word!</strong>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button class="btn btn-primary btn-sm" id="btn-sh-dl-zip">${NP.icon('download', 'ico-sm')} Tải trọn gói (.ZIP)</button>
+              <button class="btn btn-warm btn-sm" id="btn-sh-push-omr">${NP.icon('camera', 'ico-sm')} Đẩy sang Chấm phiếu OMR (1 chạm)</button>
+              <button class="btn btn-soft btn-sm" id="btn-sh-print-codes">${NP.icon('printer', 'ico-sm')} In Phiếu theo mã đề</button>
+            </div>
+          </div>
+          <div class="card-body">
+            <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+              ${SHUF.generated.variants.map((v, i) => `<button type="button" class="btn btn-outline btn-sm" data-dl-var="${i}">${NP.icon('fileText', 'ico-sm')} Tải Mã ${NP.esc(v.code)}</button>`).join('')}
+              <button type="button" class="btn btn-soft btn-sm" id="btn-sh-dl-key">${NP.icon('key', 'ico-sm')} Tải Word Đáp án tổng hợp</button>
+            </div>
+            <div style="font-size:12.5px; color:var(--text-sub);">
+              Phân bố đáp án Phần I (mã đầu <strong>${NP.esc(SHUF.generated.variants[0]?.code || '')}</strong>):
+              ${['A', 'B', 'C', 'D'].map((l) => {
+                const cnt = Object.values(SHUF.generated.variants[0]?.keys?.p1 || {}).filter((x) => x === l).length;
+                return `<span class="badge badge-teal">${l}: ${cnt}</span>`;
+              }).join(' ')}
+            </div>
+          </div>
+        </div>
+      ` : ''}
     `;
 
-    const dz = document.getElementById('shf-dropzone');
-    ['dragenter', 'dragover'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); e.stopPropagation(); dz.classList.add('drag-over'); }));
-    ['dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); e.stopPropagation(); dz.classList.remove('drag-over'); }));
-    dz.addEventListener('drop', (e) => { const f = e.dataTransfer?.files?.[0]; if (f) handleUploadSourceDocx(f); });
-    document.getElementById('shf-docx-inp').onchange = (e) => { const f = e.target.files[0]; if (f) handleUploadSourceDocx(f); };
+    document.getElementById('btn-sh-print-cv').onclick = () => NP.CV1239?.printSheetPdf({ examTitle: SHUF.cfg.examTitle, subject: SHUF.cfg.subject, idMode: SHUF.cfg.idMode, includeBack: true });
 
-    document.getElementById('btn-shf-load-db').onclick = async () => {
-      const eid = document.getElementById('shf-db-exam').value;
-      if (!eid) return NP.toast('Thầy chọn 1 đề trong danh sách.', 'warn');
+    const handleFile = async (file) => {
+      if (!file || !/\.docx$/i.test(file.name)) return NP.toast('Vui lòng chọn file đề gốc Word (.docx).', 'warn');
       try {
-        const res = await NP.rpc('rpc_teacher_get_exam_detail', { p_token: NP.state.session.token, p_exam_id: eid });
-        SHF.sourceType = 'db';
-        SHF.sourceFileName = res.exam.title;
-        SHF.sourceArrayBuffer = null;
-        SHF.xmlBlueprint = null;
-        SHF.questions = res.questions || [];
-        SHF.preNoteText = res.exam.display_config?.header_note || '';
-        SHF.cfg.examTitle = res.exam.title.toUpperCase();
-        SHF.cfg.subject = res.exam.subject || SHF.cfg.subject;
-        SHF.cfg.grade = String(res.exam.grade || 12);
-        SHF.cfg.duration = String(res.exam.duration_minutes || 45);
-        SHF.variants = [];
-        NP.toast(`Đã nạp ${SHF.questions.length} câu từ Kho đề!`, 'success');
-        renderShell(SHF.container);
+        await parseDocxForShuffler(file);
+        NP.toast(`Đã đọc xong đề gốc: ${SHUF.parsed.sections[1].questions.length} P.I • ${SHUF.parsed.sections[2].questions.length} P.II • ${SHUF.parsed.sections[3].questions.length} P.III`, 'success');
+        render(container);
       } catch (err) { NP.toast(err.message, 'error'); }
     };
 
-    const qkBtn = document.getElementById('btn-shf-apply-qk');
-    if (qkBtn) {
-      qkBtn.onclick = () => {
-        const upd = NP.DocxParser.applyQuickKeys(
-          SHF.questions,
-          document.getElementById('shf-qk-1').value.trim(),
-          document.getElementById('shf-qk-2').value.trim(),
-          document.getElementById('shf-qk-3').value.trim()
-        );
-        NP.toast(`Đã áp dụng đáp án cho ${upd} câu!`, 'success');
-        renderShell(SHF.container);
-      };
-    }
+    const dz = document.getElementById('sh-dropzone');
+    ['dragenter', 'dragover'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add('drag-over'); }));
+    ['dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove('drag-over'); }));
+    dz.addEventListener('drop', (e) => handleFile(e.dataTransfer?.files?.[0]));
+    document.getElementById('sh-file-inp').onchange = (e) => handleFile(e.target.files[0]);
 
-    document.getElementById('btn-gen-4').onclick = () => { document.getElementById('sc-codes').value = '0201, 0202, 0203, 0204'; };
-    document.getElementById('btn-gen-6').onclick = () => { document.getElementById('sc-codes').value = '0201, 0202, 0203, 0204, 0205, 0206'; };
-    document.getElementById('btn-run-shuffle').onclick = runShuffleAllVariants;
+    const qkBtn = document.getElementById('btn-sh-quick-keys');
+    if (qkBtn) qkBtn.onclick = openQuickOriginKeysModal;
 
-    if (SHF.variants.length) bindShuffleResultActions();
-  }
+    const collectCfg = () => {
+      SHUF.cfg.examTitle = document.getElementById('sh-title').value.trim() || 'KIỂM TRA ĐỊNH KÌ';
+      SHUF.cfg.codesText = document.getElementById('sh-codes').value.trim() || '0201, 0202, 0203, 0204';
+      SHUF.cfg.subject = document.getElementById('sh-sub').value || 'Vật lí';
+      SHUF.cfg.grade = Number(document.getElementById('sh-grade').value) || 12;
+      SHUF.cfg.duration = Number(document.getElementById('sh-dur').value) || 45;
+      SHUF.cfg.layoutMcq = document.getElementById('sh-layout').value;
+      SHUF.cfg.p1Pts = Number(document.getElementById('sh-p1p').value) || 0.25;
+      SHUF.cfg.p3Pts = Number(document.getElementById('sh-p3p').value) || 0.5;
+      const scArr = document.getElementById('sh-p2sc').value.split(/[,;\s]+/).map(Number).filter((n) => !isNaN(n));
+      if (scArr.length === 4) SHUF.cfg.p2Scale = scArr;
+      SHUF.cfg.idMode = document.getElementById('sh-idmode').value;
+      SHUF.cfg.shuffleQuestions = document.getElementById('sh-sq').checked;
+      SHUF.cfg.shuffleOptions = document.getElementById('sh-so').checked;
+      SHUF.cfg.autoPinComboOption = document.getElementById('sh-pin-combo').checked;
+      SHUF.cfg.balanceMcqKeys = document.getElementById('sh-bal').checked;
+    };
 
-  async function handleUploadSourceDocx(file) {
-    if (!/\.docx$/i.test(file.name)) return NP.toast('Vui lòng chọn tệp Word (.docx).', 'warn');
-    try {
-      NP.toast('Đang đọc cấu trúc XML đề Word gốc...', 'info');
-      await ensureParser();
-      const buf = await file.arrayBuffer();
-      const [parsedRes, bp] = await Promise.all([
-        NP.DocxParser.parseDocxFile(file),
-        extractXmlBlueprint(buf)
-      ]);
-      const parsed = NP.DocxParser.parseExamText(parsedRes.rawText);
-      if (!parsed.questions.length) return NP.toast('Không tìm thấy câu hỏi (Câu 1., Câu 2....) trong file Word.', 'error');
-      SHF.sourceType = 'docx';
-      SHF.sourceFileName = file.name;
-      SHF.sourceArrayBuffer = buf;
-      SHF.xmlBlueprint = bp;
-      SHF.questions = parsed.questions;
-      SHF.variants = [];
-      NP.toast(`Đã nạp ${parsed.questions.length} câu hỏi (chế độ bảo toàn 100% OMML & hình ảnh gốc)!`, 'success');
-      renderShell(SHF.container);
-    } catch (err) {
-      NP.toast(err.message, 'error');
-    }
-  }
+    document.getElementById('btn-run-shuffle').onclick = async () => {
+      if (!SHUF.parsed) return;
+      collectCfg();
+      const codes = SHUF.cfg.codesText.split(/[\s,;|]+/).map((x) => x.replace(/\D/g, '').slice(0, 4)).filter(Boolean);
+      if (!codes.length) return NP.toast('Vui lòng nhập ít nhất 1 mã đề 4 số (VD: 0201, 0202).', 'warn');
 
-  function collectShufflerForm() {
-    const el = document.getElementById('sc-title');
-    if (!el) return;
-    const c = SHF.cfg;
-    c.deptName = document.getElementById('sc-dept').value.trim();
-    c.schoolName = document.getElementById('sc-school').value.trim();
-    c.examTitle = el.value.trim();
-    c.subject = document.getElementById('sc-sub').value.trim();
-    c.grade = document.getElementById('sc-grade').value.trim();
-    c.duration = document.getElementById('sc-dur').value.trim();
-    c.pageCountText = document.getElementById('sc-pages').value.trim();
-    c.schoolYear = document.getElementById('sc-year').value.trim();
-    c.driveEssayUrl = document.getElementById('sc-drive').value.trim();
-    c.codesRaw = document.getElementById('sc-codes').value.trim();
-    c.shuffleQ = document.getElementById('sc-shuf-q').checked;
-    c.shuffleOpt = document.getElementById('sc-shuf-o').checked;
-    c.balanceMcq = document.getElementById('sc-bal').checked;
-    c.keepLevelOrder = document.getElementById('sc-lvl').checked;
-    c.keepEssayFixed = document.getElementById('sc-essay').checked;
-    c.p1Total = Number(document.getElementById('sc-p1t').value) || 0;
-    c.p2Total = Number(document.getElementById('sc-p2t').value) || 0;
-    c.p3Total = Number(document.getElementById('sc-p3t').value) || 0;
-    c.p4Total = Number(document.getElementById('sc-p4t').value) || 0;
-  }
+      const btn = document.getElementById('btn-run-shuffle');
+      btn.disabled = true; btn.innerHTML = `<span class="spinner-sm"></span> Đang đảo ${codes.length} mã đề...`;
+      try {
+        const variants = [];
+        for (let i = 0; i < codes.length; i++) variants.push(await buildShuffledVariant(codes[i], i + 1));
+        const keyDocxBlob = await buildMasterAnswerKeyDocx(variants);
+        const packZip = new window.JSZip();
+        packZip.__v35ExamDone = true; packZip.__v35KeyDone = true;
+        variants.forEach((v) => packZip.file(v.filename, v.blob));
+        packZip.file(`DapAn_TongHop_${codes.length}MaDe.docx`, keyDocxBlob);
+        const zipBlob = await packZip.generateAsync({ type: 'blob' });
 
-  async function runShuffleAllVariants() {
-    collectShufflerForm();
-    const codes = parseCodesList(SHF.cfg.codesRaw);
-    const prog = document.getElementById('shf-progress-box');
-    const btn = document.getElementById('btn-run-shuffle');
-    btn.disabled = true;
-    prog.style.display = 'block';
-    prog.innerHTML = `<div class="info-banner teal"><span class="spinner-sm" style="border-color:var(--bg-soft); border-top-color:var(--primary);"></span><div id="shf-prog-txt">Đang khởi tạo ${codes.length} mã đề...</div></div>`;
-
-    try {
-      const variants = [];
-      const packZip = new window.JSZip();
-      for (let i = 0; i < codes.length; i++) {
-        const code = codes[i];
-        document.getElementById('shf-prog-txt').textContent = `Đang tạo file Word mã đề ${code} (${i + 1}/${codes.length})...`;
-        const plan = buildShufflePlanForVariant();
-        const blob = await generateVariantDocx(code, plan);
-        const fileName = `MaDe_${code}_${SHF.cfg.subject.replace(/\s+/g, '')}${SHF.cfg.grade}.docx`;
-        variants.push({ code, blob, fileName, keys: plan.keys, stats: plan.stats });
-        packZip.file(fileName, blob);
+        SHUF.generated = { variants, keyDocxBlob, zipBlob };
+        NP.toast(`Đã đảo thành công ${variants.length} mã đề & tạo bảng đáp án chuẩn!`, 'success');
+        render(container);
+      } catch (err) {
+        NP.toast('Lỗi đảo đề: ' + err.message, 'error');
+        btn.disabled = false; btn.textContent = 'Tiến hành Đảo đề & Tạo bảng đáp án';
       }
+    };
 
-      document.getElementById('shf-prog-txt').textContent = 'Đang tạo file Bảng Đáp án & Hướng dẫn chấm chuẩn 4 bảng...';
-      const ansBlob = await generateMasterAnswerKeyDocx(variants);
-      const ansName = `BangDapAn_HuongDanCham_${codes[0]}_${codes[codes.length - 1]}.docx`;
-      packZip.file(ansName, ansBlob);
-
-      const zipBlob = await packZip.generateAsync({ type: 'blob' });
-      SHF.variants = variants;
-      SHF.answerKeyBlob = ansBlob;
-      SHF.answerKeyName = ansName;
-      SHF.zipBlob = zipBlob;
-
-      NP.toast(`Đã đảo thành công ${variants.length} mã đề + 1 file Bảng đáp án!`, 'success');
-      renderShell(SHF.container);
-    } catch (err) {
-      prog.innerHTML = `<div class="info-banner danger">${NP.icon('alert', 'ico-sm')}<div>${NP.esc(err.message)}</div></div>`;
-      btn.disabled = false;
+    if (SHUF.generated) {
+      document.getElementById('btn-sh-dl-zip').onclick = () => downloadBlob(SHUF.generated.zipBlob, `BoDeDao_${safeFile(SHUF.cfg.examTitle)}_${SHUF.generated.variants.length}Ma.zip`);
+      document.getElementById('btn-sh-dl-key').onclick = () => downloadBlob(SHUF.generated.keyDocxBlob, `DapAn_TongHop_${safeFile(SHUF.cfg.examTitle)}.docx`);
+      container.querySelectorAll('[data-dl-var]').forEach((b) => {
+        b.onclick = () => { const v = SHUF.generated.variants[Number(b.dataset.dlVar)]; if (v) downloadBlob(v.blob, v.filename); };
+      });
+      document.getElementById('btn-sh-print-codes').onclick = () => {
+        NP.CV1239?.printSheetPdf({
+          examTitle: SHUF.cfg.examTitle, subject: SHUF.cfg.subject, idMode: SHUF.cfg.idMode,
+          codes: SHUF.generated.variants.map((v) => v.code), includeBack: true
+        });
+      };
+      document.getElementById('btn-sh-push-omr').onclick = pushShuffledKeysToOmr;
     }
   }
 
-  function triggerBlobDownload(blob, filename) {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
-  }
-
-  function renderShuffleResultsHtml() {
-    const p1Count = SHF.questions.filter((q) => q.section_number === 1).length;
-    return `
-      <div class="card" style="border-color:var(--primary);">
-        <div class="card-header" style="background:var(--bg-soft-light);">
-          <strong>Kết quả Đảo đề (${SHF.variants.length} mã đề + 1 file Đáp án &amp; Hướng dẫn chấm)</strong>
-          <div style="display:flex; gap:7px; flex-wrap:wrap;">
-            <button class="btn btn-primary btn-sm" id="btn-dl-all-zip">${NP.icon('download', 'ico-sm')} Tải trọn bộ (.ZIP)</button>
-            <button class="btn btn-soft btn-sm" id="btn-sync-to-omr">${NP.icon('camera', 'ico-sm')} Đẩy sang Chấm Camera (OMR)</button>
-            <button class="btn btn-outline btn-sm" id="btn-goto-print-sheet">${NP.icon('printer', 'ico-sm')} In Phiếu CV 1239</button>
-            <button class="btn btn-outline btn-sm" id="btn-push-key-sheet">${NP.icon('sheet', 'ico-sm')} Google Sheets</button>
-          </div>
-        </div>
-        <div class="card-body">
-          <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px;">
-            ${SHF.variants.map((v, i) => `
-              <button type="button" class="btn btn-outline btn-sm" data-dl-var="${i}">${NP.icon('fileText', 'ico-sm')} Mã ${NP.esc(v.code)} (.docx)</button>
-            `).join('')}
-            <button type="button" class="btn btn-warm btn-sm" id="btn-dl-master-key">${NP.icon('download', 'ico-sm')} Bảng Đáp án &amp; HDC (.docx)</button>
-          </div>
-
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Mã đề</th>
-                  <th>Cân bằng A / B / C / D</th>
-                  ${Array.from({ length: Math.min(p1Count, 18) }, (_, i) => `<th>${i + 1}</th>`).join('')}
-                </tr>
-              </thead>
-              <tbody>
-                ${SHF.variants.map((v) => `
-                  <tr>
-                    <td><strong class="code-mono" style="color:var(--primary-hover);">${NP.esc(v.code)}</strong></td>
-                    <td style="font-size:12px; white-space:nowrap;">A:${v.stats.A} • B:${v.stats.B} • C:${v.stats.C} • D:${v.stats.D}</td>
-                    ${Array.from({ length: Math.min(p1Count, 18) }, (_, i) => `<td><strong>${NP.esc(v.keys.p1[String(i + 1)] || '—')}</strong></td>`).join('')}
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>`;
-  }
-
-  function bindShuffleResultActions() {
-    document.getElementById('btn-dl-all-zip').onclick = () => {
-      const zipName = `TronBo_DaoDe_${SHF.variants[0].code}_${SHF.variants[SHF.variants.length - 1].code}.zip`;
-      triggerBlobDownload(SHF.zipBlob, zipName);
-      NP.toast('Đang tải gói ZIP chứa đầy đủ các mã đề & bảng đáp án!', 'success');
-    };
-    document.getElementById('btn-dl-master-key').onclick = () => triggerBlobDownload(SHF.answerKeyBlob, SHF.answerKeyName);
-    document.querySelectorAll('[data-dl-var]').forEach((b) => {
-      b.onclick = () => { const v = SHF.variants[Number(b.dataset.dlVar)]; if (v) triggerBlobDownload(v.blob, v.fileName); };
+  function openQuickOriginKeysModal() {
+    NP.openModal({
+      title: 'Nhập nhanh đáp án cho Đề gốc trước khi đảo', icon: 'key',
+      bodyHtml: `
+        <div class="form-group"><label class="form-label">Đáp án Phần I (VD: BDAC... hoặc 1B 2D)</label><input id="sqk-1" class="form-control code-mono" /></div>
+        <div class="form-group"><label class="form-label">Đáp án Phần II (VD: 1:ĐSĐĐ 2:ĐĐĐS)</label><input id="sqk-2" class="form-control code-mono" /></div>
+        <div class="form-group"><label class="form-label">Đáp án Phần III (cách bởi dấu |, VD: 43,3 | 120 | -2,5)</label><input id="sqk-3" class="form-control code-mono" /></div>`,
+      footerHtml: `<button class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Hủy</button><button class="btn btn-primary btn-sm" id="sqk-apply">Áp dụng vào đề gốc</button>`
     });
-
-    document.getElementById('btn-sync-to-omr').onclick = async () => {
-      const p1Cnt = SHF.questions.filter((q) => q.section_number === 1).length;
-      const p2Cnt = SHF.questions.filter((q) => q.section_number === 2).length;
-      const p3Cnt = SHF.questions.filter((q) => q.section_number === 3).length;
-      const answerKeys = {};
-      SHF.variants.forEach((v) => { answerKeys[v.code] = v.keys; });
-
-      try {
-        await NP.rpc('rpc_omr_save_session', {
-          p_token: NP.state.session.token,
-          p_payload: {
-            title: `${SHF.cfg.examTitle} (${SHF.cfg.subject} ${SHF.cfg.grade})`,
-            subject: SHF.cfg.subject,
-            grade: Number(SHF.cfg.grade) || 12,
-            sheet_template: 'QM2025_CV1239',
-            target_class_ids: (NP.state.classes || []).map((c) => c.id),
-            structure_config: {
-              parts: ['I', 'II', 'III', 'IV'],
-              p1_count: p1Cnt, p1_pts: p1Cnt > 0 ? Number((SHF.cfg.p1Total / p1Cnt).toFixed(2)) : 0.25,
-              p2_count: p2Cnt, p2_scale: [0.1, 0.25, 0.5, 1.0],
-              p3_count: p3Cnt, p3_pts: p3Cnt > 0 ? Number((SHF.cfg.p3Total / p3Cnt).toFixed(2)) : 0.5,
-              p4_max: SHF.cfg.p4Total, scan_sbd: true
-            },
-            answer_keys: answerKeys,
-            essay_key_drive_url: SHF.cfg.driveEssayUrl
-          }
+    document.getElementById('sqk-apply').onclick = () => {
+      const p1 = document.getElementById('sqk-1').value.trim();
+      const p2 = document.getElementById('sqk-2').value.trim();
+      const p3 = document.getElementById('sqk-3').value.trim();
+      if (p1) {
+        const pairs = [...p1.toUpperCase().matchAll(/(\d+)\s*[:.\-]?\s*([A-D])/g)];
+        if (pairs.length) {
+          pairs.forEach((m) => { const q = SHUF.parsed.sections[1].questions[parseInt(m[1], 10) - 1]; if (q) q.options.forEach((o) => { o.isCorrect = o.origId === m[2]; }); });
+        } else {
+          p1.toUpperCase().replace(/[^A-D]/g, '').split('').forEach((ch, idx) => { const q = SHUF.parsed.sections[1].questions[idx]; if (q) q.options.forEach((o) => { o.isCorrect = o.origId === ch; }); });
+        }
+      }
+      if (p2) {
+        p2.toUpperCase().split(/[\s,;|]+/).filter(Boolean).forEach((g, gi) => {
+          const m = g.match(/^(?:(\d+)\s*[:.\-]?\s*)?([ĐSDTF]{4})$/); if (!m) return;
+          const q = SHUF.parsed.sections[2].questions[(m[1] ? parseInt(m[1], 10) : (gi + 1)) - 1];
+          if (q) ['a', 'b', 'c', 'd'].forEach((id, i) => { const o = q.options.find((x) => x.origId === id); if (o) o.isCorrect = ['Đ', 'D', 'T'].includes(m[2][i]); });
         });
-        NP.toast(`Đã đồng bộ trọn bộ ${SHF.variants.length} mã đề sang Chấm phiếu Camera OMR!`, 'success');
-      } catch (err) { NP.toast(err.message, 'error'); }
-    };
-
-    document.getElementById('btn-goto-print-sheet').onclick = () => {
-      SHF.sheetMeta.examTitle = SHF.cfg.examTitle;
-      SHF.sheetMeta.subject = `${SHF.cfg.subject} ${SHF.cfg.grade}`;
-      SHF.sheetMeta.council = SHF.cfg.deptName;
-      SHF.sheetMeta.school = SHF.cfg.schoolName;
-      SHF.sheetMeta.codesText = SHF.variants.map((v) => v.code).join(', ');
-      SHF.tab = 'sheet';
-      renderShell(SHF.container);
-    };
-
-    document.getElementById('btn-push-key-sheet').onclick = async () => {
-      const hook = NP.state?.session?.user?.google_sheet_webhook;
-      if (!hook) return NP.toast('Thầy gắn link Web App Google Sheets ở mục "Tài khoản & Drive" trước nhé!', 'warn');
-      const p1Cnt = SHF.questions.filter((q) => q.section_number === 1).length;
-      const headers = ['Mã đề', ...Array.from({ length: p1Cnt }, (_, i) => `P1_C${i + 1}`)];
-      const rows = SHF.variants.map((v) => [v.code, ...Array.from({ length: p1Cnt }, (_, i) => v.keys.p1[String(i + 1)] || '')]);
-      try {
-        await NP.pushToGoogleSheet(hook, `DapAn_${SHF.variants[0].code}`, headers, rows);
-        NP.toast('Đã đẩy bảng đáp án các mã đề sang Google Sheets!', 'success');
-      } catch (err) { NP.toast(err.message, 'error'); }
+      }
+      if (p3) {
+        p3.split('|').map((x) => x.trim()).filter(Boolean).forEach((v, idx) => {
+          const m = v.match(/^(\d+)\s*[:=]\s*(.+)$/);
+          const q = SHUF.parsed.sections[3].questions[(m ? parseInt(m[1], 10) : (idx + 1)) - 1];
+          if (q) q.shortKey = (m ? m[2] : v).trim();
+        });
+      }
+      NP.closeModal(); NP.toast('Đã nạp đáp án đề gốc!', 'success'); render(SHUF.container);
     };
   }
 
-  function renderSheetTab(body) {
-    const m = SHF.sheetMeta;
-    const previewSvg = NP.CV1239
-      ? NP.CV1239.buildFrontSvg({
-          examTitle: m.examTitle,
-          subject: m.subject,
-          examDate: m.examDate,
-          council: m.council,
-          school: m.school,
-          prefillCode: m.prefillCodes ? parseCodesList(m.codesText)[0] : ''
-        })
-      : `<div class="empty-state"><p>Đang tải tệp omr-sheet-cv1239.js...</p></div>`;
+  async function pushShuffledKeysToOmr() {
+    if (!SHUF.generated || !SHUF.parsed) return;
+    const cfg = SHUF.cfg;
+    const answerKeys = {};
+    SHUF.generated.variants.forEach((v) => { answerKeys[v.code] = v.keys; });
 
-    body.innerHTML = `
-      <div class="form-grid-2" style="align-items:start;">
-        <div class="card">
-          <div class="card-header"><strong>Cấu hình Phiếu trả lời chuẩn QM 2025 - CV 1239</strong></div>
-          <div class="card-body">
-            <div class="info-banner teal">
-              ${NP.icon('check', 'ico-sm')}
-              <div>Khớp tuyệt đối 100% tọa độ 4 mốc tròn góc + 27 mốc vuông đen của mẫu <strong>CV 1239 (Mã đề 4 số)</strong> để Camera điện thoại ở Đợt 6 quét chấm siêu nhanh và chính xác.</div>
-            </div>
-            <div class="form-group"><label class="form-label">Kỳ thi (Để trống nếu muốn phiếu trắng)</label><input id="sm-title" class="form-control" value="${NP.esc(m.examTitle)}" /></div>
-            <div class="form-grid-2">
-              <div class="form-group"><label class="form-label">Môn thi</label><input id="sm-sub" class="form-control" value="${NP.esc(m.subject)}" /></div>
-              <div class="form-group"><label class="form-label">Ngày thi</label><input id="sm-date" class="form-control" value="${NP.esc(m.examDate)}" /></div>
-            </div>
-            <div class="form-grid-2">
-              <div class="form-group"><label class="form-label">1. Hội đồng thi</label><input id="sm-council" class="form-control" value="${NP.esc(m.council)}" /></div>
-              <div class="form-group"><label class="form-label">2. Điểm thi / Trường</label><input id="sm-school" class="form-control" value="${NP.esc(m.school)}" /></div>
-            </div>
-            <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:14px;">
-              <label class="switch-row"><span><strong>In 2 mặt (Kèm trang PHẦN IV. Tự luận)</strong></span><input type="checkbox" id="sm-back" ${m.includeBack ? 'checked' : ''} /></label>
-              <label class="switch-row"><span><strong>Tô đen sẵn Mã đề 4 số lên phiếu</strong> (Chống học sinh tô sai mã đề)</span><input type="checkbox" id="sm-prefill" ${m.prefillCodes ? 'checked' : ''} /></label>
-            </div>
-            <div class="form-group" id="sm-codes-wrap" style="${m.prefillCodes ? '' : 'display:none;'}">
-              <label class="form-label">Danh sách mã đề 4 số cần in sẵn</label>
-              <input id="sm-codes" class="form-control code-mono" value="${NP.esc(m.codesText)}" placeholder="0201, 0202, 0203, 0204" />
-            </div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <button class="btn btn-outline btn-sm" id="btn-sm-refresh">${NP.icon('refresh', 'ico-sm')} Cập nhật xem trước</button>
-              <button class="btn btn-primary" id="btn-sm-print" style="flex:1;">${NP.icon('printer', 'ico-sm')} In / Lưu file PDF Vector A4</button>
-            </div>
-          </div>
-        </div>
+    const p1c = SHUF.parsed.sections[1].questions.length;
+    const p2c = SHUF.parsed.sections[2].questions.length;
+    const p3c = SHUF.parsed.sections[3].questions.length;
+    const p4Max = Math.max(0, Math.round((10 - (p1c * cfg.p1Pts + p2c * (cfg.p2Scale[3] || 1) + p3c * cfg.p3Pts)) * 100) / 100);
 
-        <div class="card">
-          <div class="card-header"><strong>Xem trước Phiếu tô A4 (Vector sắc nét)</strong></div>
-          <div class="card-body" style="background:#EEF5F8; padding:14px;">
-            <div style="max-width:440px; margin:0 auto; box-shadow:var(--shadow-md); border:1px solid var(--border); background:#fff;">
-              ${previewSvg}
-            </div>
-          </div>
-        </div>
-      </div>`;
-
-    document.getElementById('sm-prefill').onchange = (e) => {
-      document.getElementById('sm-codes-wrap').style.display = e.target.checked ? '' : 'none';
-    };
-    document.getElementById('btn-sm-refresh').onclick = () => { collectSheetForm(); renderShell(SHF.container); };
-    document.getElementById('btn-sm-print').onclick = () => {
-      collectSheetForm();
-      if (!NP.CV1239) return NP.toast('Chưa tìm thấy omr-sheet-cv1239.js.', 'error');
-      const codes = SHF.sheetMeta.prefillCodes ? parseCodesList(SHF.sheetMeta.codesText) : [''];
-      NP.toast('Chọn khổ giấy A4, tỷ lệ 100%, Lề: Không (None) rồi Lưu PDF!', 'info');
-      NP.CV1239.printSheetPdf({
-        examTitle: SHF.sheetMeta.examTitle,
-        subject: SHF.sheetMeta.subject,
-        examDate: SHF.sheetMeta.examDate,
-        council: SHF.sheetMeta.council,
-        school: SHF.sheetMeta.school,
-        includeBack: SHF.sheetMeta.includeBack,
-        codes
+    try {
+      await NP.rpc('rpc_omr_save_session', {
+        p_token: NP.state.session.token,
+        p_payload: {
+          title: `${cfg.examTitle} — ${cfg.subject} ${cfg.grade}`,
+          subject: cfg.subject,
+          grade: cfg.grade,
+          sheet_template: 'QM2025_CV1239',
+          id_mode: cfg.idMode,
+          target_class_ids: (NP.state.classes || []).map((c) => c.id),
+          structure_config: {
+            parts: ['I', 'II', 'III', 'IV'],
+            p1_count: p1c, p1_pts: cfg.p1Pts,
+            p2_count: p2c, p2_scale: cfg.p2Scale,
+            p3_count: p3c, p3_pts: cfg.p3Pts,
+            p4_max: p4Max, scan_sbd: true, id_mode: cfg.idMode
+          },
+          answer_keys: answerKeys
+        }
       });
-    };
-  }
-
-  function collectSheetForm() {
-    const el = document.getElementById('sm-title');
-    if (!el) return;
-    SHF.sheetMeta.examTitle = el.value.trim();
-    SHF.sheetMeta.subject = document.getElementById('sm-sub').value.trim();
-    SHF.sheetMeta.examDate = document.getElementById('sm-date').value.trim();
-    SHF.sheetMeta.council = document.getElementById('sm-council').value.trim();
-    SHF.sheetMeta.school = document.getElementById('sm-school').value.trim();
-    SHF.sheetMeta.includeBack = document.getElementById('sm-back').checked;
-    SHF.sheetMeta.prefillCodes = document.getElementById('sm-prefill').checked;
-    SHF.sheetMeta.codesText = document.getElementById('sm-codes').value.trim();
+      NP.toast(`Đã đồng bộ ${SHUF.generated.variants.length} mã đề + thang điểm sang Chấm phiếu Camera OMR!`, 'success');
+      NP.state.teacherTab = 'omr';
+      NP.renderTeacherShell();
+    } catch (err) { NP.toast(err.message, 'error'); }
   }
 
   NP.Modules.shuffler = { render };
