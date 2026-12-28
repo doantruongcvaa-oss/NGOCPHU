@@ -3,10 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>THẦY PHÚ VẬT LÝ — Hệ Thống Quản Trị Học Tập Trực Tuyến (v4.0)</title>
+  <title>NGỌC PHÚ PHYSICS — Hệ Thống Khảo Thí Thông Minh</title>
   <meta name="theme-color" content="#07A4B5" />
-  <link rel="icon" type="image/png" href="logo-np.png?v=4.0" />
-  <link rel="apple-touch-icon" href="logo-np.png?v=4.0" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect x='4' y='4' width='112' height='112' rx='26' fill='%23ffffff' stroke='%2307A4B5' stroke-width='5'/%3E%3Crect x='10' y='10' width='100' height='100' rx='21' fill='none' stroke='%23F5B942' stroke-width='2.4'/%3E%3Cellipse cx='60' cy='60' rx='18' ry='42' fill='none' stroke='%2306B6D4' stroke-width='3'/%3E%3Cellipse cx='60' cy='60' rx='42' ry='18' transform='rotate(-32 60 60)' fill='none' stroke='%23F5B942' stroke-width='3.2'/%3E%3Cellipse cx='60' cy='60' rx='42' ry='18' transform='rotate(32 60 60)' fill='none' stroke='%230E7490' stroke-width='2.6'/%3E%3Cpolygon points='60,40 72,50 72,70 60,80 48,70 48,50' fill='%2310B981' stroke='%23ECFDF5' stroke-width='2'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,400&display=swap" rel="stylesheet" />
@@ -25,19 +24,19 @@
   <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 
-  <link rel="stylesheet" href="styles.css?v=4.0" />
-  <link rel="stylesheet" href="v35-ui.css?v=4.0" />
+  <link rel="stylesheet" href="styles.css?v=4.1" />
+  <link rel="stylesheet" href="v35-ui.css?v=4.1" />
 </head>
 <body>
   <div id="app" class="app-root">
     <div class="initial-loader">
       <div class="spinner-ring"></div>
-      <p style="font-weight:700; color:#18223A;">Đang khởi động <span style="color:#07A4B5;">NGỌC PHÚ PHYSICS</span> <span style="font-size:12px; color:#7688A1;">v4.0</span>...</p>
+      <p style="font-weight:700; color:#18223A;">Đang khởi động <span style="color:#07A4B5;">NGỌC PHÚ PHYSICS</span>...</p>
     </div>
   </div>
 
-  <!-- Thanh bản quyền mảnh 1 dòng cố định mép dưới khung nhìn -->
-  <footer id="global-copyright-footer" class="v35-fixed-footer no-print" aria-label="Bản quyền hệ thống"></footer>
+  <!-- Thanh bản quyền mảnh 1 dòng cố định mép dưới -->
+  <footer id="global-copyright-footer" class="v35-fixed-footer no-print" aria-label="Bản quyền"></footer>
 
   <!-- Vùng tương thích ngược ẩn -->
   <div id="ghost-left-dock" class="ghost-left-dock no-print" style="display:none !important;"></div>
@@ -53,6 +52,11 @@
   <!-- Bộ giám sát chống treo khởi động -->
   <script>
     (function () {
+      try {
+        var savedTheme = localStorage.getItem('np_theme_v3') || 'teal';
+        document.documentElement.setAttribute('data-theme', savedTheme);
+      } catch (e) {}
+
       window.__NP_ERRORS__ = [];
       window.addEventListener('error', function (e) {
         if (e && e.message) window.__NP_ERRORS__.push(e.message);
@@ -71,15 +75,14 @@
         setTimeout(function () {
           var still = document.querySelector('#app .initial-loader');
           if (!still) return;
-          var errMsg = window.__NP_BOOT_ERR__ || (window.__NP_ERRORS__ && window.__NP_ERRORS__[0]) || 'Kết nối máy chủ Supabase quá lâu hoặc mạng đang yếu.';
+          var errMsg = window.__NP_BOOT_ERR__ || (window.__NP_ERRORS__ && window.__NP_ERRORS__[0]) || 'Kết nối máy chủ quá lâu hoặc mạng đang yếu.';
           still.innerHTML =
-            '<div class="card" style="max-width:480px; width:100%; text-align:left;">' +
-              '<div class="card-header"><strong style="color:var(--danger);">Hệ thống khởi động chậm hoặc gặp lỗi</strong></div>' +
+            '<div class="card" style="max-width:460px; width:100%; text-align:left;">' +
+              '<div class="card-header"><strong style="color:var(--danger);">Khởi động chậm hoặc gặp lỗi</strong></div>' +
               '<div class="card-body">' +
-                '<div class="info-banner danger" style="margin-bottom:12px;"><div><strong>Chi tiết:</strong> ' + errMsg.replace(/</g, '&lt;') + '</div></div>' +
-                '<p style="font-size:13px; color:var(--text-sub); margin-bottom:14px;">Nếu dự án Supabase miễn phí nghỉ quá 7 ngày, hãy mở Supabase bấm <strong>Restore project</strong>. Nếu vừa cập nhật mã, bấm nút dưới để xóa phiên cũ và tải lại sạch.</p>' +
+                '<div class="info-banner danger" style="margin-bottom:12px;"><div>' + errMsg.replace(/</g, '&lt;') + '</div></div>' +
                 '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
-                  '<button type="button" class="btn btn-primary btn-sm" id="btn-boot-recover">Xóa phiên cũ &amp; Tải lại ngay</button>' +
+                  '<button type="button" class="btn btn-primary btn-sm" id="btn-boot-recover">Xóa phiên cũ &amp; Tải lại</button>' +
                   '<button type="button" class="btn btn-outline btn-sm" onclick="location.reload()">Thử lại</button>' +
                 '</div>' +
               '</div>' +
@@ -94,64 +97,51 @@
     })();
   </script>
 
-  <!-- LÕI CẤU HÌNH NHÚNG TRỰC TIẾP (v4.0 International Edition) -->
+  <!-- LÕI CẤU HÌNH HỆ THỐNG (v4.1) -->
   <script>
     window.NP = window.NP || {};
 
     window.NP.CONFIG = {
-      APP_NAME: 'THẦY PHÚ VẬT LÝ',
+      APP_NAME: 'NGỌC PHÚ PHYSICS',
       APP_BRAND_EN: 'NGỌC PHÚ PHYSICS',
-      APP_SYSTEM_TITLE: 'Hệ thống quản trị học tập trực tuyến',
-      APP_VERSION: 'v4.0',
-      APP_TAGLINE: 'Hệ sinh thái Khảo thí Online • Offline • OMR',
+      APP_SYSTEM_TITLE: 'Hệ thống khảo thí trực tuyến',
+      APP_VERSION: 'v4.1',
+      APP_TAGLINE: 'Thi trực tuyến • Đảo đề • Chấm phiếu Camera',
       SCHOOL_NAME: 'TRƯỜNG THPT CHU VĂN AN A',
       DEPARTMENT_NAME: 'SỞ GD&ĐT TP. ĐỒNG NAI',
-      LOGO_URL: 'logo-np.png?v=4.0',
       COPYRIGHT: {
         owner: 'Đặng Ngọc Phú',
         email: 'ngocphuvl89@gmail.com',
         phone: '0979545416',
         phoneDisplay: '0979 545 416',
         year: '2026',
-        version: 'v4.0 Pro (CV 7991 & CV 1239)'
+        version: 'v4.1 Pro'
       },
       SUPABASE_URL: 'https://vjvrjcvqbgjpotonxmme.supabase.co',
       SUPABASE_KEY: 'sb_publishable_jkvq7p5aNlCCnulZcTVUag_n5XepalB',
       STORAGE_BUCKET: 'exam-images',
       SESSION_STORAGE_KEY: 'np_exam_session_v1',
       BIO_STORAGE_KEY: 'np_biometric_vault_v3',
-      SIDEBAR_PREF_KEY: 'np_sidebar_collapsed_v3'
+      SIDEBAR_PREF_KEY: 'np_sidebar_collapsed_v3',
+      THEME_STORAGE_KEY: 'np_theme_v3'
     };
 
-    // Danh mục đầy đủ 17 môn thi trắc nghiệm THPT GDPT 2018
     window.NP.PRESETS = {
       SUBJECTS: [
-        'Vật lí',
-        'Toán học',
-        'Hóa học',
-        'Sinh học',
-        'Tiếng Anh',
-        'Lịch sử',
-        'Địa lí',
-        'GDKT & PL',
-        'Tin học',
-        'Công nghệ (Công nghiệp)',
-        'Công nghệ (Nông nghiệp)',
-        'Giáo dục QP & AN',
-        'Ngữ văn',
-        'Tiếng Pháp',
-        'Tiếng Nhật',
-        'Tiếng Trung',
-        'Tiếng Hàn'
+        'Vật lí', 'Toán học', 'Hóa học', 'Sinh học', 'Tiếng Anh',
+        'Lịch sử', 'Địa lí', 'GDKT & PL', 'Tin học',
+        'Công nghệ (Công nghiệp)', 'Công nghệ (Nông nghiệp)',
+        'Giáo dục QP & AN', 'Ngữ văn',
+        'Tiếng Pháp', 'Tiếng Nhật', 'Tiếng Trung', 'Tiếng Hàn'
       ],
       PURPOSES: [
         'Kiểm tra thường xuyên lần 1',
         'Kiểm tra thường xuyên lần 2',
         'Kiểm tra thường xuyên lần 3',
-        'Kiểm tra, đánh giá giữa học kì I',
-        'Kiểm tra, đánh giá cuối học kì I',
-        'Kiểm tra, đánh giá giữa học kì II',
-        'Kiểm tra, đánh giá cuối học kì II',
+        'Kiểm tra giữa học kì I',
+        'Kiểm tra cuối học kì I',
+        'Kiểm tra giữa học kì II',
+        'Kiểm tra cuối học kì II',
         'Ôn tập chương',
         'Thi thử tốt nghiệp THPT'
       ],
@@ -178,33 +168,28 @@
       );
     } else {
       window.NP.sb = null;
-      window.__NP_BOOT_ERR__ = 'Không tải được thư viện Supabase từ CDN. Vui lòng kiểm tra kết nối mạng và tải lại trang.';
+      window.__NP_BOOT_ERR__ = 'Không tải được thư viện Supabase. Vui lòng kiểm tra mạng.';
     }
 
     window.NP.Modules = window.NP.Modules || {};
 
     window.NP.rpc = async function (fnName, params = {}, timeoutMs = 15000) {
-      if (!window.NP.sb) {
-        throw new Error('Chưa kết nối được thư viện Supabase. Hãy kiểm tra mạng và tải lại trang.');
-      }
+      if (!window.NP.sb) throw new Error('Chưa kết nối được máy chủ. Vui lòng kiểm tra mạng.');
       const timer = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('Máy chủ Supabase phản hồi quá lâu (hãy kiểm tra xem dự án có đang tạm ngủ không).')), timeoutMs)
+        setTimeout(() => reject(new Error('Máy chủ phản hồi quá lâu, vui lòng thử lại.')), timeoutMs)
       );
       const { data, error } = await Promise.race([
         window.NP.sb.rpc(fnName, params),
         timer
       ]);
-      if (error) throw new Error(error.message || 'Không thể kết nối máy chủ Supabase.');
+      if (error) throw new Error(error.message || 'Lỗi kết nối máy chủ.');
       return data;
     };
 
     window.NP.getSession = function () {
-      try {
-        const raw = localStorage.getItem(window.NP.CONFIG.SESSION_STORAGE_KEY);
-        return raw ? JSON.parse(raw) : null;
-      } catch (e) { return null; }
+      try { const raw = localStorage.getItem(window.NP.CONFIG.SESSION_STORAGE_KEY); return raw ? JSON.parse(raw) : null; }
+      catch (e) { return null; }
     };
-
     window.NP.setSession = function (sessionObj) {
       try {
         if (!sessionObj) localStorage.removeItem(window.NP.CONFIG.SESSION_STORAGE_KEY);
@@ -217,12 +202,10 @@
         .replace(/&/g, '&amp;').replace(/</g, '&lt;')
         .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     };
-
     window.NP.removeAccents = function (str) {
       return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
         .replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
     };
-
     window.NP.fmtDateTime = function (iso) {
       if (!iso) return '—';
       const d = new Date(iso);
@@ -230,13 +213,11 @@
       const pad = (n) => String(n).padStart(2, '0');
       return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
     };
-
     window.NP.initials = function (fullName) {
       const parts = String(fullName || 'NP').trim().split(/\s+/);
       if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
       return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
     };
-
     window.NP.checkStrongPassword = function (pw) {
       const s = String(pw || '');
       return {
@@ -251,7 +232,6 @@
         }
       };
     };
-
     window.NP.renderMath = function (el) {
       if (!el || typeof window.renderMathInElement !== 'function') return;
       try {
@@ -276,7 +256,7 @@
       isEnabled() { const v = this.getVault(); return !!(v && v.credId && v.token); },
       disable() { try { localStorage.removeItem(window.NP.CONFIG.BIO_STORAGE_KEY); } catch (e) {} },
       async register(session) {
-        if (!this.isSupported()) throw new Error('Thiết bị hoặc trình duyệt chưa hỗ trợ Vân tay / Face ID (cần HTTPS).');
+        if (!this.isSupported()) throw new Error('Thiết bị chưa hỗ trợ Vân tay / Face ID.');
         const challenge = new Uint8Array(32); crypto.getRandomValues(challenge);
         const uid = new TextEncoder().encode(String(session.user.id || 'teacher').slice(0, 32));
         const cred = await navigator.credentials.create({
@@ -311,7 +291,7 @@
     window.NP.pushToGoogleSheet = async function (webhookUrl, sheetTitle, headers, rows) {
       const url = String(webhookUrl || '').trim();
       if (!url || !/^https:\/\/script\.google\.com\//i.test(url)) {
-        throw new Error('Vui lòng cấu hình đúng đường dẫn Web App Google Apps Script trong mục Tài khoản & Drive.');
+        throw new Error('Vui lòng cấu hình link Web App Google Apps Script trong mục Tài khoản & Drive.');
       }
       await fetch(url, {
         method: 'POST', mode: 'no-cors',
@@ -321,8 +301,21 @@
       return true;
     };
 
+    // Quản lý 4 chủ đề giao diện đồng bộ toàn cục (Ngọc lam / Tím học thuật / Xanh lục bảo / Tối)
+    window.NP.setTheme = function (themeId) {
+      const valid = ['teal', 'indigo', 'emerald', 'dark'];
+      const t = valid.includes(themeId) ? themeId : 'teal';
+      document.documentElement.setAttribute('data-theme', t);
+      try { localStorage.setItem(window.NP.CONFIG.THEME_STORAGE_KEY, t); } catch (e) {}
+      document.querySelectorAll('[data-np-theme]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.npTheme === t);
+      });
+    };
+
+    // Logo Vector SVG 4K Ngọc Phú Physics (nhúng trực tiếp — hiển thị tức thì 100%, không cần ảnh rời)
     window.NP.ICONS = {
-      logo: `<svg viewBox="0 0 120 120" fill="none"><rect x="4" y="4" width="112" height="112" rx="26" stroke="#07A4B5" stroke-width="4.5"/><rect x="10" y="10" width="100" height="100" rx="21" stroke="#F5B942" stroke-width="2"/><ellipse cx="60" cy="60" rx="18" ry="42" stroke="#06B6D4" stroke-width="2.8"/><ellipse cx="60" cy="60" rx="42" ry="18" transform="rotate(-32 60 60)" stroke="#F5B942" stroke-width="3"/><ellipse cx="60" cy="60" rx="42" ry="18" transform="rotate(32 60 60)" stroke="#0E7490" stroke-width="2.5" stroke-opacity="0.8"/><path d="M23 85 C26 77 26 43 23 35 L35 35 L54 71 L54 44 C54 38 51 35 48 35 L62 35 C59 35 58 39 58 44 L58 85 L48 85 L30 50 L30 76 C30 82 32 84 34 85 Z" fill="#07A4B5"/><path d="M64 35 C76 35 93 35 93 50 C93 64 80 68 69 68 L69 78 C69 83 71 84 74 85 L59 85 C62 83 63 80 63 76 L63 42 C63 38 61 36 58 35 Z M69 42 L69 61 C78 61 84 58 84 50.5 C84 43 78 42 69 42 Z" fill="#0E7490" stroke="#F5B942" stroke-width="1.3"/><polygon points="60,42 70,50 70,70 60,78 50,70 50,50" fill="#10B981" stroke="#ECFDF5" stroke-width="1.8"/><polygon points="60,42 70,50 60,56 50,50" fill="#A7F3D0" fill-opacity="0.8"/></svg>`,
+      logo: `<svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="npT" x1="10" y1="10" x2="110" y2="110" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#06B6D4"/><stop offset="52%" stop-color="#07A4B5"/><stop offset="100%" stop-color="#0C4A6E"/></linearGradient><linearGradient id="npG" x1="15" y1="98" x2="105" y2="20" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#D97706"/><stop offset="50%" stop-color="#F5B942"/><stop offset="100%" stop-color="#FDE68A"/></linearGradient><linearGradient id="npGem" x1="60" y1="38" x2="60" y2="82" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#6EE7B7"/><stop offset="52%" stop-color="#10B981"/><stop offset="100%" stop-color="#047857"/></linearGradient></defs><rect x="3.5" y="3.5" width="113" height="113" rx="26" fill="#FFFFFF" stroke="url(#npT)" stroke-width="3.6"/><rect x="9.5" y="9.5" width="101" height="101" rx="21" stroke="url(#npG)" stroke-width="1.8"/><ellipse cx="60" cy="60" rx="17.5" ry="42" stroke="url(#npT)" stroke-width="2.2"/><ellipse cx="60" cy="60" rx="42" ry="17.5" transform="rotate(-32 60 60)" stroke="url(#npG)" stroke-width="2.4"/><ellipse cx="60" cy="60" rx="42" ry="17.5" transform="rotate(32 60 60)" stroke="url(#npT)" stroke-width="2" stroke-opacity="0.72"/><circle cx="67.5" cy="20" r="3.2" fill="#06B6D4"/><circle cx="95" cy="40" r="3.4" fill="#F5B942"/><circle cx="26" cy="80" r="3.2" fill="#F5B942"/><circle cx="64" cy="100" r="3" fill="#0E7490"/><path d="M22 86 C26 78 26 42 22 34 L34 34 L54 71 L54 44 C54 37 51 34 48 34 L62 34 C59 34 58 38 58 44 L58 86 L48 86 L29 50 L29 76 C29 82 31 85 33 86 Z" fill="url(#npT)" stroke="#083344" stroke-width="0.8" stroke-linejoin="round"/><path d="M64 34 C76 34 94 34 94 50 C94 64 81 69 69 69 L69 78 C69 83 71 85 74 86 L59 86 C62 84 63 81 63 76 L63 42 C63 38 61 35 58 34 Z M69 41 L69 62 C78 62 85 58 85 50.5 C85 43 79 41 69 41 Z" fill="url(#npT)" stroke="url(#npG)" stroke-width="1.2" stroke-linejoin="round"/><polygon points="60,42 70,50 70,70 60,78 50,70 50,50" fill="url(#npGem)" stroke="#ECFDF5" stroke-width="1.3"/><polygon points="60,42 70,50 60,56 50,50" fill="#A7F3D0" fill-opacity="0.8"/><polygon points="60,56 70,50 70,70 60,64" fill="#059669" fill-opacity="0.72"/></svg>`,
+      mic: `<svg viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 10.5a7 7 0 0 0 14 0"/><line x1="12" y1="17.5" x2="12" y2="21.5"/><line x1="8.5" y1="21.5" x2="15.5" y2="21.5"/></svg>`,
       copyright: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M14.8 9.2a4 4 0 1 0 0 5.6"/></svg>`,
       mail: `<svg viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="m3.5 6.5 8.5 6 8.5-6"/></svg>`,
       phone: `<svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`,
@@ -375,8 +368,7 @@
 
     window.NP.icon = function (name, cls = '') {
       if (name === 'logo') {
-        const src = window.NP.CONFIG.LOGO_URL || 'logo-np.png';
-        return `<span class="ico np-brand-ico ${cls}"><img src="${src}" alt="NP" class="np-brand-img" onerror="this.style.display='none';this.nextElementSibling.style.display='block';" /><span class="np-brand-svg-fb" style="display:none;width:100%;height:100%;">${window.NP.ICONS.logo}</span></span>`;
+        return `<span class="ico np-brand-ico ${cls}">${window.NP.ICONS.logo}</span>`;
       }
       return `<span class="ico ${cls}">${window.NP.ICONS[name] || ''}</span>`;
     };
@@ -435,10 +427,7 @@
 
     window.NP.setGhostFooterActions = function (buttonsHtml) {
       const dock = document.getElementById('ghost-bottom-dock');
-      if (dock) {
-        dock.innerHTML = buttonsHtml || '';
-        dock.dataset.hasContent = buttonsHtml ? '1' : '0';
-      }
+      if (dock) { dock.innerHTML = buttonsHtml || ''; dock.dataset.hasContent = buttonsHtml ? '1' : '0'; }
       if (window.NP_V35 && typeof window.NP_V35.syncCustomDockHtml === 'function') {
         window.NP_V35.syncCustomDockHtml(buttonsHtml || '');
       }
@@ -447,43 +436,32 @@
     window.NP.openCopyrightModal = function () {
       const c = window.NP.CONFIG.COPYRIGHT, cfg = window.NP.CONFIG;
       window.NP.openModal({
-        title: 'Thông tin Bản quyền & Phiên bản Hệ thống', icon: 'copyright',
+        title: 'Bản quyền & Liên hệ', icon: 'copyright',
         bodyHtml: `
-          <div style="text-align:center; padding:16px 14px; background:linear-gradient(135deg, #0E5A6D 0%, #07A4B5 55%, #4F46E5 100%); border-radius:14px; color:#fff; margin-bottom:14px;">
-            <div style="width:68px; height:68px; margin:0 auto 8px; border-radius:16px; background:#fff; padding:4px; box-shadow:0 8px 20px rgba(0,0,0,0.22); display:flex; align-items:center; justify-content:center;">${window.NP.icon('logo', 'ico-lg')}</div>
+          <div style="text-align:center; padding:16px 14px; background:linear-gradient(135deg, #0E5A6D 0%, #07A4B5 55%, #4F46E5 100%); border-radius:14px; color:#fff; margin-bottom:12px;">
+            <div style="width:66px; height:66px; margin:0 auto 8px; border-radius:16px; background:#fff; padding:2px; box-shadow:0 8px 20px rgba(0,0,0,0.22); display:flex; align-items:center; justify-content:center;">${window.NP.icon('logo', 'ico-lg')}</div>
             <div style="font-size:17px; font-weight:900;">${window.NP.esc(cfg.APP_NAME)}</div>
-            <div style="font-size:12.5px; opacity:0.92; margin-top:2px;">${window.NP.esc(cfg.APP_SYSTEM_TITLE)}</div>
-            <div style="margin-top:7px;"><span style="display:inline-block; padding:3px 12px; border-radius:999px; background:rgba(254,216,167,0.22); border:1px solid #FED8A7; color:#FED8A7; font-size:11.5px; font-weight:800;">Phiên bản ${window.NP.esc(c.version)}</span></div>
+            <div style="font-size:12px; opacity:0.92; margin-top:2px;">${window.NP.esc(cfg.APP_SYSTEM_TITLE)} • ${window.NP.esc(c.version)}</div>
           </div>
-          <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;">
+          <div style="display:flex; flex-direction:column; gap:8px;">
             <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px 12px; background:var(--bg-main); border:1px solid var(--border); border-radius:11px;">
-              <div style="display:flex; align-items:center; gap:9px;">
-                <span class="cf-ico-circle teal">${window.NP.icon('copyright', 'ico-sm')}</span>
-                <div><div style="font-size:11px; color:var(--text-muted);">Chủ sở hữu bản quyền</div><strong style="font-size:13.5px;">${window.NP.esc(c.owner)}</strong><div style="font-size:11.5px; color:var(--text-sub);">${window.NP.esc(cfg.SCHOOL_NAME)}</div></div>
-              </div>
+              <div><div style="font-size:11px; color:var(--text-muted);">Tác giả</div><strong style="font-size:13.5px;">${window.NP.esc(c.owner)}</strong> — ${window.NP.esc(cfg.SCHOOL_NAME)}</div>
               <span class="badge badge-teal">© ${c.year}</span>
             </div>
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 12px; background:var(--bg-main); border:1px solid var(--border); border-radius:11px; flex-wrap:wrap;">
-              <div style="display:flex; align-items:center; gap:9px;">
-                <span class="cf-ico-circle teal">${window.NP.icon('mail', 'ico-sm')}</span>
-                <div><div style="font-size:11px; color:var(--text-muted);">Email liên hệ</div><a href="mailto:${c.email}" class="code-mono" style="color:var(--primary-hover); text-decoration:none; font-size:12.5px;">${c.email}</a></div>
-              </div>
-              <div style="display:flex; gap:6px;"><a href="mailto:${c.email}" class="btn btn-soft btn-sm">Gửi mail</a><button type="button" class="btn-icon" id="btn-cp-email" title="Sao chép email">${window.NP.icon('copy', 'ico-sm')}</button></div>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 12px; background:var(--bg-main); border:1px solid var(--border); border-radius:11px;">
+              <div><div style="font-size:11px; color:var(--text-muted);">Email</div><a href="mailto:${c.email}" class="code-mono" style="color:var(--primary-hover); text-decoration:none; font-size:12.5px;">${c.email}</a></div>
+              <button type="button" class="btn-icon" id="btn-cp-email" title="Sao chép">${window.NP.icon('copy', 'ico-sm')}</button>
             </div>
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 12px; background:var(--bg-main); border:1px solid var(--border); border-radius:11px; flex-wrap:wrap;">
-              <div style="display:flex; align-items:center; gap:9px;">
-                <span class="cf-ico-circle warm">${window.NP.icon('phone', 'ico-sm')}</span>
-                <div><div style="font-size:11px; color:var(--text-muted);">Điện thoại / Zalo</div><a href="tel:${c.phone}" class="code-mono" style="color:var(--text-main); text-decoration:none; font-size:13.5px;">${c.phoneDisplay}</a></div>
-              </div>
-              <div style="display:flex; gap:6px;"><a href="tel:${c.phone}" class="btn btn-warm btn-sm">Gọi ngay</a><button type="button" class="btn-icon" id="btn-cp-phone" title="Sao chép số điện thoại">${window.NP.icon('copy', 'ico-sm')}</button></div>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 12px; background:var(--bg-main); border:1px solid var(--border); border-radius:11px;">
+              <div><div style="font-size:11px; color:var(--text-muted);">Điện thoại / Zalo</div><a href="tel:${c.phone}" class="code-mono" style="color:var(--text-main); text-decoration:none; font-size:13.5px;">${c.phoneDisplay}</a></div>
+              <button type="button" class="btn-icon" id="btn-cp-phone" title="Sao chép">${window.NP.icon('copy', 'ico-sm')}</button>
             </div>
-          </div>
-          <div class="info-banner teal" style="margin-bottom:0; font-size:12px;">${window.NP.icon('shield', 'ico-sm')}<div><strong>Tuyên bố bản quyền:</strong> Toàn bộ thiết kế, biểu trưng NGỌC PHÚ PHYSICS, thuật toán đảo đề chuẩn CV 7991 và lõi chấm phiếu OMR CV 1239 thuộc quyền sở hữu của tác giả <strong>${window.NP.esc(c.owner)}</strong>.</div></div>`,
-        footerHtml: `<button type="button" class="btn btn-primary btn-sm" onclick="window.NP.closeModal()">Đã hiểu</button>`
+          </div>`,
+        footerHtml: `<button type="button" class="btn btn-primary btn-sm" onclick="window.NP.closeModal()">Đóng</button>`
       });
       const cp = async (v, m) => { try { await navigator.clipboard.writeText(v); window.NP.toast(m, 'success'); } catch (e) { window.NP.toast(v, 'info'); } };
-      const bE = document.getElementById('btn-cp-email'); if (bE) bE.onclick = () => cp(c.email, 'Đã sao chép email: ' + c.email);
-      const bP = document.getElementById('btn-cp-phone'); if (bP) bP.onclick = () => cp(c.phone, 'Đã sao chép số điện thoại: ' + c.phone);
+      const bE = document.getElementById('btn-cp-email'); if (bE) bE.onclick = () => cp(c.email, 'Đã chép: ' + c.email);
+      const bP = document.getElementById('btn-cp-phone'); if (bP) bP.onclick = () => cp(c.phone, 'Đã chép: ' + c.phone);
     };
 
     window.NP.renderGlobalCopyrightFooter = function () {
@@ -493,15 +471,13 @@
       el.className = 'v35-fixed-footer no-print';
       el.innerHTML = `
         <span class="v35-ft-ver">${window.NP.esc(cfg.APP_VERSION)}</span>
-        <span class="v35-ft-item v35-ft-hide-md">${window.NP.esc(cfg.APP_SYSTEM_TITLE)}</span>
-        <span class="v35-ft-dot v35-ft-hide-md">•</span>
-        <span class="v35-ft-item">${window.NP.icon('copyright', 'ico-sm')}<span>Bản quyền: <strong>${window.NP.esc(c.owner)}</strong></span></span>
+        <span class="v35-ft-item">${window.NP.icon('copyright', 'ico-sm')}<span><strong>${window.NP.esc(c.owner)}</strong></span></span>
         <span class="v35-ft-dot v35-ft-hide-sm">•</span>
-        <a href="mailto:${c.email}" class="v35-ft-item v35-ft-hide-sm" title="Gửi email">${window.NP.icon('mail', 'ico-sm')}<span>${c.email}</span></a>
+        <a href="mailto:${c.email}" class="v35-ft-item v35-ft-hide-sm">${window.NP.icon('mail', 'ico-sm')}<span>${c.email}</span></a>
         <span class="v35-ft-dot v35-ft-hide-sm">•</span>
-        <a href="tel:${c.phone}" class="v35-ft-item v35-ft-hide-sm" title="Gọi / Zalo">${window.NP.icon('phone', 'ico-sm')}<span>${c.phoneDisplay}</span></a>
+        <a href="tel:${c.phone}" class="v35-ft-item v35-ft-hide-sm">${window.NP.icon('phone', 'ico-sm')}<span>${c.phoneDisplay}</span></a>
         <span class="v35-ft-dot">•</span>
-        <button type="button" class="v35-ft-info-btn" id="gf-btn-info" title="Xem chi tiết bản quyền">${window.NP.icon('info', 'ico-sm')}<span>Bản quyền</span></button>
+        <button type="button" class="v35-ft-info-btn" id="gf-btn-info">${window.NP.icon('info', 'ico-sm')}<span>Bản quyền</span></button>
       `;
       const bInfo = document.getElementById('gf-btn-info');
       if (bInfo) bInfo.onclick = window.NP.openCopyrightModal;
@@ -510,25 +486,25 @@
     window.NP.renderGlobalCopyrightFooter();
   </script>
 
-  <!-- ĐỒNG BỘ TOÀN BỘ MÔ-ĐUN LÊN ?v=4.0 ĐỂ PHÁ SẠCH CACHE CŨ -->
-  <script src="theme-switcher.js?v=4.0"></script>
-  <script src="app-core.js?v=4.0" onerror="window.__NP_ERRORS__.push('Không tải được tệp app-core.js trên GitHub (lỗi 404).')"></script>
-  <script src="roster-hybrid.js?v=4.0" onerror="this.dataset.pending='1'"></script>
-  <script src="docx-parser.js?v=4.0" onerror="this.dataset.pending='1'"></script>
-  <script src="module-exams.js?v=4.0" onerror="this.dataset.pending='1'"></script>
-  <script src="module-take-exam.js?v=4.0" onerror="this.dataset.pending='1'"></script>
-  <script src="module-monitor.js?v=4.0" onerror="this.dataset.pending='1'"></script>
-  <script src="omr-sheet-cv1239.js?v=4.0" onerror="this.dataset.pending='1'"></script>
-  <script src="module-shuffler.js?v=4.0" onerror="this.dataset.pending='1'"></script>
-  <script src="omr-engine.js?v=4.0" onerror="this.dataset.pending='1'"></script>
-  <script src="module-omr.js?v=4.0" onerror="this.dataset.pending='1'"></script>
+  <!-- ĐỒNG BỘ MÔ-ĐUN v4.1 -->
+  <script src="theme-switcher.js?v=4.1" onerror="this.dataset.pending='1'"></script>
+  <script src="app-core.js?v=4.1" onerror="window.__NP_ERRORS__.push('Không tải được app-core.js.')"></script>
+  <script src="roster-hybrid.js?v=4.1" onerror="this.dataset.pending='1'"></script>
+  <script src="docx-parser.js?v=4.1" onerror="this.dataset.pending='1'"></script>
+  <script src="module-exams.js?v=4.1" onerror="this.dataset.pending='1'"></script>
+  <script src="module-take-exam.js?v=4.1" onerror="this.dataset.pending='1'"></script>
+  <script src="module-monitor.js?v=4.1" onerror="this.dataset.pending='1'"></script>
+  <script src="omr-sheet-cv1239.js?v=4.1" onerror="this.dataset.pending='1'"></script>
+  <script src="module-shuffler.js?v=4.1" onerror="this.dataset.pending='1'"></script>
+  <script src="omr-engine.js?v=4.1" onerror="this.dataset.pending='1'"></script>
+  <script src="module-omr.js?v=4.1" onerror="this.dataset.pending='1'"></script>
 
-  <!-- Bộ nâng cấp v4.0 gọn nhẹ (đã bỏ v35-omr-pro.js xung đột) -->
-  <script src="v35-ui.js?v=4.0"></script>
-  <script src="v35-exam-patch.js?v=4.0"></script>
-  <script src="v35-export-work.js?v=4.0"></script>
-  <script src="v35-docx-exam.js?v=4.0"></script>
-  <script src="v35-docx-key.js?v=4.0"></script>
-  <script src="v35-excel-analytics.js?v=4.0"></script>
+  <script src="v35-ui.js?v=4.1"></script>
+  <script src="voice-assistant.js?v=4.1" onerror="this.dataset.pending='1'"></script>
+  <script src="v35-exam-patch.js?v=4.1"></script>
+  <script src="v35-export-work.js?v=4.1"></script>
+  <script src="v35-docx-exam.js?v=4.1"></script>
+  <script src="v35-docx-key.js?v=4.1"></script>
+  <script src="v35-excel-analytics.js?v=4.1"></script>
 </body>
 </html>
