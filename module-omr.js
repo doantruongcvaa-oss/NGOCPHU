@@ -1,5 +1,5 @@
 // =====================================================================
-// NGỌC PHÚ PHYSICS — v4.7 Pro: module-omr.js (4 Tab Ngang Hàng + Import 48 Mã Đề Excel/Word/PDF + Offline 100%)
+// NGỌC PHÚ PHYSICS — v4.9 Pro: module-omr.js (4 Tab Ngang Hàng + Import 48 Mã Đề Excel/Word/PDF + Offline 100%)
 // Giao diện Chấm Phiếu Camera OMR Chuẩn QM 2025 - CV 1239:
 // 1. Tự nạp omr-sheet-cv1239.js, omr-engine.js & omr-cam-export.js (v4.0)
 // 2. Tạo/Cấu hình kỳ chấm phân cấp 3 khối màu (Phần I -> II -> III),
@@ -25,9 +25,9 @@
     });
   }
 
-  const ensureSheet = () => loadScriptOnce('omr-sheet-cv1239.js?v=4.7', () => !!NP.CV1239);
-  const ensureEngine = () => loadScriptOnce('omr-engine.js?v=4.7', () => !!NP.OMR);
-  const ensureCamExp = () => loadScriptOnce('omr-cam-export.js?v=4.7', () => !!NP.OMR_CAM);
+  const ensureSheet = () => loadScriptOnce('omr-sheet-cv1239.js?v=4.9', () => !!NP.CV1239);
+  const ensureEngine = () => loadScriptOnce('omr-engine.js?v=4.9', () => !!NP.OMR);
+  const ensureCamExp = () => loadScriptOnce('omr-cam-export.js?v=4.9', () => !!NP.OMR_CAM);
 
   const OMR_UI = {
     view: 'list', // 'list' | 'hub' | 'keys' | 'camera' | 'results' | 'stats' | 'config'
@@ -694,6 +694,7 @@
       bindCommandBar(el);
       const sb = document.getElementById('btn-omr-sync-off');
       if (sb && OMR_UI.curSession) sb.onclick = () => syncSessionOfflineNow(OMR_UI.curSession.id);
+      if (window.NP_V35?.applyAll) window.NP_V35.applyAll();
     };
     if (!OMR_UI.curSession || OMR_UI.view === 'list') { renderSessionList(el); bindPost(); return; }
     if (OMR_UI.view === 'hub') { renderSessionHub(el); bindPost(); return; }
@@ -1149,8 +1150,23 @@
         }
         NP.toast(`Đã nạp đáp án mã ${curCode}! Bấm Lưu để ghi lên máy chủ.`, 'success'); renderCurrentView();
       };
-      container.querySelectorAll('[data-kp1]').forEach((b) => { b.onclick = () => { kObj.p1[b.dataset.kp1] = b.dataset.val; renderCurrentView(); }; });
-      container.querySelectorAll('[data-kp2]').forEach((b) => { b.onclick = () => { const q = b.dataset.kp2, sub = b.dataset.sub; kObj.p2[q] = kObj.p2[q] || {}; kObj.p2[q][sub] = kObj.p2[q][sub] === true ? false : true; renderCurrentView(); }; });
+      container.querySelectorAll('[data-kp1]').forEach((b) => {
+        b.onclick = () => {
+          const q = b.dataset.kp1, val = b.dataset.val;
+          kObj.p1[q] = val;
+          container.querySelectorAll(`[data-kp1="${q}"]`).forEach((x) => x.classList.toggle('answered', x.dataset.val === val));
+        };
+      });
+      container.querySelectorAll('[data-kp2]').forEach((b) => {
+        b.onclick = () => {
+          const q = b.dataset.kp2, sub = b.dataset.sub;
+          kObj.p2[q] = kObj.p2[q] || {};
+          const nv = kObj.p2[q][sub] === true ? false : true;
+          kObj.p2[q][sub] = nv;
+          b.className = `btn btn-sm ${nv ? 'btn-primary' : 'btn-warm'}`;
+          b.textContent = `${sub})${nv ? 'Đ' : 'S'}`;
+        };
+      });
       container.querySelectorAll('[data-kp3]').forEach((inp) => { inp.onchange = () => { kObj.p3[inp.dataset.kp3] = inp.value.trim(); }; });
     }
     document.getElementById('btn-save-keys').onclick = async () => {

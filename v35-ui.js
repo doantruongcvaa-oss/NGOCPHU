@@ -1,5 +1,5 @@
 // =====================================================================
-// NGỌC PHÚ PHYSICS — v35-ui.js (v4.8 Pro — Super-App Minimal-Tap Final)
+// NGỌC PHÚ PHYSICS — v35-ui.js (v4.9 Pro — Super-App Minimal-Tap Final)
 // 1. Màn hình Chọn 6 Phong cách Giao diện Xem thử Trực tiếp (lần đầu)
 // 2. Dải Trạng thái & 3 Nút tắt nhanh dưới Header:
 //    [• Trực tuyến | Giỏ chờ (n) | 1045 HS] ↔ [In phiếu | Dọn rác | Duyệt GV (n)]
@@ -83,7 +83,7 @@
 
 
   // ===================================================================
-  // 0. HỆ THỐNG TỰ PHÁT HIỆN & THÔNG BÁO CẬP NHẬT ỨNG DỤNG (v4.8 Pro)
+  // 0. HỆ THỐNG TỰ PHÁT HIỆN & THÔNG BÁO CẬP NHẬT ỨNG DỤNG (v4.9 Pro)
   //    - Tự kiểm tra khi mở App, khi quay lại App từ nền & mỗi 15 phút
   //    - Kết hợp Badge số "1" đỏ/cam kiểu iOS trên Cài đặt + Thanh nổi 1 chạm
   //    - Tuyệt đối KHÔNG tự reload làm gián đoạn lúc đang thi hoặc chấm Camera
@@ -186,7 +186,7 @@
     UPD_STATE.lastCheckAt = now;
 
     try {
-      const localVerStr = window.NP?.CONFIG?.APP_VERSION || 'v4.8';
+      const localVerStr = window.NP?.CONFIG?.APP_VERSION || 'v4.9';
       const localNum = normVerNum(localVerStr);
 
       // Cách 1: Kiểm tra tệp version.json trực tiếp từ máy chủ (không qua cache)
@@ -248,6 +248,9 @@
       topbar.insertAdjacentElement('afterend', strip);
     }
 
+    const qsSig = `${isOnline}|${offCnt}|${rosterCnt}|${isAdmin}|${pendGv}`;
+    if (strip.dataset.qsSig === qsSig) return;
+    strip.dataset.qsSig = qsSig;
     strip.innerHTML = `
       <div class="v46-qs-left">
         <span class="v46-qs-chip ${isOnline ? 'is-live' : 'is-off'}"><span class="v46-qs-dot"></span>${isOnline ? 'Trực tuyến' : 'Offline'}</span>
@@ -415,7 +418,7 @@
             <button type="button" class="v45-set-row" id="v45-s-prof"><span class="v45-set-ico">${SVG.settings}</span><span class="v45-set-txt"><strong>Hồ sơ, Google Drive &amp; Sheets</strong><span>Thông tin đầu đề &amp; đồng bộ điểm</span></span><span class="v45-set-arr">›</span></button>
             <button type="button" class="v45-set-row" id="v45-s-clean"><span class="v45-set-ico">${SVG.trash}</span><span class="v45-set-txt"><strong>Dọn dữ liệu &amp; Bộ nhớ tạm</strong><span>Giải phóng dung lượng máy</span></span><span class="v45-set-arr">›</span></button>` : ''}
           <button type="button" class="v45-set-row" id="v45-s-guide"><span class="v45-set-ico">${SVG.book}</span><span class="v45-set-txt"><strong>Hướng dẫn nhanh &amp; In phiếu</strong><span>Tóm tắt 3 bước thao tác</span></span><span class="v45-set-arr">›</span></button>
-          <button type="button" class="v45-set-row" id="v45-s-update" style="${UPD_STATE.available ? 'background:rgba(249,115,22,0.10);' : ''}"><span class="v45-set-ico" style="${UPD_STATE.available ? 'background:#F97316;color:#fff;' : ''}">${SVG.refresh}</span><span class="v45-set-txt"><strong>${UPD_STATE.available ? `Cập nhật ngay (${window.NP ? window.NP.esc(UPD_STATE.remoteVer) : 'Mới'})` : 'Kiểm tra cập nhật &amp; Cài App (v4.8)'}</strong><span>${UPD_STATE.available ? (window.NP ? window.NP.esc(UPD_STATE.notes) : 'Chạm để nâng cấp ngay trong 2 giây') : 'Kiểm tra bản mới / Thêm ra màn hình chính'}</span></span>${UPD_STATE.available ? '<span class="v48-set-upd-pill">Mới</span>' : ''}<span class="v45-set-arr">›</span></button>
+          <button type="button" class="v45-set-row" id="v45-s-update" style="${UPD_STATE.available ? 'background:rgba(249,115,22,0.10);' : ''}"><span class="v45-set-ico" style="${UPD_STATE.available ? 'background:#F97316;color:#fff;' : ''}">${SVG.refresh}</span><span class="v45-set-txt"><strong>${UPD_STATE.available ? `Cập nhật ngay (${window.NP ? window.NP.esc(UPD_STATE.remoteVer) : 'Mới'})` : 'Kiểm tra cập nhật &amp; Cài App (v4.9)'}</strong><span>${UPD_STATE.available ? (window.NP ? window.NP.esc(UPD_STATE.notes) : 'Chạm để nâng cấp ngay trong 2 giây') : 'Kiểm tra bản mới / Thêm ra màn hình chính'}</span></span>${UPD_STATE.available ? '<span class="v48-set-upd-pill">Mới</span>' : ''}<span class="v45-set-arr">›</span></button>
           <button type="button" class="v45-set-row" id="v45-s-info"><span class="v45-set-ico">${SVG.info}</span><span class="v45-set-txt"><strong>Thông tin Hệ thống &amp; Bản quyền</strong><span>Đặng Ngọc Phú • THPT Chu Văn An A</span></span><span class="v45-set-arr">›</span></button>
           <button type="button" class="v45-set-logout" id="v45-s-out">${SVG.logout}<span>Đăng xuất khỏi thiết bị</span></button>
         </div>
@@ -455,7 +458,7 @@
       const found = await checkForAppUpdate(true);
       if (found) applyAppUpdateNow();
       else {
-        window.NP?.toast?.('Bạn đang dùng phiên bản mới nhất (v4.8). Đang làm mới bộ đệm...', 'success');
+        window.NP?.toast?.('Bạn đang dùng phiên bản mới nhất (v4.9). Đang làm mới bộ đệm...', 'success');
         applyAppUpdateNow();
       }
     };
@@ -757,7 +760,7 @@
       ft.id = 'v47-inline-copyright';
       ft.className = 'v47-inline-copyright no-print';
       const c = window.NP?.CONFIG?.COPYRIGHT || { owner: 'Đặng Ngọc Phú', year: '2026' };
-      const ver = window.NP?.CONFIG?.APP_VERSION || 'v4.7';
+      const ver = window.NP?.CONFIG?.APP_VERSION || 'v4.9';
       const sch = window.NP?.CONFIG?.SCHOOL_NAME || 'THPT Chu Văn An A';
       ft.innerHTML = `${ver} Ngọc Phú Physics Pro • Hệ thống Khảo thí &amp; Chấm phiếu OMR ${window.NP ? window.NP.esc(sch) : sch} • © ${c.year} Thiết kế bởi <strong>${window.NP ? window.NP.esc(c.owner) : c.owner}</strong>`;
       ft.onclick = () => window.NP?.openCopyrightModal?.();
@@ -779,7 +782,8 @@
     maybeShowFirstTimeThemePicker();
   }
 
-  function scheduleApply() { clearTimeout(applyDebounce); applyDebounce = setTimeout(applyAll, 80); }
+  let rafApplyId = 0;
+  function scheduleApply() { if (rafApplyId) return; rafApplyId = requestAnimationFrame(() => { rafApplyId = 0; applyAll(); }); }
 
   function boot() {
     applyTheme(getActiveTheme());
@@ -814,7 +818,7 @@
     obs.observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
   }
 
-  window.NP_V35 = { __loaded: true, version: '4.8', applyAll, goBackSmart, openSettingsModal, openThemePickerOverlay, printHtmlClean, syncThemeUi: applyTheme, syncCustomDockHtml() {} };
+  window.NP_V35 = { __loaded: true, version: '4.9', applyAll, goBackSmart, openSettingsModal, openThemePickerOverlay, printHtmlClean, syncThemeUi: applyTheme, syncCustomDockHtml() {} };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();

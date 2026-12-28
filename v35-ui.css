@@ -1,5 +1,5 @@
 /* =====================================================================
-   NGỌC PHÚ PHYSICS — v35-ui.css (v4.8 Pro — Super-App Minimal-Tap Final)
+   NGỌC PHÚ PHYSICS — v35-ui.css (v4.9 Pro — Super-App Minimal-Tap Final)
    1. 6 Phong cách Giao diện xem thử trực tiếp (Ngọc Lam NP, Berry Pop,
       Titanium Blaze, Prism Harmony, Calm Sage, Cyber Arena Neon)
    2. Dải trạng thái & 3 nút tắt nhanh ngay dưới Header (Trực tuyến /
@@ -10,6 +10,7 @@
 
 :root,
 :root[data-theme="teal"] {
+  --cls-cnt-bg: #DFF6FA; --cls-cnt-fg: #056C78; --cls-cnt-bdr: #A8E3EE; --cls-x-bg: #64748B;
   --avatar-bg: linear-gradient(135deg, #06B6D4 0%, #0284C7 100%); --theme-dot: #22D3EE;
   --primary: #07A4B5; --primary-hover: #058896; --primary-deep: #0E5A6D;
   --grad-brand: linear-gradient(135deg, #083A54 0%, #07A4B5 62%, #06B6D4 100%);
@@ -22,6 +23,7 @@
   --shadow-card: 0 3px 14px rgba(15, 35, 54, 0.055);
 }
 :root[data-theme="berry"] {
+  --cls-cnt-bg: #FCE7F3; --cls-cnt-fg: #BE185D; --cls-cnt-bdr: #F9A8D4; --cls-x-bg: #9D6B93;
   --avatar-bg: linear-gradient(135deg, #F472B6 0%, #9333EA 100%); --theme-dot: #F472B6;
   --primary: #DB2777; --primary-hover: #BE185D; --primary-deep: #831843;
   --grad-brand: linear-gradient(135deg, #EC4899 0%, #C026D3 55%, #7C3AED 100%);
@@ -34,6 +36,7 @@
   --shadow-card: 0 4px 16px rgba(219, 39, 119, 0.08);
 }
 :root[data-theme="titanium"] {
+  --cls-cnt-bg: #FFEDD5; --cls-cnt-fg: #C2410C; --cls-cnt-bdr: #FDBA74; --cls-x-bg: #64748B;
   --avatar-bg: linear-gradient(135deg, #F97316 0%, #C2410C 100%); --theme-dot: #FB923C;
   --primary: #EA580C; --primary-hover: #C2410C; --primary-deep: #1E293B;
   --grad-brand: linear-gradient(135deg, #0F172A 0%, #1E293B 62%, #C2410C 100%);
@@ -46,6 +49,7 @@
   --shadow-card: 0 2px 10px rgba(15, 23, 42, 0.065);
 }
 :root[data-theme="prism"], :root[data-theme="indigo"] {
+  --cls-cnt-bg: #EEF2FF; --cls-cnt-fg: #4338CA; --cls-cnt-bdr: #C7D2FE; --cls-x-bg: #6B7280;
   --avatar-bg: linear-gradient(135deg, #818CF8 0%, #EC4899 100%); --theme-dot: #A78BFA;
   --primary: #6366F1; --primary-hover: #4F46E5; --primary-deep: #312E81;
   --grad-brand: linear-gradient(135deg, #EC4899 0%, #7C3AED 50%, #2563EB 100%);
@@ -58,6 +62,7 @@
   --shadow-card: 0 4px 16px rgba(99, 102, 241, 0.08);
 }
 :root[data-theme="sage"], :root[data-theme="emerald"] {
+  --cls-cnt-bg: #CCFBF1; --cls-cnt-fg: #0F766E; --cls-cnt-bdr: #99F6E4; --cls-x-bg: #5E7A70;
   --avatar-bg: linear-gradient(135deg, #10B981 0%, #0F766E 100%); --theme-dot: #34D399;
   --primary: #0D9488; --primary-hover: #0F766E; --primary-deep: #115E59;
   --grad-brand: linear-gradient(135deg, #064E3B 0%, #0F766E 55%, #14B8A6 100%);
@@ -70,6 +75,7 @@
   --shadow-card: 0 3px 14px rgba(13, 148, 136, 0.065);
 }
 :root[data-theme="cyber"], :root[data-theme="dark"] {
+  --cls-cnt-bg: rgba(34, 211, 238, 0.16); --cls-cnt-fg: #67E8F9; --cls-cnt-bdr: rgba(34, 211, 238, 0.36); --cls-x-bg: #475569;
   --avatar-bg: linear-gradient(135deg, #22D3EE 0%, #7C3AED 100%); --theme-dot: #22D3EE;
   --primary: #22D3EE; --primary-hover: #06B6D4; --primary-deep: #67E8F9;
   --grad-brand: linear-gradient(135deg, #090E1C 0%, #162244 55%, #2E1065 100%);
@@ -415,22 +421,59 @@ body.v35-omr-fullscreen .v35-fixed-footer { display: none !important; }
   box-shadow: var(--shadow-card); margin-bottom: 10px;
 }
 .v47-cls-grid { display: flex; flex-wrap: wrap; gap: 7px; }
+/* Khay mở/đóng mượt tại chỗ không giật trang */
+.v49-tray-shell {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease, margin-bottom 0.2s ease;
+  margin-bottom: 0;
+}
+.v49-tray-shell.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  margin-bottom: 10px;
+}
+.v49-tray-inner { overflow: hidden; padding-top: 6px; padding-right: 4px; }
+.v47-class-tray { margin-bottom: 0 !important; }
+
 .v47-cls-chip {
-  position: relative; display: inline-flex; align-items: center; gap: 5px;
-  padding: 6px 10px 6px 12px; border-radius: 999px;
-  border: 1.5px solid var(--border-strong); background: var(--bg-main); color: var(--text-main);
-  font-size: 12.2px; font-weight: 700; cursor: pointer; user-select: none;
+  position: relative; display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 13px 6px 11px; border-radius: 12px;
+  border: 1.5px solid var(--border-strong); background: var(--surface); color: var(--text-main);
+  font-size: 12.4px; font-weight: 800; cursor: pointer; user-select: none;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+  transition: border-color 0.14s ease, background 0.14s ease, transform 0.1s ease;
 }
-.v47-cls-chip.active { background: var(--grad-btn); border-color: transparent; color: #FFFFFF; }
-.v47-cls-chip small { font-size: 11px; opacity: 0.78; font-weight: 800; }
-.v47-cls-chip.is-hidden { border-style: dashed; opacity: 0.85; background: var(--surface); }
+.v47-cls-chip:hover { border-color: var(--primary); }
+.v47-cls-chip.active { background: var(--grad-btn); border-color: transparent; color: #FFFFFF; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.18); }
+.v47-cls-chip.is-hidden { border-style: dashed; opacity: 0.85; background: var(--bg-main); }
+
+/* Khung nhỏ hiển thị sĩ số ngay sau tên lớp — đồng bộ 6 chủ đề */
+.v49-cls-cnt {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 24px; height: 20px; padding: 0 6px; border-radius: 6px;
+  background: var(--cls-cnt-bg, var(--bg-soft-light));
+  color: var(--cls-cnt-fg, var(--primary-hover));
+  border: 1px solid var(--cls-cnt-bdr, var(--bg-soft));
+  font-size: 11px; font-weight: 800; line-height: 1;
+}
+.v47-cls-chip.active .v49-cls-cnt {
+  background: rgba(255, 255, 255, 0.22);
+  color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.36);
+}
+
+/* Nút × nằm gọn ở GÓC TRÊN PHẢI của thẻ lớp */
 .v47-cls-x {
-  position: absolute; top: -5px; left: -5px;
-  width: 17px; height: 17px; border-radius: 50%; border: 1.5px solid var(--surface);
-  background: #64748B; color: #FFFFFF; font-size: 12px; line-height: 1; font-weight: 900;
+  position: absolute; top: -6px; right: -5px; left: auto;
+  width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--surface);
+  background: var(--cls-x-bg, #64748B); color: #FFFFFF; font-size: 11.5px; line-height: 1; font-weight: 900;
   display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0;
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.2);
+  transition: background 0.14s ease, transform 0.12s ease;
 }
-.v47-cls-x:hover { background: #DC2626; }
+.v47-cls-x:hover { background: #EF4444; transform: scale(1.1); }
 
 /* ---------- DÒNG BẢN QUYỀN CHỮ NHỎ CUỐI TRANG (GIỐNG APP THI ĐUA CHI ĐOÀN) ---------- */
 .v47-inline-copyright {
@@ -541,3 +584,62 @@ body.v35-omr-fullscreen .v48-upd-banner { display: none !important; }
   background: linear-gradient(135deg, #FF3B30 0%, #F97316 100%);
   color: #FFFFFF; margin-right: 4px; flex-shrink: 0;
 }
+
+/* ---------- CHỐNG NHẢY GIẬT GIAO DIỆN TỨC THÌ (ZERO LAYOUT SHIFT) ---------- */
+#btn-omr-nav-back, #btn-back-exam-list { display: none !important; }
+@keyframes v49PaneFade {
+  from { opacity: 0.72; }
+  to { opacity: 1; }
+}
+.v49-pane-fade { animation: v49PaneFade 0.16s ease-out; }
+
+/* ---------- MÃ PIN RÕ RÀNG 1 DÒNG & CHẤM TRÒN TRẠNG THÁI (HS & GV) ---------- */
+.v49-pin-pill {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 3px 9px; border-radius: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12.5px; font-weight: 800; letter-spacing: 0.03em; white-space: nowrap;
+  background: var(--cls-cnt-bg, var(--bg-soft-light));
+  color: var(--cls-cnt-fg, var(--primary-hover));
+  border: 1px solid var(--cls-cnt-bdr, var(--bg-soft));
+  cursor: default;
+}
+.v49-pin-pill.is-copy { cursor: pointer; transition: transform 0.12s ease, filter 0.12s ease; }
+.v49-pin-pill.is-copy:hover { filter: brightness(0.95); transform: translateY(-1px); }
+.v49-pin-pill.is-custom { background: #FEF3C7; color: #92400E; border-color: #FCD34D; }
+.v49-pin-pill.is-private { background: var(--bg-main); color: var(--text-sub); border: 1px dashed var(--border-strong); font-family: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+.v49-pin-pill.is-private:hover { border-color: var(--primary); color: var(--primary-hover); }
+
+.v49-status-dot {
+  display: inline-block; width: 12px; height: 12px; border-radius: 50%;
+  vertical-align: middle; flex-shrink: 0;
+}
+.v49-status-dot.is-green { background: #16A34A; box-shadow: 0 0 0 3.5px rgba(22, 163, 74, 0.20); }
+.v49-status-dot.is-amber { background: #F59E0B; box-shadow: 0 0 0 3.5px rgba(245, 158, 11, 0.22); }
+.v49-status-dot.is-red { background: #EF4444; box-shadow: 0 0 0 3.5px rgba(239, 68, 68, 0.20); }
+.v49-status-dot.is-gray { background: #94A3B8; box-shadow: 0 0 0 3px rgba(148, 163, 184, 0.22); }
+
+/* ---------- DÃY NÚT VECTOR SVG XẾP NGANG HÀNG (QUẢN LÝ GV & HS) ---------- */
+.v49-act-row {
+  display: inline-flex; align-items: center; justify-content: flex-end;
+  gap: 6px; flex-wrap: nowrap; white-space: nowrap;
+}
+.v49-ico-btn {
+  width: 33px; height: 33px; padding: 0; border-radius: 9px;
+  border: 1.5px solid var(--border-strong); background: var(--surface);
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; flex-shrink: 0;
+  transition: transform 0.12s ease, background 0.14s ease, border-color 0.14s ease;
+}
+.v49-ico-btn:hover { transform: translateY(-1px); }
+.v49-ico-btn:active { transform: scale(0.94); }
+.v49-ico-btn.is-blue { color: #2563EB; border-color: rgba(37, 99, 235, 0.30); background: rgba(37, 99, 235, 0.06); }
+.v49-ico-btn.is-blue:hover { background: rgba(37, 99, 235, 0.14); border-color: #2563EB; }
+.v49-ico-btn.is-teal { color: var(--primary-hover); border-color: var(--border-strong); background: var(--bg-soft-light); }
+.v49-ico-btn.is-teal:hover { border-color: var(--primary); background: var(--bg-soft); }
+.v49-ico-btn.is-green { color: #16A34A; border-color: rgba(22, 163, 74, 0.32); background: rgba(22, 163, 74, 0.07); }
+.v49-ico-btn.is-green:hover { background: rgba(22, 163, 74, 0.16); border-color: #16A34A; }
+.v49-ico-btn.is-amber { color: #D97706; border-color: rgba(217, 119, 6, 0.32); background: rgba(245, 158, 11, 0.08); }
+.v49-ico-btn.is-amber:hover { background: rgba(245, 158, 11, 0.18); border-color: #D97706; }
+.v49-ico-btn.is-red { color: #DC2626; border-color: rgba(220, 38, 38, 0.28); background: rgba(239, 68, 68, 0.06); }
+.v49-ico-btn.is-red:hover { background: rgba(239, 68, 68, 0.16); border-color: #DC2626; }

@@ -1,5 +1,5 @@
 // =====================================================================
-// NGỌC PHÚ PHYSICS — v4.7 Pro: app-core.js
+// NGỌC PHÚ PHYSICS — v4.9 Pro: app-core.js
 // - Đăng nhập/Đăng ký GV + Duyệt Admin, Vân tay/Face ID, Sidebar kiểu Gemini
 // - Tích hợp Mô hình Lai Danh bạ Trường (vnEdu + SBD 8 số + Đệm Offline)
 // - Nhập Excel linh hoạt (tự nhận cả Mã vnEdu + SBD 8 số) & Đồng bộ 1 chạm
@@ -35,6 +35,34 @@
     })()
   };
   NP.state = state;
+
+  const ADMIN_PIN_VAULT_KEY = 'np_admin_pin_vault_v49';
+  const STU_PIN_VAULT_KEY = 'np_stu_pin_vault_v49';
+  function getPinVault(key) {
+    try { return JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function savePinToVault(key, id, pin) {
+    if (!id) return;
+    try {
+      const v = getPinVault(key);
+      if (!pin) delete v[id]; else v[id] = String(pin);
+      localStorage.setItem(key, JSON.stringify(v));
+    } catch (e) {}
+  }
+  function formatDobPin(dobText) {
+    const raw = String(dobText || '').trim();
+    const m = raw.match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
+    if (m) {
+      const dd = m[1].padStart(2, '0'), mm = m[2].padStart(2, '0');
+      const yy = m[3].length === 2 ? ('20' + m[3]) : m[3];
+      return `${dd}${mm}${yy}`;
+    }
+    return raw.replace(/\D/g, '');
+  }
+  function statusDotHtml(kind, label) {
+    return `<span class="v49-status-dot is-${kind}" title="${NP.esc(label)}" aria-label="${NP.esc(label)}"></span>`;
+  }
+
 
   function parseHashExamCode() {
     const m = (window.location.hash || '').match(/^#\/thi\/([a-zA-Z0-9_-]+)/);
@@ -365,12 +393,50 @@
   }
   NP.reloadStudents = loadTeacherStudentsData;
 
-  function renderTeacherShell() {
+  function mountTeacherTabContent() {
+    const u = state.session.user;
+    const isAdmin = u.teacher_role === 'super_admin';
+    const sb = document.getElementById('teacher-sidebar');
+    if (sb) {
+      sb.classList.toggle('open', !!state.mobileSidebarOpen);
+      sb.querySelectorAll('.nav-item[data-tab]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.tab === state.teacherTab);
+      });
+    }
+    const bd = document.getElementById('sidebar-backdrop');
+    if (bd) bd.classList.toggle('show', !!state.mobileSidebarOpen);
+
+    const main = document.getElementById('teacher-main');
+    if (!main) return;
+    NP.setGhostFooterActions('');
+    main.classList.remove('v49-pane-fade');
+
+    if (state.teacherTab === 'students') renderStudentManager(main);
+    else if (state.teacherTab === 'exams') NP.Modules.exams?.render ? NP.Modules.exams.render(main) : renderPending(main, 'fileText', 'Kho đề & Soạn đề', 'Chưa tải được module-exams.js.');
+    else if (state.teacherTab === 'shuffler') NP.Modules.shuffler?.render ? NP.Modules.shuffler.render(main) : renderPending(main, 'shuffle', 'Đảo đề trực tuyến & Phiếu CV 1239', 'Chưa tải được module-shuffler.js.');
+    else if (state.teacherTab === 'omr') NP.Modules.omr?.render ? NP.Modules.omr.render(main) : renderPending(main, 'camera', 'Chấm phiếu Camera OMR', 'Chưa tải được module-omr.js.');
+    else if (state.teacherTab === 'monitor') NP.Modules.monitor?.render ? NP.Modules.monitor.render(main) : renderPending(main, 'chart', 'Giám thị & Bảng điểm', 'Chưa tải được module-monitor.js.');
+    else if (state.teacherTab === 'admin' && isAdmin) renderAdminTeachersView(main);
+    else if (state.teacherTab === 'cleanup') renderCleanupView(main);
+    else if (state.teacherTab === 'profile') renderProfileAndDriveView(main);
+
+    if (window.NP_V35?.applyAll) window.NP_V35.applyAll();
+    void main.offsetWidth;
+    main.classList.add('v49-pane-fade');
+  }
+
+  function renderTeacherShell(forceFull = false) {
     const app = document.getElementById('app');
     const u = state.session.user;
     const isAdmin = u.teacher_role === 'super_admin';
-    NP.setGhostFooterActions('');
 
+    // Giữ nguyên khung Topbar + QuickStrip + Sidebar -> chỉ thay nội dung trong #teacher-main tại chỗ (0% nhảy trang!)
+    if (!forceFull && document.getElementById('teacher-main') && document.getElementById('teacher-sidebar')) {
+      mountTeacherTabContent();
+      return;
+    }
+
+    NP.setGhostFooterActions('');
     app.innerHTML = `
       <div class="app-layout">
         <header class="topbar no-print">
@@ -434,15 +500,7 @@
       btn.onclick = () => { state.teacherTab = btn.dataset.tab; state.mobileSidebarOpen = false; renderTeacherShell(); };
     });
 
-    const main = document.getElementById('teacher-main');
-    if (state.teacherTab === 'students') renderStudentManager(main);
-    else if (state.teacherTab === 'exams') NP.Modules.exams?.render ? NP.Modules.exams.render(main) : renderPending(main, 'fileText', 'Kho đề & Soạn đề', 'Chưa tải được module-exams.js.');
-    else if (state.teacherTab === 'shuffler') NP.Modules.shuffler?.render ? NP.Modules.shuffler.render(main) : renderPending(main, 'shuffle', 'Đảo đề trực tuyến & Phiếu CV 1239', 'Chưa tải được module-shuffler.js.');
-    else if (state.teacherTab === 'omr') NP.Modules.omr?.render ? NP.Modules.omr.render(main) : renderPending(main, 'camera', 'Chấm phiếu Camera OMR', 'Chưa tải được module-omr.js.');
-    else if (state.teacherTab === 'monitor') NP.Modules.monitor?.render ? NP.Modules.monitor.render(main) : renderPending(main, 'chart', 'Giám thị & Bảng điểm', 'Chưa tải được module-monitor.js.');
-    else if (state.teacherTab === 'admin' && isAdmin) renderAdminTeachersView(main);
-    else if (state.teacherTab === 'cleanup') renderCleanupView(main);
-    else if (state.teacherTab === 'profile') renderProfileAndDriveView(main);
+    mountTeacherTabContent();
   }
   NP.renderTeacherShell = renderTeacherShell;
 
@@ -512,6 +570,7 @@
     const filtered = getFilteredStudents();
     const isSearching = state.searchQuery.trim().length > 0;
     const isSpecificClass = state.selectedClassId !== 'all';
+    const stuPins = getPinVault(STU_PIN_VAULT_KEY);
 
     if (lbl) lbl.innerHTML = `Hiển thị <strong>${filtered.length}</strong> học sinh`;
 
@@ -520,7 +579,6 @@
       return;
     }
 
-    // Tránh xả 1.045 dòng dài dằng dặc khi đang ở "Tất cả" và chưa tìm kiếm
     if (!isSpecificClass && !isSearching && !state.showAllStudents && filtered.length > 60) {
       const visCls = getVisibleClasses().filter((c) => state.selectedGrade === 'all' || getClassGrade(c.code) === state.selectedGrade);
       tbody.innerHTML = `<tr><td colspan="9" style="padding:20px 14px; text-align:center; background:var(--bg-main);">
@@ -540,6 +598,22 @@
     tbody.innerHTML = filtered.map((s) => {
       const tmpLock = s.locked_until && new Date(s.locked_until) > new Date();
       const sbd = getStudentSbd(s);
+      const dobPin = formatDobPin(s.dob_text);
+      const customPin = stuPins[s.id] || '';
+      const pinCell = s.is_default_password
+        ? `<span class="v49-pin-pill" title="PIN mặc định theo ngày sinh">${NP.esc(dobPin || '—')}</span>`
+        : customPin
+          ? `<span class="v49-pin-pill is-custom" title="PIN giáo viên đã đặt">${NP.esc(customPin)}</span>`
+          : `<span class="v49-pin-pill is-private" title="Học sinh đã đổi mật khẩu riêng">MK riêng</span>`;
+
+      const stDot = s.is_archived
+        ? statusDotHtml('gray', 'Đã lưu trữ / Không hoạt động')
+        : s.is_locked
+          ? statusDotHtml('red', 'Tài khoản đã khóa')
+          : tmpLock
+            ? statusDotHtml('amber', 'Tạm khóa 5 phút')
+            : statusDotHtml('green', 'Đang hoạt động');
+
       return `<tr class="${s.is_locked || s.is_archived ? 'row-locked' : ''}">
         <td><strong>${s.order_index}</strong></td>
         <td><span class="code-mono">${NP.esc(s.vnedu_code)}</span></td>
@@ -547,14 +621,14 @@
         <td><strong>${NP.esc(s.last_name)} ${NP.esc(s.first_name)}</strong>${s.is_archived ? ' <span class="badge badge-gray">Lưu trữ</span>' : ''}${s.student_note && /nghỉ/i.test(s.student_note) ? ' <span class="badge badge-danger">Nghỉ học</span>' : ''}</td>
         <td><span class="badge badge-teal">${NP.esc(s.class_code)}</span></td>
         <td>${NP.esc(s.dob_text)}</td>
-        <td>${s.is_default_password ? `<span class="badge badge-warm">PIN ngày sinh</span>` : `<span class="badge badge-success">Mật khẩu riêng</span>`}</td>
-        <td>${s.is_locked ? `<span class="badge badge-danger">Đã khóa</span>` : tmpLock ? `<span class="badge badge-warm">Tạm khóa 5p</span>` : `<span class="badge badge-success">Hoạt động</span>`}</td>
-        <td style="text-align:right;"><div class="action-row">
-          <button class="btn-icon" data-act="edit" data-sid="${s.id}" title="Sửa thông tin &amp; SBD">${NP.icon('edit', 'ico-sm')}</button>
-          <button class="btn-icon warn" data-act="reset_dob" data-sid="${s.id}" title="Reset ngày sinh (${s.dob_text.replace(/\//g, '')})">${NP.icon('refresh', 'ico-sm')}</button>
-          <button class="btn-icon" data-act="set_pin" data-sid="${s.id}" title="Đặt PIN mới">${NP.icon('key', 'ico-sm')}</button>
-          <button class="btn-icon ${s.is_locked ? '' : 'warn'}" data-act="${s.is_locked ? 'unlock' : 'lock'}" data-sid="${s.id}" title="${s.is_locked ? 'Mở khóa' : 'Khóa'}">${NP.icon(s.is_locked ? 'unlock' : 'lock', 'ico-sm')}</button>
-          ${s.is_archived ? `<button class="btn-icon" data-act="restore" data-sid="${s.id}" title="Khôi phục">${NP.icon('check', 'ico-sm')}</button>` : `<button class="btn-icon danger" data-act="delete" data-sid="${s.id}" title="Xóa">${NP.icon('trash', 'ico-sm')}</button>`}
+        <td>${pinCell}</td>
+        <td style="text-align:center;">${stDot}</td>
+        <td style="text-align:right;"><div class="v49-act-row">
+          <button class="v49-ico-btn is-blue" data-act="edit" data-sid="${s.id}" title="Sửa thông tin &amp; SBD">${NP.icon('edit', 'ico-sm')}</button>
+          <button class="v49-ico-btn is-amber" data-act="reset_dob" data-sid="${s.id}" title="Reset PIN về ngày sinh (${NP.esc(dobPin)})">${NP.icon('refresh', 'ico-sm')}</button>
+          <button class="v49-ico-btn is-teal" data-act="set_pin" data-sid="${s.id}" title="Đặt PIN mới">${NP.icon('key', 'ico-sm')}</button>
+          <button class="v49-ico-btn ${s.is_locked ? 'is-green' : 'is-amber'}" data-act="${s.is_locked ? 'unlock' : 'lock'}" data-sid="${s.id}" title="${s.is_locked ? 'Mở khóa tài khoản' : 'Khóa tài khoản'}">${NP.icon(s.is_locked ? 'unlock' : 'lock', 'ico-sm')}</button>
+          ${s.is_archived ? `<button class="v49-ico-btn is-green" data-act="restore" data-sid="${s.id}" title="Khôi phục">${NP.icon('check', 'ico-sm')}</button>` : `<button class="v49-ico-btn is-red" data-act="delete" data-sid="${s.id}" title="Xóa học sinh">${NP.icon('trash', 'ico-sm')}</button>`}
         </div></td>
       </tr>`;
     }).join('');
@@ -563,29 +637,154 @@
     });
   }
 
-  function renderStudentManager(container) {
-    const active = state.students.filter((s) => !s.is_archived);
-    const withSbd = active.filter((s) => !!getStudentSbd(s)).length;
-    const changed = active.filter((s) => !s.is_default_password).length;
-    const locked = active.filter((s) => s.is_locked).length;
-    const curClass = state.classes.find((c) => c.id === state.selectedClassId);
-    const rosterSum = NP.Roster ? NP.Roster.getSummary() : null;
-
+  function renderGradeZoneInPlace() {
+    const zone = document.getElementById('v47-grade-zone');
+    if (!zone) return;
     const hidSet = new Set(state.hiddenClassIds || []);
     const visClasses = state.classes.filter((c) => !hidSet.has(c.id));
     const hidClasses = state.classes.filter((c) => hidSet.has(c.id));
     const countGrade = (g) => visClasses.filter((c) => g === 'all' || getClassGrade(c.code) === g).length;
     const trayClasses = visClasses.filter((c) => state.selectedGrade === 'all' || getClassGrade(c.code) === state.selectedGrade);
 
+    zone.innerHTML = `
+      <div class="v47-grade-bar">
+        ${[
+          { g: 'all', lb: 'Tất cả' },
+          { g: '10', lb: 'Khối 10' },
+          { g: '11', lb: 'Khối 11' },
+          { g: '12', lb: 'Khối 12' }
+        ].map((it) => {
+          const isAct = state.selectedGrade === it.g && (state.gradeTrayOpen || (it.g === 'all' && state.selectedClassId === 'all'));
+          const arrow = state.gradeTrayOpen && state.selectedGrade === it.g ? '▴' : '▾';
+          return `<button type="button" class="v47-grade-btn ${isAct ? 'active' : ''}" data-grade-tab="${it.g}">
+            <span>${it.lb}</span><span class="v47-gb-cnt">${countGrade(it.g)}</span><span class="v47-gb-arr">${arrow}</span>
+          </button>`;
+        }).join('')}
+      </div>
+      <div class="v49-tray-shell ${state.gradeTrayOpen ? 'is-open' : ''}">
+        <div class="v49-tray-inner">
+          <div class="v47-class-tray">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+              <span style="font-size:12px; font-weight:700; color:var(--text-sub);">
+                Chạm lớp để xem • Bấm <strong>×</strong> góc trên phải để ẩn lớp không dạy
+              </span>
+              <div style="display:flex; gap:6px; align-items:center;">
+                ${hidClasses.length ? `<button type="button" class="btn btn-soft btn-sm" id="btn-toggle-hid-cls" style="padding:3px 9px; font-size:11.5px;">${state.showHiddenClasses ? 'Ẩn lớp đã tắt' : `+ Hiện lại ${hidClasses.length} lớp ẩn`}</button>` : ''}
+                <button type="button" class="btn btn-outline btn-sm" id="btn-close-grade-tray" style="padding:3px 9px; font-size:11.5px;">Thu gọn ▴</button>
+              </div>
+            </div>
+            <div class="v47-cls-grid">
+              <button type="button" class="v47-cls-chip ${state.selectedClassId === 'all' ? 'active' : ''}" data-pick-cid="all">
+                <span>Tất cả</span><span class="v49-cls-cnt">${trayClasses.length} lớp</span>
+              </button>
+              ${trayClasses.map((c) => `
+                <div class="v47-cls-chip ${state.selectedClassId === c.id ? 'active' : ''}" data-pick-cid="${c.id}">
+                  <span>Lớp ${NP.esc(c.code)}</span>
+                  <span class="v49-cls-cnt">${c.active_count}</span>
+                  <button type="button" class="v47-cls-x" data-hide-cid="${c.id}" title="Ẩn lớp ${NP.esc(c.code)}">×</button>
+                </div>`).join('')}
+            </div>
+            ${state.showHiddenClasses && hidClasses.length ? `
+              <div style="margin-top:9px; padding-top:8px; border-top:1px dashed var(--border-strong);">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                  <span style="font-size:11.8px; font-weight:700; color:var(--text-muted);">Các lớp đang ẩn (chạm để mở lại):</span>
+                  <button type="button" class="btn btn-outline btn-sm" id="btn-restore-all-cls" style="padding:2px 8px; font-size:11px;">Mở lại tất cả</button>
+                </div>
+                <div class="v47-cls-grid">
+                  ${hidClasses.map((c) => `<button type="button" class="v47-cls-chip is-hidden" data-unhide-cid="${c.id}"><span>+ Lớp ${NP.esc(c.code)}</span><span class="v49-cls-cnt">${c.active_count}</span></button>`).join('')}
+                </div>
+              </div>` : ''}
+          </div>
+        </div>
+      </div>`;
+
+    const qSel = document.getElementById('stu-quick-class');
+    if (qSel) {
+      qSel.innerHTML = `<option value="all" ${state.selectedClassId === 'all' ? 'selected' : ''}>-- Chọn lớp (${visClasses.length}) --</option>` +
+        visClasses.map((c) => `<option value="${c.id}" ${state.selectedClassId === c.id ? 'selected' : ''}>Lớp ${NP.esc(c.code)} (${c.active_count} HS)</option>`).join('');
+    }
+    const subEl = document.getElementById('stu-page-sub');
+    if (subEl) {
+      const curC = state.classes.find((c) => c.id === state.selectedClassId);
+      const rosterSum = NP.Roster ? NP.Roster.getSummary() : null;
+      subEl.innerHTML = curC
+        ? `Lớp <strong>${NP.esc(curC.code)}</strong> • GVCN: ${NP.esc(curC.homeroom_teacher || '—')}`
+        : `${visClasses.length}/${state.classes.length} lớp đang hiện${rosterSum && rosterSum.total_students ? ` • Offline: <strong>${rosterSum.total_students} HS</strong> (${rosterSum.with_sbd_count} SBD)` : ''}`;
+    }
+
+    zone.querySelectorAll('[data-grade-tab]').forEach((b) => {
+      b.onclick = () => {
+        const g = b.dataset.gradeTab;
+        if (state.selectedGrade === g && state.gradeTrayOpen) {
+          state.gradeTrayOpen = false;
+        } else {
+          state.selectedGrade = g;
+          state.gradeTrayOpen = true;
+          if (g !== 'all' && state.selectedClassId !== 'all') {
+            const curC = state.classes.find((x) => x.id === state.selectedClassId);
+            if (curC && getClassGrade(curC.code) !== g) state.selectedClassId = 'all';
+          }
+        }
+        state.showAllStudents = false;
+        renderGradeZoneInPlace();
+        renderStudentTableRows();
+      };
+    });
+
+    const closeTray = zone.querySelector('#btn-close-grade-tray');
+    if (closeTray) closeTray.onclick = () => { state.gradeTrayOpen = false; renderGradeZoneInPlace(); };
+
+    const togHid = zone.querySelector('#btn-toggle-hid-cls');
+    if (togHid) togHid.onclick = () => { state.showHiddenClasses = !state.showHiddenClasses; renderGradeZoneInPlace(); };
+
+    const restAll = zone.querySelector('#btn-restore-all-cls');
+    if (restAll) restAll.onclick = () => { state.hiddenClassIds = []; saveHiddenClassIds(); state.showHiddenClasses = false; renderGradeZoneInPlace(); renderStudentTableRows(); };
+
+    zone.querySelectorAll('[data-hide-cid]').forEach((xBtn) => {
+      xBtn.onclick = (e) => {
+        e.stopPropagation();
+        const cid = xBtn.dataset.hideCid;
+        if (!state.hiddenClassIds.includes(cid)) state.hiddenClassIds.push(cid);
+        if (state.selectedClassId === cid) state.selectedClassId = 'all';
+        saveHiddenClassIds();
+        renderGradeZoneInPlace();
+        renderStudentTableRows();
+      };
+    });
+
+    zone.querySelectorAll('[data-unhide-cid]').forEach((uBtn) => {
+      uBtn.onclick = () => {
+        const cid = uBtn.dataset.unhideCid;
+        state.hiddenClassIds = (state.hiddenClassIds || []).filter((x) => x !== cid);
+        saveHiddenClassIds();
+        renderGradeZoneInPlace();
+        renderStudentTableRows();
+      };
+    });
+
+    zone.querySelectorAll('[data-pick-cid]').forEach((pEl) => {
+      pEl.onclick = (e) => {
+        if (e.target.closest('[data-hide-cid]')) return;
+        state.selectedClassId = pEl.dataset.pickCid;
+        state.showAllStudents = false;
+        if (state.selectedClassId !== 'all') state.gradeTrayOpen = false;
+        renderGradeZoneInPlace();
+        renderStudentTableRows();
+      };
+    });
+  }
+
+  function renderStudentManager(container) {
+    const active = state.students.filter((s) => !s.is_archived);
+    const withSbd = active.filter((s) => !!getStudentSbd(s)).length;
+    const changed = active.filter((s) => !s.is_default_password).length;
+    const locked = active.filter((s) => s.is_locked).length;
+
     container.innerHTML = `
       <div class="page-header">
         <div>
           <h1 class="page-title">Danh sách Học sinh</h1>
-          <p class="page-sub">
-            ${curClass
-              ? `Lớp <strong>${NP.esc(curClass.code)}</strong> • GVCN: ${NP.esc(curClass.homeroom_teacher || '—')}`
-              : `${visClasses.length}/${state.classes.length} lớp đang hiện${rosterSum && rosterSum.total_students ? ` • Offline: <strong>${rosterSum.total_students} HS</strong> (${rosterSum.with_sbd_count} SBD)` : ''}`}
-          </p>
+          <p class="page-sub" id="stu-page-sub"></p>
         </div>
         <div class="toolbar-right">
           ${NP.Roster ? `<button class="btn btn-primary btn-sm" id="btn-school-roster">${NP.icon('cloudCheck', 'ico-sm')} Danh bạ trường</button>` : ''}
@@ -602,65 +801,12 @@
         <div class="stat-card"><div class="stat-ico danger">${NP.icon('lock', 'ico-lg')}</div><div><div class="stat-num">${locked}</div><div class="stat-label">Đang khóa</div></div></div>
       </div>
 
-      <!-- HÀNG 1 GỌN: 4 NÚT KHỐI THÔNG MINH (ẨN/HIỆN LỚP THEO PHÂN CÔNG) -->
-      <div class="v47-grade-bar">
-        ${[
-          { g: 'all', lb: 'Tất cả' },
-          { g: '10', lb: 'Khối 10' },
-          { g: '11', lb: 'Khối 11' },
-          { g: '12', lb: 'Khối 12' }
-        ].map((it) => {
-          const isAct = state.selectedGrade === it.g && (state.gradeTrayOpen || (it.g === 'all' && state.selectedClassId === 'all'));
-          const arrow = state.gradeTrayOpen && state.selectedGrade === it.g ? '▴' : '▾';
-          return `<button type="button" class="v47-grade-btn ${isAct ? 'active' : ''}" data-grade-tab="${it.g}">
-            <span>${it.lb}</span><span class="v47-gb-cnt">${countGrade(it.g)}</span><span class="v47-gb-arr">${arrow}</span>
-          </button>`;
-        }).join('')}
-      </div>
-
-      <!-- KHAY LỚP MỞ RỘNG (CÓ DẤU × TRÊN GÓC ĐỂ TẮT/MỞ THEO PHÂN CÔNG CHUYÊN MÔN) -->
-      ${state.gradeTrayOpen ? `
-        <div class="v47-class-tray">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:7px; flex-wrap:wrap;">
-            <span style="font-size:12px; font-weight:700; color:var(--text-sub);">
-              Chạm lớp để xem • Bấm <strong>×</strong> góc thẻ để ẩn lớp không dạy
-            </span>
-            <div style="display:flex; gap:6px; align-items:center;">
-              ${hidClasses.length ? `<button type="button" class="btn btn-soft btn-sm" id="btn-toggle-hid-cls" style="padding:3px 9px; font-size:11.5px;">${state.showHiddenClasses ? 'Ẩn danh sách lớp đã tắt' : `+ Hiện lại ${hidClasses.length} lớp ẩn`}</button>` : ''}
-              <button type="button" class="btn btn-outline btn-sm" id="btn-close-grade-tray" style="padding:3px 9px; font-size:11.5px;">Thu gọn ▴</button>
-            </div>
-          </div>
-          <div class="v47-cls-grid">
-            <button type="button" class="v47-cls-chip ${state.selectedClassId === 'all' ? 'active' : ''}" data-pick-cid="all">
-              <span>Tất cả (${trayClasses.length} lớp)</span>
-            </button>
-            ${trayClasses.map((c) => `
-              <div class="v47-cls-chip ${state.selectedClassId === c.id ? 'active' : ''}" data-pick-cid="${c.id}">
-                <button type="button" class="v47-cls-x" data-hide-cid="${c.id}" title="Ẩn lớp ${NP.esc(c.code)}">×</button>
-                <span>Lớp ${NP.esc(c.code)}</span>
-                <small>${c.active_count}</small>
-              </div>`).join('')}
-          </div>
-          ${state.showHiddenClasses && hidClasses.length ? `
-            <div style="margin-top:9px; padding-top:8px; border-top:1px dashed var(--border-strong);">
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                <span style="font-size:11.8px; font-weight:700; color:var(--text-muted);">Các lớp đang ẩn (chạm để mở lại):</span>
-                <button type="button" class="btn btn-outline btn-sm" id="btn-restore-all-cls" style="padding:2px 8px; font-size:11px;">Mở lại tất cả</button>
-              </div>
-              <div class="v47-cls-grid">
-                ${hidClasses.map((c) => `<button type="button" class="v47-cls-chip is-hidden" data-unhide-cid="${c.id}">+ Lớp ${NP.esc(c.code)} <small>${c.active_count}</small></button>`).join('')}
-              </div>
-            </div>` : ''}
-        </div>
-      ` : ''}
+      <div id="v47-grade-zone"></div>
 
       <div class="card">
         <div class="card-header" style="gap:8px;">
           <div class="toolbar-left" style="flex:1; gap:7px;">
-            <select id="stu-quick-class" class="form-control" style="width:auto; min-width:142px; max-width:190px; font-weight:700;">
-              <option value="all" ${state.selectedClassId === 'all' ? 'selected' : ''}>-- Chọn lớp (${visClasses.length}) --</option>
-              ${visClasses.map((c) => `<option value="${c.id}" ${state.selectedClassId === c.id ? 'selected' : ''}>Lớp ${NP.esc(c.code)} (${c.active_count} HS)</option>`).join('')}
-            </select>
+            <select id="stu-quick-class" class="form-control" style="width:auto; min-width:142px; max-width:190px; font-weight:700;"></select>
             <div class="input-with-icon search-box" style="flex:1; min-width:190px;">
               <span class="left-ico">${NP.icon('search', 'ico-sm')}</span>
               <input id="stu-search" class="form-control has-left" value="${NP.esc(state.searchQuery)}" placeholder="Gõ/nói tên HS, tên lớp (12B1), SBD hoặc mã vnEdu..." />
@@ -671,9 +817,10 @@
           </div>
           <div id="stu-count-label" style="font-size:12px; color:var(--text-sub); white-space:nowrap;"></div>
         </div>
-        <div class="table-wrap"><table class="data-table"><thead><tr><th style="width:48px;">STT</th><th>Mã vnEdu</th><th>SBD (8 số)</th><th>Họ và tên</th><th>Lớp</th><th>Ngày sinh</th><th>Mật khẩu</th><th>Trạng thái</th><th style="text-align:right;">Thao tác</th></tr></thead><tbody id="stu-table-body"></tbody></table></div>
+        <div class="table-wrap"><table class="data-table"><thead><tr><th style="width:48px;">STT</th><th>Mã vnEdu</th><th>SBD (8 số)</th><th>Họ và tên</th><th>Lớp</th><th>Ngày sinh</th><th>Mã PIN</th><th style="text-align:center; width:76px;">Trạng thái</th><th style="text-align:right;">Thao tác</th></tr></thead><tbody id="stu-table-body"></tbody></table></div>
       </div>`;
 
+    renderGradeZoneInPlace();
     renderStudentTableRows();
 
     const rosterBtn = document.getElementById('btn-school-roster');
@@ -684,68 +831,12 @@
       });
     }
 
-    container.querySelectorAll('[data-grade-tab]').forEach((b) => {
-      b.onclick = () => {
-        const g = b.dataset.gradeTab;
-        if (state.selectedGrade === g && state.gradeTrayOpen) {
-          state.gradeTrayOpen = false;
-        } else {
-          state.selectedGrade = g;
-          state.gradeTrayOpen = true;
-          if (g !== 'all' && state.selectedClassId !== 'all') {
-            const curC = state.classes.find((x) => x.id === state.selectedClassId);
-            if (curC && getClassGrade(curC.code) !== g) state.selectedClassId = 'all';
-          }
-        }
-        state.showAllStudents = false;
-        renderStudentManager(container);
-      };
-    });
-
-    const closeTray = document.getElementById('btn-close-grade-tray');
-    if (closeTray) closeTray.onclick = () => { state.gradeTrayOpen = false; renderStudentManager(container); };
-
-    const togHid = document.getElementById('btn-toggle-hid-cls');
-    if (togHid) togHid.onclick = () => { state.showHiddenClasses = !state.showHiddenClasses; renderStudentManager(container); };
-
-    const restAll = document.getElementById('btn-restore-all-cls');
-    if (restAll) restAll.onclick = () => { state.hiddenClassIds = []; saveHiddenClassIds(); state.showHiddenClasses = false; renderStudentManager(container); };
-
-    container.querySelectorAll('[data-hide-cid]').forEach((xBtn) => {
-      xBtn.onclick = (e) => {
-        e.stopPropagation();
-        const cid = xBtn.dataset.hideCid;
-        if (!state.hiddenClassIds.includes(cid)) state.hiddenClassIds.push(cid);
-        if (state.selectedClassId === cid) state.selectedClassId = 'all';
-        saveHiddenClassIds();
-        renderStudentManager(container);
-      };
-    });
-
-    container.querySelectorAll('[data-unhide-cid]').forEach((uBtn) => {
-      uBtn.onclick = () => {
-        const cid = uBtn.dataset.unhideCid;
-        state.hiddenClassIds = (state.hiddenClassIds || []).filter((x) => x !== cid);
-        saveHiddenClassIds();
-        renderStudentManager(container);
-      };
-    });
-
-    container.querySelectorAll('[data-pick-cid]').forEach((pEl) => {
-      pEl.onclick = (e) => {
-        if (e.target.closest('[data-hide-cid]')) return;
-        state.selectedClassId = pEl.dataset.pickCid;
-        state.showAllStudents = false;
-        if (state.selectedClassId !== 'all') state.gradeTrayOpen = false;
-        renderStudentManager(container);
-      };
-    });
-
     const qClsSel = document.getElementById('stu-quick-class');
     if (qClsSel) qClsSel.onchange = (e) => {
       state.selectedClassId = e.target.value;
       state.showAllStudents = false;
-      renderStudentManager(container);
+      renderGradeZoneInPlace();
+      renderStudentTableRows();
     };
 
     document.getElementById('stu-search').oninput = (e) => {
@@ -755,7 +846,10 @@
     document.getElementById('chk-show-archived').onchange = async (e) => { state.showArchived = e.target.checked; await loadTeacherStudentsData(); renderStudentManager(container); };
     document.getElementById('btn-add-student').onclick = () => openStudentFormModal(null);
     document.getElementById('btn-import-excel').onclick = () => openExcelImportModal();
-    document.getElementById('btn-export-accounts').onclick = () => exportStudentListExcel(getFilteredStudents(), curClass ? curClass.code : 'TatCaLop');
+    document.getElementById('btn-export-accounts').onclick = () => {
+      const curC = state.classes.find((c) => c.id === state.selectedClassId);
+      exportStudentListExcel(getFilteredStudents(), curC ? curC.code : 'TatCaLop');
+    };
   }
 
   async function handleStudentRowAction(stu, action) {
@@ -766,6 +860,7 @@
     if (action === 'delete' && !confirm(`Xóa tài khoản ${stu.full_name}?`)) return;
     try {
       const res = await NP.rpc('rpc_teacher_manage_student_account', { p_token: state.session.token, p_student_id: stu.id, p_action: action, p_new_pin: null });
+      if (action === 'reset_dob') savePinToVault(STU_PIN_VAULT_KEY, stu.id, '');
       NP.toast(res.message || 'Thành công.', 'success');
       await loadTeacherStudentsData(); renderStudentManager(document.getElementById('teacher-main'));
     } catch (err) { NP.toast(err.message, 'error'); }
@@ -828,7 +923,9 @@
     });
     document.getElementById('spin-save').onclick = async () => {
       try {
-        const res = await NP.rpc('rpc_teacher_manage_student_account', { p_token: state.session.token, p_student_id: stu.id, p_action: 'set_pin', p_new_pin: document.getElementById('spin-val').value.trim() });
+        const npin = document.getElementById('spin-val').value.trim();
+        const res = await NP.rpc('rpc_teacher_manage_student_account', { p_token: state.session.token, p_student_id: stu.id, p_action: 'set_pin', p_new_pin: npin });
+        savePinToVault(STU_PIN_VAULT_KEY, stu.id, npin);
         NP.closeModal(); NP.toast(res.message, 'success');
         await loadTeacherStudentsData(); renderStudentManager(document.getElementById('teacher-main'));
       } catch (err) { const el = document.getElementById('spin-err'); el.textContent = err.message; el.style.display = 'flex'; }
@@ -946,55 +1043,188 @@
   // ===================================================================
   // 5. SUPER ADMIN: PHÊ DUYỆT & QUẢN LÝ GIÁO VIÊN
   // ===================================================================
+  function openAdminResetTeacherPinModal(teacher, onDone) {
+    const genPin = () => {
+      const nums = String(Math.floor(1000 + Math.random() * 9000));
+      return `Gv@${nums}a`;
+    };
+    const initPin = genPin();
+    NP.openModal({
+      title: `Đặt lại Mã PIN — ${teacher.full_name}`, icon: 'key',
+      bodyHtml: `
+        <div class="info-banner teal" style="margin-bottom:10px;">
+          ${NP.icon('shield', 'ico-sm')}
+          <div>Đặt mã PIN / mật khẩu mới cho giáo viên <strong>${NP.esc(teacher.full_name)}</strong> (${NP.esc(teacher.email || teacher.username)}). Mã sẽ hiển thị ngay trong cột <strong>Mã PIN</strong> để Admin quản lý.</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Mã PIN / Mật khẩu mới (tối thiểu 8 ký tự)</label>
+          <div style="display:flex; gap:7px;">
+            <input id="adm-rpin-val" class="form-control code-mono" value="${NP.esc(initPin)}" maxlength="16" style="font-size:15px; font-weight:800;" />
+            <button type="button" class="btn btn-soft btn-sm" id="adm-rpin-gen" title="Tạo mã ngẫu nhiên">${NP.icon('refresh', 'ico-sm')} Ngẫu nhiên</button>
+          </div>
+          <p class="form-hint">Gợi ý chuẩn bảo mật: gồm chữ hoa, chữ thường, số và ký tự đặc biệt (VD: <code>Gv@2026a</code>).</p>
+        </div>`,
+      footerHtml: `<button type="button" class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Hủy</button><button type="button" class="btn btn-primary btn-sm" id="adm-rpin-save">${NP.icon('check', 'ico-sm')} Lưu &amp; Sao chép PIN</button>`
+    });
+    document.getElementById('adm-rpin-gen').onclick = () => { document.getElementById('adm-rpin-val').value = genPin(); };
+    document.getElementById('adm-rpin-save').onclick = async () => {
+      const val = document.getElementById('adm-rpin-val').value.trim();
+      if (val.length < 6) return NP.toast('Mã PIN tối thiểu 6 ký tự (khuyên dùng 8 ký tự).', 'warn');
+      const btn = document.getElementById('adm-rpin-save');
+      btn.disabled = true; btn.innerHTML = `<span class="spinner-sm"></span> Đang lưu...`;
+      try {
+        await NP.rpc('rpc_admin_manage_teacher', {
+          p_token: state.session.token,
+          p_teacher_id: teacher.id,
+          p_action: 'reset_password',
+          p_value: val
+        });
+        savePinToVault(ADMIN_PIN_VAULT_KEY, teacher.id, val);
+        try { await navigator.clipboard.writeText(val); } catch (e) {}
+        NP.closeModal();
+        NP.toast(`Đã đặt lại PIN: ${val} (đã chép vào bộ nhớ tạm)!`, 'success');
+        if (typeof onDone === 'function') onDone();
+      } catch (err) {
+        NP.toast(err.message, 'error');
+        btn.disabled = false; btn.textContent = 'Lưu & Sao chép PIN';
+      }
+    };
+  }
+
+  function openAdminEditPinNoteModal(teacher, onDone) {
+    const cur = getPinVault(ADMIN_PIN_VAULT_KEY)[teacher.id] || teacher.pin_display || teacher.pin_hint || '';
+    NP.openModal({
+      title: `Ghi chú Mã PIN quản trị — ${teacher.full_name}`, icon: 'key',
+      bodyHtml: `<div class="form-group">
+        <label class="form-label">Mã PIN lưu hiển thị trên máy quản trị</label>
+        <input id="adm-note-pin" class="form-control code-mono" value="${NP.esc(cur)}" placeholder="Nhập mã PIN để nhớ nhanh..." />
+        <p class="form-hint">Chỉ lưu hiển thị trong bảng Quản lý giáo viên trên thiết bị quản trị này (không đổi mật khẩu đăng nhập).</p>
+      </div>`,
+      footerHtml: `<button type="button" class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Đóng</button><button type="button" class="btn btn-primary btn-sm" id="adm-note-save">Lưu hiển thị</button>`
+    });
+    document.getElementById('adm-note-save').onclick = () => {
+      savePinToVault(ADMIN_PIN_VAULT_KEY, teacher.id, document.getElementById('adm-note-pin').value.trim());
+      NP.closeModal(); NP.toast('Đã cập nhật hiển thị PIN!', 'success');
+      if (typeof onDone === 'function') onDone();
+    };
+  }
+
   async function renderAdminTeachersView(container) {
-    container.innerHTML = `<div class="card"><div class="empty-state"><div class="spinner-ring" style="margin:0 auto;"></div></div></div>`;
+    if (!state.adminTeachers.length) {
+      container.innerHTML = `<div class="card"><div class="empty-state"><div class="spinner-ring" style="margin:0 auto;"></div></div></div>`;
+    }
     try {
       await loadAdminPendingBadge();
       const list = state.adminTeachers;
+      const pinVault = getPinVault(ADMIN_PIN_VAULT_KEY);
       const pend = list.filter((t) => t.approval_status === 'pending').length;
       const act = list.filter((t) => t.approval_status === 'approved' && t.is_active).length;
 
       container.innerHTML = `
         <div class="page-header">
-          <div><h1 class="page-title">Quản lý giáo viên</h1><p class="page-sub">Duyệt giáo viên đăng ký mới. Dữ liệu từng giáo viên tách biệt, dùng chung Danh bạ Trường tiết kiệm dung lượng.</p></div>
-          <button class="btn btn-outline btn-sm" id="btn-adm-ref">${NP.icon('refresh', 'ico-sm')} Làm mới</button>
+          <div><h1 class="page-title">Quản lý giáo viên</h1><p class="page-sub">Duyệt tài khoản, quản lý mã PIN, khóa hoặc xóa giáo viên đăng ký mới.</p></div>
+          <div class="toolbar-right">
+            <button class="btn btn-outline btn-sm" id="btn-adm-ref">${NP.icon('refresh', 'ico-sm')} Làm mới</button>
+          </div>
         </div>
-        <div class="stats-grid">
+        <div class="stats-grid v4-stats-3">
           <div class="stat-card"><div class="stat-ico warm">${NP.icon('clock', 'ico-lg')}</div><div><div class="stat-num">${pend}</div><div class="stat-label">Chờ phê duyệt</div></div></div>
           <div class="stat-card"><div class="stat-ico success">${NP.icon('check', 'ico-lg')}</div><div><div class="stat-num">${act}</div><div class="stat-label">Đang hoạt động</div></div></div>
           <div class="stat-card"><div class="stat-ico teal">${NP.icon('users', 'ico-lg')}</div><div><div class="stat-num">${list.length}</div><div class="stat-label">Tổng giáo viên</div></div></div>
         </div>
         <div class="card"><div class="table-wrap"><table class="data-table">
-          <thead><tr><th>Giáo viên</th><th>Email / SĐT</th><th>Trường &amp; Môn</th><th>Dữ liệu</th><th>Trạng thái</th><th style="text-align:right;">Quản trị</th></tr></thead>
+          <thead><tr>
+            <th>Giáo viên / Đơn vị</th>
+            <th>Email / SĐT</th>
+            <th>Vai trò &amp; Dữ liệu</th>
+            <th>Mã PIN</th>
+            <th style="text-align:center; width:82px;">Trạng thái</th>
+            <th style="text-align:right;">Thao tác</th>
+          </tr></thead>
           <tbody>${list.map((t) => {
             const isMe = t.id === state.session.user.id;
-            const st = t.approval_status === 'pending' ? `<span class="badge badge-warm">Chờ duyệt</span>` : t.approval_status === 'rejected' ? `<span class="badge badge-danger">Từ chối</span>` : !t.is_active ? `<span class="badge badge-danger">Đã khóa</span>` : `<span class="badge badge-success">Hoạt động</span>`;
-            return `<tr>
-              <td><strong>${NP.esc(t.full_name)}</strong> ${t.role === 'super_admin' ? '<span class="badge badge-teal">Admin</span>' : ''}</td>
-              <td style="font-size:12.5px;"><div class="code-mono">${NP.esc(t.email || t.username)}</div><div style="color:var(--text-muted);">${NP.esc(t.phone || '—')}</div></td>
-              <td style="font-size:12.5px;"><div>${NP.esc(t.school_name)}</div><div style="color:var(--primary-hover); font-weight:700;">${NP.esc(t.subject_specialty)}</div></td>
-              <td style="font-size:12.5px;">${t.class_count} lớp • ${t.student_count} HS • ${t.exam_count} đề</td>
-              <td>${st}</td>
-              <td style="text-align:right;">${isMe ? '<span style="font-size:12px; color:var(--text-muted);">Bạn</span>' : `<div class="action-row">
-                ${t.approval_status !== 'approved' ? `<button class="btn btn-primary btn-sm" data-adm="approve" data-tid="${t.id}">Duyệt</button>` : ''}
-                ${t.approval_status === 'pending' ? `<button class="btn btn-danger-soft btn-sm" data-adm="reject" data-tid="${t.id}">Từ chối</button>` : ''}
-                ${t.approval_status === 'approved' ? `<button class="btn-icon ${t.is_active ? 'warn' : ''}" data-adm="${t.is_active ? 'lock' : 'unlock'}" data-tid="${t.id}" title="${t.is_active ? 'Khóa' : 'Mở khóa'}">${NP.icon(t.is_active ? 'lock' : 'unlock', 'ico-sm')}</button>` : ''}
-                <button class="btn-icon" data-adm="reset_password" data-tid="${t.id}" data-name="${NP.esc(t.full_name)}" title="Đặt lại mật khẩu">${NP.icon('key', 'ico-sm')}</button>
-                <button class="btn-icon danger" data-adm="delete" data-tid="${t.id}" data-name="${NP.esc(t.full_name)}" title="Xóa">${NP.icon('trash', 'ico-sm')}</button>
-              </div>`}</td>
+            const pinShown = t.pin_display || t.pin_hint || t.plain_pin || pinVault[t.id] || '';
+            const stDot = t.approval_status === 'pending'
+              ? statusDotHtml('amber', 'Chờ phê duyệt')
+              : t.approval_status === 'rejected'
+                ? statusDotHtml('red', 'Đã từ chối')
+                : !t.is_active
+                  ? statusDotHtml('red', 'Tài khoản đã khóa')
+                  : statusDotHtml('green', 'Đang hoạt động');
+
+            const roleBadge = t.role === 'super_admin'
+              ? '<span class="badge badge-teal" style="font-size:11px;">ADMIN</span>'
+              : `<span class="badge badge-gray" style="font-size:11px;">${NP.esc(t.subject_specialty || 'Giáo viên')}</span>`;
+
+            const pinHtml = pinShown
+              ? `<button type="button" class="v49-pin-pill is-copy" data-copy-pin="${NP.esc(pinShown)}" title="Bấm để sao chép mã PIN">${NP.esc(pinShown)}</button>`
+              : `<button type="button" class="v49-pin-pill is-private" data-pin-act="${isMe ? 'note' : 'reset'}" data-tid="${t.id}" title="${isMe ? 'Bấm để ghi chú PIN' : 'Bấm để đặt lại & hiện mã PIN'}">${isMe ? '••••••' : 'Cấp PIN'}</button>`;
+
+            const actionBtns = isMe
+              ? `<div class="v49-act-row">
+                  <button type="button" class="v49-ico-btn is-blue" data-adm="self_note" data-tid="${t.id}" title="Ghi chú mã PIN">${NP.icon('edit', 'ico-sm')}</button>
+                  <button type="button" class="v49-ico-btn is-teal" data-adm="self_cpw" data-tid="${t.id}" title="Đổi mật khẩu Admin">${NP.icon('key', 'ico-sm')}</button>
+                </div>`
+              : `<div class="v49-act-row">
+                  ${t.approval_status !== 'approved' ? `<button type="button" class="v49-ico-btn is-green" data-adm="approve" data-tid="${t.id}" title="Phê duyệt tài khoản">${NP.icon('check', 'ico-sm')}</button>` : ''}
+                  ${t.approval_status === 'pending' ? `<button type="button" class="v49-ico-btn is-red" data-adm="reject" data-tid="${t.id}" title="Từ chối đăng ký">${NP.icon('x', 'ico-sm')}</button>` : ''}
+                  <button type="button" class="v49-ico-btn is-teal" data-adm="reset_password" data-tid="${t.id}" title="Đặt lại &amp; hiện Mã PIN">${NP.icon('key', 'ico-sm')}</button>
+                  ${t.approval_status === 'approved' ? `<button type="button" class="v49-ico-btn ${t.is_active ? 'is-amber' : 'is-green'}" data-adm="${t.is_active ? 'lock' : 'unlock'}" data-tid="${t.id}" title="${t.is_active ? 'Khóa tài khoản' : 'Mở khóa tài khoản'}">${NP.icon(t.is_active ? 'lock' : 'unlock', 'ico-sm')}</button>` : ''}
+                  <button type="button" class="v49-ico-btn is-red" data-adm="delete" data-tid="${t.id}" title="Xóa tài khoản">${NP.icon('trash', 'ico-sm')}</button>
+                </div>`;
+
+            return `<tr class="${!t.is_active || t.approval_status === 'rejected' ? 'row-locked' : ''}">
+              <td>
+                <div style="font-weight:800; color:var(--text-main);">${NP.esc(t.full_name)}</div>
+                <div style="font-size:11.8px; color:var(--text-sub);">${NP.esc(t.school_name || '')}</div>
+              </td>
+              <td style="font-size:12.5px;">
+                <div class="code-mono">${NP.esc(t.email || t.username)}</div>
+                <div style="color:var(--text-muted);">${NP.esc(t.phone || '—')}</div>
+              </td>
+              <td style="font-size:12px;">
+                <div>${roleBadge}</div>
+                <div style="color:var(--text-sub); margin-top:3px;">${t.class_count} lớp • ${t.student_count} HS • ${t.exam_count} đề</div>
+              </td>
+              <td>${pinHtml}</td>
+              <td style="text-align:center;">${stDot}</td>
+              <td style="text-align:right;">${actionBtns}</td>
             </tr>`;
           }).join('')}</tbody>
         </table></div></div>`;
 
       document.getElementById('btn-adm-ref').onclick = () => renderAdminTeachersView(container);
+
+      container.querySelectorAll('[data-copy-pin]').forEach((b) => {
+        b.onclick = async () => {
+          const val = b.dataset.copyPin;
+          try { await navigator.clipboard.writeText(val); NP.toast(`Đã sao chép mã PIN: ${val}`, 'success'); }
+          catch (e) { NP.toast(`Mã PIN: ${val}`, 'info'); }
+        };
+      });
+      container.querySelectorAll('[data-pin-act]').forEach((b) => {
+        b.onclick = () => {
+          const tObj = list.find((x) => x.id === b.dataset.tid);
+          if (!tObj) return;
+          if (b.dataset.pinAct === 'note') openAdminEditPinNoteModal(tObj, () => renderAdminTeachersView(container));
+          else openAdminResetTeacherPinModal(tObj, () => renderAdminTeachersView(container));
+        };
+      });
+
       container.querySelectorAll('[data-adm]').forEach((b) => {
         b.onclick = async () => {
-          const act = b.dataset.adm, tid = b.dataset.tid; let val = null;
-          if (act === 'reset_password') { val = prompt(`Mật khẩu mới (≥8 ký tự) cho ${b.dataset.name}:`, 'GiaoVien@2026'); if (!val) return; }
-          else if (act === 'delete' && !confirm(`Xóa vĩnh viễn giáo viên ${b.dataset.name} và toàn bộ dữ liệu của họ?`)) return;
+          const act = b.dataset.adm, tid = b.dataset.tid;
+          const tObj = list.find((x) => x.id === tid);
+          if (!tObj) return;
+          if (act === 'self_cpw') return openChangePasswordModal(false);
+          if (act === 'self_note') return openAdminEditPinNoteModal(tObj, () => renderAdminTeachersView(container));
+          if (act === 'reset_password') return openAdminResetTeacherPinModal(tObj, () => renderAdminTeachersView(container));
+          if (act === 'delete' && !confirm(`Xóa vĩnh viễn giáo viên ${tObj.full_name} và toàn bộ dữ liệu của họ?`)) return;
+          if (act === 'lock' && !confirm(`Khóa tài khoản giáo viên ${tObj.full_name}?`)) return;
           try {
-            const res = await NP.rpc('rpc_admin_manage_teacher', { p_token: state.session.token, p_teacher_id: tid, p_action: act, p_value: val });
-            NP.toast(res.message, 'success'); renderAdminTeachersView(container);
+            const res = await NP.rpc('rpc_admin_manage_teacher', { p_token: state.session.token, p_teacher_id: tid, p_action: act, p_value: null });
+            NP.toast(res.message || 'Đã cập nhật.', 'success');
+            renderAdminTeachersView(container);
           } catch (err) { NP.toast(err.message, 'error'); }
         };
       });
@@ -1110,7 +1340,7 @@
       try {
         await NP.rpc('rpc_teacher_update_profile', { p_token: state.session.token, p_payload: p });
         Object.assign(state.session.user, p); NP.setSession(state.session);
-        NP.toast('Đã lưu cấu hình!', 'success'); renderTeacherShell();
+        NP.toast('Đã lưu cấu hình!', 'success'); renderTeacherShell(true);
       } catch (err) { NP.toast(err.message, 'error'); }
     };
     document.getElementById('btn-save-prof').onclick = saveP;

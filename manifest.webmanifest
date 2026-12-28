@@ -12,13 +12,13 @@
   "lang": "vi",
   "icons": [
     {
-      "src": "./logo.png?v=4.7",
+      "src": "./logo.png?v=4.9",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./logo.png?v=4.7",
+      "src": "./logo.png?v=4.9",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
