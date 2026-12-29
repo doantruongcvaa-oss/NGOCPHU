@@ -11,7 +11,7 @@
 // =====================================================================
 
 (function () {
-  if (window.NP_V35_EXCEL && window.NP_V35_EXCEL.__loaded && window.NP_V35_EXCEL.version === 'V5.3') return;
+  if (window.NP_V35_EXCEL && window.NP_V35_EXCEL.__loaded && window.NP_V35_EXCEL.version === 'V5.4') return;
 
   function escXml(s) {
     return String(s == null ? '' : s)
@@ -576,7 +576,7 @@
         const st = session?.structure_config || {};
         const mx = NP?.OMR?.calcMaxScores?.(st);
         const anyP4 = results.some((r) => Number(r.score_p4 || 0) > 0);
-        const gm = st.grading_mode || 'auto';
+        const gm = st.grading_mode || 'tn_only';
         const includeEssay = mx?.hasEssay ? (gm === 'with_essay' ? true : (gm === 'tn_only' ? false : anyP4)) : false;
         return { maxTN: mx?.maxTN || 10, maxAll: mx?.maxAll || 10, hasEssay: !!mx?.hasEssay, includeEssay, activeMax: mx?.hasEssay ? (includeEssay ? mx.maxAll : mx.maxTN) : (mx?.maxAll || 10) };
       })();
@@ -723,7 +723,7 @@
 
   window.NP_V35_EXCEL = {
     __loaded: true,
-    version: 'V5.3',
+    version: 'V5.4',
     exportOmrAnalyticsExcel,
     exportOnlineAnalyticsExcel
   };

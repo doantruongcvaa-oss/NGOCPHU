@@ -15,6 +15,8 @@
     loginTab: 'student',
     teacherTab: 'home',
     homeGuideCollapsed: localStorage.getItem('np_v53_guide_collapsed') === '1',
+    studentsSubTab: 'list',
+    studentPortalTab: 'exams',
     sidebarCollapsed: localStorage.getItem(NP.CONFIG.SIDEBAR_PREF_KEY) === '1',
     mobileSidebarOpen: false,
     classes: [],
@@ -934,16 +936,20 @@
               <span class="v53-tile-ico">${NP.icon('users', 'ico-lg')}</span>
               <span class="v53-tile-arr">→</span>
             </div>
-            <div class="v53-tile-title">4. Lớp học &amp; Học sinh</div>
+            <div class="v53-tile-title">4. Lớp học &amp; Sổ điểm</div>
             <div class="v53-tile-desc">${myClassesCount ? `${myClassesCount} lớp dạy • ${activeStudents.length} HS • Quản lý SBD &amp; mật khẩu` : 'Xem danh sách lớp dạy, SBD 8 số và quản lý tài khoản học sinh'}</div>
           </button>
         </div>
 
         <div class="v53-sec-label is-sub">Tiện ích &amp; Quản trị</div>
         <div class="v53-sub-grid">
+          <button type="button" class="v53-sub-tile" id="btn-home-go-gradebook">
+            <span class="v53-sub-ico">${NP.icon('chart', 'ico-sm')}</span>
+            <div><strong>Sổ điểm Dòng thời gian</strong><span>Theo dõi tiến bộ &amp; nhận xét TT 22</span></div>
+          </button>
           <button type="button" class="v53-sub-tile" data-home-go="monitor">
             <span class="v53-sub-ico">${NP.icon('chart', 'ico-sm')}</span>
-            <div><strong>Thống kê &amp; Điểm số</strong><span>Giám thị phòng thi &amp; bảng điểm</span></div>
+            <div><strong>Giám thị &amp; Phòng thi</strong><span>Theo dõi thi trực tuyến &amp; bảng điểm</span></div>
           </button>
           <button type="button" class="v53-sub-tile" data-home-go="cleanup">
             <span class="v53-sub-ico">${NP.icon('cleanup', 'ico-sm')}</span>
@@ -1024,6 +1030,9 @@
       syncCard.onclick = triggerRoster;
       syncCard.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); triggerRoster(); } };
     }
+
+    const bGbHome = document.getElementById('btn-home-go-gradebook');
+    if (bGbHome) bGbHome.onclick = () => { state.studentsSubTab = 'gradebook'; openTab('students'); };
 
     container.querySelectorAll('[data-home-go]').forEach((btn) => {
       btn.onclick = () => {
@@ -1326,11 +1335,58 @@
     const withSbd = active.filter((s) => !!getStudentSbd(s)).length;
     const changed = active.filter((s) => !s.is_default_password).length;
     const locked = active.filter((s) => s.is_locked).length;
+    const isGb = state.studentsSubTab === 'gradebook';
+
+    const tabsHtml = `
+      <div class="v54-mode-tabs">
+        <button type="button" class="v54-mtab ${!isGb ? 'active' : ''}" data-stu-subtab="list">
+          ${NP.icon('users', 'ico-sm')} <span>1. Danh sách &amp; Tài khoản</span>
+        </button>
+        <button type="button" class="v54-mtab ${isGb ? 'active' : ''}" data-stu-subtab="gradebook">
+          ${NP.icon('chart', 'ico-sm')} <span>2. Sổ điểm &amp; Tiến bộ (Dòng thời gian)</span>
+        </button>
+      </div>`;
+
+    if (isGb) {
+      container.innerHTML = `
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Sổ điểm Dòng thời gian &amp; Tiến bộ</h1>
+            <p class="page-sub">Hợp nhất tự động điểm Kiểm tra trực tuyến + Phiếu OMR • Nhận xét tâm lý theo Thông tư 22.</p>
+          </div>
+          <div class="toolbar-right">
+            ${NP.Roster ? `<button class="btn btn-outline btn-sm" id="btn-school-roster">${NP.icon('cloudCheck', 'ico-sm')} Danh bạ trường</button>` : ''}
+          </div>
+        </div>
+        ${tabsHtml}
+        <div id="v54-gradebook-mount"></div>`;
+
+      container.querySelectorAll('[data-stu-subtab]').forEach((b) => {
+        b.onclick = () => {
+          state.studentsSubTab = b.dataset.stuSubtab;
+          renderStudentManager(container);
+        };
+      });
+      const rBtn = document.getElementById('btn-school-roster');
+      if (rBtn && NP.Roster) {
+        rBtn.onclick = () => NP.Roster.openSchoolRosterModal(async () => {
+          await loadTeacherStudentsData();
+          renderStudentManager(document.getElementById('teacher-main'));
+        });
+      }
+      const mount = document.getElementById('v54-gradebook-mount');
+      if (NP.Modules.gradebook?.render) {
+        NP.Modules.gradebook.render(mount, state.selectedClassId);
+      } else {
+        mount.innerHTML = `<div class="card"><div class="empty-state"><h3>Đang tải mô-đun Sổ điểm...</h3><p>Hãy tải lại trang nếu tệp <code>module-gradebook.js</code> chưa nạp kịp.</p></div></div>`;
+      }
+      return;
+    }
 
     container.innerHTML = `
       <div class="page-header">
         <div>
-          <h1 class="page-title">Danh sách Học sinh</h1>
+          <h1 class="page-title">Lớp học &amp; Học sinh</h1>
           <p class="page-sub" id="stu-page-sub"></p>
         </div>
         <div class="toolbar-right">
@@ -1340,6 +1396,7 @@
           <button class="btn btn-outline btn-sm" id="btn-add-student">${NP.icon('plus', 'ico-sm')} Thêm HS</button>
         </div>
       </div>
+      ${tabsHtml}
 
       <div class="stats-grid">
         <div class="stat-card"><div class="stat-ico teal">${NP.icon('users', 'ico-lg')}</div><div><div class="stat-num">${active.length}</div><div class="stat-label">Học sinh hoạt động</div></div></div>
@@ -1367,6 +1424,9 @@
         <div class="table-wrap"><table class="data-table"><thead><tr><th style="width:48px;">STT</th><th>Mã vnEdu</th><th>SBD (8 số)</th><th>Họ và tên</th><th>Lớp</th><th>Ngày sinh</th><th>Mã PIN</th><th style="text-align:center; width:76px;">Trạng thái</th><th style="text-align:right;">Thao tác</th></tr></thead><tbody id="stu-table-body"></tbody></table></div>
       </div>`;
 
+    container.querySelectorAll('[data-stu-subtab]').forEach((b) => {
+      b.onclick = () => { state.studentsSubTab = b.dataset.stuSubtab; renderStudentManager(container); };
+    });
     renderGradeZoneInPlace();
     renderStudentTableRows();
 
@@ -1990,12 +2050,30 @@
 
   function renderStudentShell() {
     const app = document.getElementById('app'), u = state.session.user;
+    const isProg = state.studentPortalTab === 'progress';
+
+    const examsBodyHtml = !state.studentExams.length
+      ? `<div class="card"><div class="empty-state"><div class="empty-ico">${NP.icon('fileText', 'ico-lg')}</div><h3>Chưa có bài kiểm tra trực tuyến nào đang mở</h3><p>Khi giáo viên giao đề cho lớp <strong>${NP.esc(u.class_code)}</strong>, bài kiểm tra sẽ hiển thị tại đây. Em có thể chuyển sang tab <strong>Điểm số &amp; Tiến bộ</strong> để xem điểm phiếu trắc nghiệm và các kỳ trước.</p><button class="btn btn-soft btn-sm" id="btn-ref-stu">Tải lại</button></div></div>`
+      : `<div class="exam-card-grid">${state.studentExams.map((ex) => {
+          const st = ex.time_state === 'upcoming' ? `<span class="badge badge-warm">Chưa tới giờ</span>` : ex.time_state === 'closed' ? `<span class="badge badge-gray">Đã khóa</span>` : `<span class="badge badge-success">Đang mở</span>`;
+          const att = ex.latest_attempt;
+          return `<div class="exam-card">
+            <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;"><span class="badge badge-teal">${NP.esc(ex.subject)} • Khối ${ex.grade}</span>${st}</div>
+            <div><h3 style="font-size:15.5px; font-weight:800; margin-bottom:4px;">${NP.esc(ex.title)}</h3><div style="font-size:12.5px; color:var(--text-sub);">${ex.question_count} câu • ${ex.duration_minutes > 0 ? ex.duration_minutes + ' phút' : 'Tự do'}${ex.exam_mode === 'one_by_one_locked' ? ' • <strong style="color:var(--accent-warm-text);">Từng câu 1 chiều</strong>' : ''}</div></div>
+            <div style="font-size:12px; color:var(--text-muted); border-top:1px dashed var(--border); padding-top:8px;"><div>Mở: <strong>${NP.fmtDateTime(ex.starts_at)}</strong></div><div>Khóa: <strong>${NP.fmtDateTime(ex.ends_at)}</strong></div></div>
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:auto; flex-wrap:wrap;">
+              ${att && att.can_view_score && att.total_score !== null ? `<span class="badge badge-teal">Điểm: <strong>${att.total_score}/10</strong></span>` : att && att.status !== 'in_progress' ? `<span class="badge badge-warm">Chờ công bố</span>` : `<span style="font-size:12px; color:var(--text-muted);">Lượt: ${ex.attempt_count}/${ex.max_attempts || '∞'}</span>`}
+              <button class="btn btn-primary btn-sm" data-open-exam="${NP.esc(ex.short_code)}">${NP.icon('play', 'ico-sm')} ${att?.status === 'in_progress' ? 'Làm tiếp' : 'Mở đề'}</button>
+            </div>
+          </div>`;
+        }).join('')}</div>`;
+
     app.innerHTML = `
       <div class="app-layout">
         <header class="topbar no-print">
           <div class="topbar-left">
             <div class="topbar-logo">${NP.icon('logo')}</div>
-            <div class="topbar-brand-text"><div class="topbar-title brand-wordmark">${NP.CONFIG.APP_NAME}</div><div class="topbar-subtitle">Kiểm tra trực tuyến • Lớp ${NP.esc(u.class_code)}</div></div>
+            <div class="topbar-brand-text"><div class="topbar-title brand-wordmark">${NP.CONFIG.APP_NAME}</div><div class="topbar-subtitle">Cổng Học sinh • Lớp ${NP.esc(u.class_code)}</div></div>
           </div>
           <div class="topbar-right">
             <div class="user-pill"><div class="user-avatar">${NP.initials(u.full_name)}</div><div class="user-meta"><strong>${NP.esc(u.full_name)}</strong><span>${NP.esc(u.class_code)} • ${NP.esc(u.vnedu_code)}</span></div></div>
@@ -2004,27 +2082,28 @@
           </div>
         </header>
         <main class="main-content" id="student-main">
-          ${u.is_default_password ? `<div class="info-banner warm" style="align-items:center; justify-content:space-between; flex-wrap:wrap;"><div style="display:flex; gap:8px; align-items:center; flex:1; min-width:200px;">${NP.icon('shield', 'ico-sm')}<div><strong>Bảo mật:</strong> Đổi sang mật khẩu mạnh để bảo vệ bài thi của em.</div></div><button class="btn btn-warm btn-sm" id="btn-banner-cpw">Đổi ngay</button></div>` : ''}
+          ${u.is_default_password ? `<div class="info-banner warm" style="align-items:center; justify-content:space-between; flex-wrap:wrap;"><div style="display:flex; gap:8px; align-items:center; flex:1; min-width:200px;">${NP.icon('shield', 'ico-sm')}<div><strong>Bảo mật:</strong> Đổi sang mật khẩu mạnh để bảo vệ bài thi &amp; điểm số của em.</div></div><button class="btn btn-warm btn-sm" id="btn-banner-cpw">Đổi ngay</button></div>` : ''}
           <div class="page-header">
-            <div><h1 class="page-title">Xin chào, ${NP.esc(u.full_name)}!</h1><p class="page-sub">Lớp <strong>${NP.esc(u.class_code)}</strong> • STT: <strong>${u.order_index}</strong> • Mã vnEdu: <span class="code-mono">${NP.esc(u.vnedu_code)}</span>${u.exam_sbd ? ` • SBD: <span class="code-mono">${NP.esc(u.exam_sbd)}</span>` : ''}</p></div>
+            <div>
+              <h1 class="page-title">Xin chào, ${NP.esc(u.full_name)}!</h1>
+              <p class="page-sub">Lớp <strong>${NP.esc(u.class_code)}</strong> • STT: <strong>${u.order_index}</strong> • Mã vnEdu: <span class="code-mono">${NP.esc(u.vnedu_code)}</span>${u.exam_sbd ? ` • SBD: <span class="code-mono">${NP.esc(u.exam_sbd)}</span>` : ''}</p>
+            </div>
             <div class="toolbar-right" style="width:100%; max-width:340px;">
               <div class="input-with-icon" style="flex:1;"><span class="left-ico">${NP.icon('qr', 'ico-sm')}</span><input id="quick-exam-code" class="form-control has-left" placeholder="Nhập mã đề thi..." /></div>
               <button class="btn btn-primary btn-sm" id="btn-join-code">${NP.icon('play', 'ico-sm')} Vào đề</button>
             </div>
           </div>
-          ${!state.studentExams.length ? `<div class="card"><div class="empty-state"><div class="empty-ico">${NP.icon('fileText', 'ico-lg')}</div><h3>Chưa có bài kiểm tra nào đang mở</h3><p>Khi giáo viên giao đề cho lớp <strong>${NP.esc(u.class_code)}</strong>, bài kiểm tra sẽ hiển thị tại đây.</p><button class="btn btn-soft btn-sm" id="btn-ref-stu">Tải lại</button></div></div>` : `<div class="exam-card-grid">${state.studentExams.map((ex) => {
-            const st = ex.time_state === 'upcoming' ? `<span class="badge badge-warm">Chưa tới giờ</span>` : ex.time_state === 'closed' ? `<span class="badge badge-gray">Đã khóa</span>` : `<span class="badge badge-success">Đang mở</span>`;
-            const att = ex.latest_attempt;
-            return `<div class="exam-card">
-              <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;"><span class="badge badge-teal">${NP.esc(ex.subject)} • Khối ${ex.grade}</span>${st}</div>
-              <div><h3 style="font-size:15.5px; font-weight:800; margin-bottom:4px;">${NP.esc(ex.title)}</h3><div style="font-size:12.5px; color:var(--text-sub);">${ex.question_count} câu • ${ex.duration_minutes > 0 ? ex.duration_minutes + ' phút' : 'Tự do'}${ex.exam_mode === 'one_by_one_locked' ? ' • <strong style="color:var(--accent-warm-text);">Từng câu 1 chiều</strong>' : ''}</div></div>
-              <div style="font-size:12px; color:var(--text-muted); border-top:1px dashed var(--border); padding-top:8px;"><div>Mở: <strong>${NP.fmtDateTime(ex.starts_at)}</strong></div><div>Khóa: <strong>${NP.fmtDateTime(ex.ends_at)}</strong></div></div>
-              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:auto; flex-wrap:wrap;">
-                ${att && att.can_view_score && att.total_score !== null ? `<span class="badge badge-teal">Điểm: <strong>${att.total_score}/10</strong></span>` : att && att.status !== 'in_progress' ? `<span class="badge badge-warm">Chờ công bố</span>` : `<span style="font-size:12px; color:var(--text-muted);">Lượt: ${ex.attempt_count}/${ex.max_attempts || '∞'}</span>`}
-                <button class="btn btn-primary btn-sm" data-open-exam="${NP.esc(ex.short_code)}">${NP.icon('play', 'ico-sm')} ${att?.status === 'in_progress' ? 'Làm tiếp' : 'Mở đề'}</button>
-              </div>
-            </div>`;
-          }).join('')}</div>`}
+
+          <div class="v54-mode-tabs">
+            <button type="button" class="v54-mtab ${!isProg ? 'active' : ''}" data-sp-tab="exams">
+              ${NP.icon('fileText', 'ico-sm')} <span>Phòng thi trực tuyến (${state.studentExams.length})</span>
+            </button>
+            <button type="button" class="v54-mtab ${isProg ? 'active' : ''}" data-sp-tab="progress">
+              ${NP.icon('chart', 'ico-sm')} <span>Điểm số &amp; Tiến bộ của em</span>
+            </button>
+          </div>
+
+          <div id="v54-student-body">${isProg ? '' : examsBodyHtml}</div>
         </main>
       </div>`;
 
@@ -2034,6 +2113,22 @@
     const rf = document.getElementById('btn-ref-stu'); if (rf) rf.onclick = async () => { await loadStudentExams(); renderStudentShell(); };
     document.getElementById('btn-join-code').onclick = () => { const c = document.getElementById('quick-exam-code').value.trim(); if (c) NP.openStudentExamLobby(c); else NP.toast('Nhập mã đề thi.', 'warn'); };
     app.querySelectorAll('[data-open-exam]').forEach((b) => { b.onclick = () => NP.openStudentExamLobby(b.dataset.openExam); });
+
+    app.querySelectorAll('[data-sp-tab]').forEach((b) => {
+      b.onclick = () => {
+        state.studentPortalTab = b.dataset.spTab;
+        renderStudentShell();
+      };
+    });
+
+    if (isProg) {
+      const slot = document.getElementById('v54-student-body');
+      if (NP.Modules.studentHub?.render) {
+        NP.Modules.studentHub.render(slot);
+      } else {
+        slot.innerHTML = `<div class="card"><div class="empty-state"><h3>Đang tải Hồ sơ điểm số...</h3><p>Em hãy tải lại trang để cập nhật giao diện mới.</p></div></div>`;
+      }
+    }
   }
   NP.renderStudentShell = renderStudentShell;
 

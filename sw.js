@@ -1,30 +1,32 @@
 // NGỌC PHÚ PHYSICS — v5.1 Pro: sw.js (Cache-First Siêu Tốc + Tự Báo Cập Nhật)
-const CACHE_NAME = 'np-physics-V53';
+const CACHE_NAME = 'np-physics-V54';
 const CORE_ASSETS = [
   './',
   './index.html',
   './styles.css?v=5.1',
-  './v35-ui.css?v=5.3',
+  './v35-ui.css?v=5.4',
   './logo.png?v=5.1',
   './manifest.webmanifest?v=5.1',
-  './app-core.js?v=5.3',
-  './v35-ui.js?v=5.3',
+  './app-core.js?v=5.4',
+  './v35-ui.js?v=5.4',
   './roster-hybrid.js?v=5.1',
   './docx-parser.js?v=5.1',
   './module-exams.js?v=5.3',
   './module-take-exam.js?v=5.1',
-  './module-monitor.js?v=5.1',
+  './module-monitor.js?v=5.4',
   './omr-sheet-cv1239.js?v=5.1',
   './module-shuffler.js?v=5.1',
   './omr-engine.js?v=5.2',
   './omr-cam-export.js?v=5.2',
-  './module-omr.js?v=5.3',
+  './module-omr.js?v=5.4',
+  './module-gradebook.js?v=5.4',
+  './module-student-hub.js?v=5.4',
   './voice-assistant.js?v=5.1',
   './v35-exam-patch.js?v=5.1',
   './v35-export-work.js?v=5.1',
   './v35-docx-exam.js?v=5.1',
   './v35-docx-key.js?v=5.1',
-  './v35-excel-analytics.js?v=5.3'
+  './v35-excel-analytics.js?v=5.4'
 ];
 
 self.addEventListener('install', (event) => {

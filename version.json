@@ -1,6 +1,6 @@
 {
-  "version": "V5.3",
-  "build": 530,
+  "version": "V5.4",
+  "build": 540,
   "released_at": "2026-12-30",
-  "notes": "V5.3 Pro: Trang chủ dạng lưới + Ô Đồng bộ chạy sáng + Hướng dẫn 4 khung, Bottom Dock 5 nút biến hình theo ngữ cảnh, Danh bạ chia lô chống timeout & gỡ lớp, Kho đề gọn + Mẫu Word/PDF, Lọc lớp/Tích chọn/Xóa nhanh OMR & Tự luận linh động"
+  "notes": "V5.4 Pro: Sổ điểm Dòng thời gian Lớp học (Online + OMR) + Sparkline tiến bộ + Nhận xét tâm lý TT 22, Cổng 1.045 Học sinh đa môn (Biểu đồ tiến bộ + xem ảnh 7 ngày & dữ liệu số vĩnh viễn), mặc định thang thống kê Chỉ tính phần Trắc nghiệm"
 }

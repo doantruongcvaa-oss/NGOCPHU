@@ -203,7 +203,7 @@
     };
     const hasEssay = mx.maxTN > 0 && mx.maxTN < 9.95 && mx.maxP4 > 0.05;
     const anyP4 = (results || []).some((r) => Number(r.score_p4 || 0) > 0);
-    const gradingMode = st.grading_mode || 'auto'; // 'auto' | 'tn_only' | 'with_essay'
+    const gradingMode = st.grading_mode || 'tn_only'; // Mặc định: 'tn_only' (Chỉ tính phần Trắc nghiệm)
     let includeEssay = false;
     if (hasEssay) {
       if (gradingMode === 'with_essay') includeEssay = true;
@@ -251,7 +251,7 @@
       p1_count: 12, p1_pts: 0.25,
       p2_count: 2, p2_scale: [0.1, 0.25, 0.5, 1.0],
       p3_count: 4, p3_pts: 0.5,
-      p4_max: 3.0, scan_sbd: true, id_mode: 'auto'
+      p4_max: 3.0, scan_sbd: true, id_mode: 'auto', grading_mode: 'tn_only'
     };
   }
 
@@ -1085,7 +1085,7 @@
               parts: ['I', 'II', 'III', 'IV'], p1_count: p1c, p1_pts: p1p, p2_count: p2c,
               p2_scale: [Number(document.getElementById('ns-tf1').value) || 0.1, Number(document.getElementById('ns-tf2').value) || 0.25, Number(document.getElementById('ns-tf3').value) || 0.5, tf4],
               p3_count: p3c, p3_pts: p3p, p4_max: Math.max(0, Math.round((10 - (p1c * p1p + p2c * tf4 + p3c * p3p)) * 100) / 100),
-              scan_sbd: true, id_mode: idMode, grading_mode: document.getElementById('oc-gmode')?.value || 'auto'
+              scan_sbd: true, id_mode: idMode, grading_mode: 'tn_only'
             },
             answer_keys: answerKeys
           }
@@ -2202,9 +2202,9 @@
         <div class="form-group">
           <label class="form-label">Chế độ thang điểm Thống kê &amp; Xuất Excel</label>
           <select id="oc-gmode" class="form-control">
-            <option value="auto" ${(st.grading_mode || 'auto') === 'auto' ? 'selected' : ''}>Tự động (Chưa nhập Tự luận → lấy thang TN; Có nhập Tự luận → lấy thang Tổng)</option>
-            <option value="tn_only" ${st.grading_mode === 'tn_only' ? 'selected' : ''}>Chỉ tính phần Trắc nghiệm (Thống kê &amp; Excel theo thang tối đa TN, VD: /7đ)</option>
+            <option value="tn_only" ${(st.grading_mode || 'tn_only') === 'tn_only' ? 'selected' : ''}>Chỉ tính phần Trắc nghiệm (Mặc định — Thống kê &amp; Excel theo thang tối đa TN, VD: /7đ)</option>
             <option value="with_essay" ${st.grading_mode === 'with_essay' ? 'selected' : ''}>Tính tổng Trắc nghiệm + Tự luận (Thống kê &amp; Excel theo thang Tổng, VD: /10đ)</option>
+            <option value="auto" ${st.grading_mode === 'auto' ? 'selected' : ''}>Tự động (Chưa nhập Tự luận → thang TN; Có nhập Tự luận → thang Tổng)</option>
           </select>
         </div>
         <div class="form-group"><label class="form-label">Link Google Drive đáp án Tự luận</label><input id="oc-drive" class="form-control" type="url" value="${NP.esc(s.essay_key_drive_url || '')}" placeholder="https://drive.google.com/..." /></div>
@@ -2249,7 +2249,7 @@
           parts: ['I', 'II', 'III', 'IV'], p1_count: p1c, p1_pts: p1p, p2_count: p2c,
           p2_scale: [Number(document.getElementById('oc-tf1').value) || 0.1, Number(document.getElementById('oc-tf2').value) || 0.25, Number(document.getElementById('oc-tf3').value) || 0.5, tf4],
           p3_count: p3c, p3_pts: p3p, p4_max: Math.max(0, Math.round((10 - (p1c * p1p + p2c * tf4 + p3c * p3p)) * 100) / 100),
-          scan_sbd: true, id_mode: idMode
+          scan_sbd: true, id_mode: idMode, grading_mode: document.getElementById('oc-gmode')?.value || 'tn_only'
         }
       };
       try {

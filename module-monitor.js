@@ -840,5 +840,5 @@
     };
   }
 
-  NP.Modules.monitor = { render };
+  NP.Modules.monitor = { render, openAttemptDetailModal };
 })();
