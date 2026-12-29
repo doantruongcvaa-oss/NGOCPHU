@@ -13,7 +13,8 @@
   const state = {
     session: null,
     loginTab: 'student',
-    teacherTab: 'students',
+    teacherTab: 'home',
+    homeGuideCollapsed: localStorage.getItem('np_v53_guide_collapsed') === '1',
     sidebarCollapsed: localStorage.getItem(NP.CONFIG.SIDEBAR_PREF_KEY) === '1',
     mobileSidebarOpen: false,
     classes: [],
@@ -429,8 +430,10 @@
     if (!main) return;
     NP.setGhostFooterActions('');
     main.classList.remove('v49-pane-fade');
+    try { window.dispatchEvent(new CustomEvent('np:tab-changed', { detail: { tab: state.teacherTab } })); } catch (e) {}
 
-    if (state.teacherTab === 'students') renderStudentManager(main);
+    if (state.teacherTab === 'home') renderTeacherHome(main);
+    else if (state.teacherTab === 'students') renderStudentManager(main);
     else if (state.teacherTab === 'exams') NP.Modules.exams?.render ? NP.Modules.exams.render(main) : renderPending(main, 'fileText', 'Kho đề & Soạn đề', 'Chưa tải được module-exams.js.');
     else if (state.teacherTab === 'shuffler') NP.Modules.shuffler?.render ? NP.Modules.shuffler.render(main) : renderPending(main, 'shuffle', 'Đảo đề trực tuyến & Phiếu CV 1239', 'Chưa tải được module-shuffler.js.');
     else if (state.teacherTab === 'omr') NP.Modules.omr?.render ? NP.Modules.omr.render(main) : renderPending(main, 'camera', 'Chấm phiếu Camera OMR', 'Chưa tải được module-omr.js.');
@@ -450,6 +453,7 @@
     const isAdmin = u.teacher_role === 'super_admin';
 
     // Giữ nguyên khung Topbar + QuickStrip + Sidebar -> chỉ thay nội dung trong #teacher-main tại chỗ (0% nhảy trang!)
+    installV53RosterModal();
     if (!forceFull && document.getElementById('teacher-main') && document.getElementById('teacher-sidebar')) {
       mountTeacherTabContent();
       return;
@@ -480,6 +484,7 @@
         <div class="workspace">
           <aside class="sidebar no-print ${state.sidebarCollapsed ? 'collapsed' : ''} ${state.mobileSidebarOpen ? 'open' : ''}" id="teacher-sidebar">
             <div class="nav-section-label">Nghiệp vụ chính</div>
+            <button class="nav-item ${state.teacherTab === 'home' ? 'active' : ''}" data-tab="home" title="Trang chủ">${NP.icon('home')} <span class="nav-label">Trang chủ</span></button>
             <button class="nav-item ${state.teacherTab === 'students' ? 'active' : ''}" data-tab="students" title="Quản lý học sinh">${NP.icon('users')} <span class="nav-label">Quản lý học sinh</span></button>
             <button class="nav-item ${state.teacherTab === 'exams' ? 'active' : ''}" data-tab="exams" title="Kiểm tra trực tuyến">${NP.icon('fileText')} <span class="nav-label">Kiểm tra trực tuyến</span></button>
             <button class="nav-item ${state.teacherTab === 'shuffler' ? 'active' : ''}" data-tab="shuffler" title="Đảo đề trực tuyến & Phiếu CV 1239">${NP.icon('shuffle')} <span class="nav-label">Đảo đề trực tuyến</span></button>
@@ -763,11 +768,59 @@
       xBtn.onclick = (e) => {
         e.stopPropagation();
         const cid = xBtn.dataset.hideCid;
-        if (!state.hiddenClassIds.includes(cid)) state.hiddenClassIds.push(cid);
-        if (state.selectedClassId === cid) state.selectedClassId = 'all';
-        saveHiddenClassIds();
-        renderGradeZoneInPlace();
-        renderStudentTableRows();
+        const clsObj = (state.classes || []).find((x) => x.id === cid);
+        const clsCode = clsObj ? clsObj.code : '';
+        NP.openModal({
+          title: `Quản lý lớp ${clsCode}`,
+          icon: 'users',
+          size: 'sm',
+          bodyHtml: `
+            <div style="font-size:13px; color:var(--text-sub); margin-bottom:12px; line-height:1.5;">
+              Thầy/cô muốn xử lý <strong>Lớp ${NP.esc(clsCode)}</strong> (${clsObj ? clsObj.active_count : 0} HS) như thế nào?
+            </div>
+            <div style="display:flex; flex-direction:column; gap:8px;">
+              <button type="button" class="btn btn-soft btn-block" id="btn-cls-act-hide" style="justify-content:flex-start;">
+                ${NP.icon('eyeOff', 'ico-sm')} <span><strong>Ẩn tạm trên máy này</strong> (Vẫn giữ dữ liệu, mở lại 1 chạm)</span>
+              </button>
+              <button type="button" class="btn btn-danger-soft btn-block" id="btn-cls-act-remove" style="justify-content:flex-start;">
+                ${NP.icon('trash', 'ico-sm')} <span><strong>Ngừng đồng bộ &amp; Xóa khỏi tài khoản</strong> (Chọn lại được trong Danh bạ trường)</span>
+              </button>
+            </div>`,
+          footerHtml: `<button type="button" class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Hủy</button>`
+        });
+        document.getElementById('btn-cls-act-hide').onclick = () => {
+          NP.closeModal();
+          if (!state.hiddenClassIds.includes(cid)) state.hiddenClassIds.push(cid);
+          if (state.selectedClassId === cid) state.selectedClassId = 'all';
+          saveHiddenClassIds();
+          renderGradeZoneInPlace();
+          renderStudentTableRows();
+          NP.toast(`Đã ẩn tạm lớp ${clsCode} trên thiết bị này.`, 'info');
+        };
+        document.getElementById('btn-cls-act-remove').onclick = async () => {
+          if (!confirm(`Ngừng đồng bộ và xóa hẳn Lớp ${clsCode} khỏi danh sách lớp dạy của thầy/cô?\n(Danh bạ gốc toàn trường vẫn giữ nguyên, sau này cần có thể chọn lấy lại).`)) return;
+          const btn = document.getElementById('btn-cls-act-remove');
+          btn.disabled = true;
+          btn.innerHTML = `<span class="spinner-sm"></span> Đang gỡ lớp ${NP.esc(clsCode)}...`;
+          try {
+            const res = await NP.rpc('rpc_teacher_remove_class', {
+              p_token: state.session.token,
+              p_class_id: cid,
+              p_class_code: clsCode
+            }, 12000);
+            state.hiddenClassIds = (state.hiddenClassIds || []).filter((x) => x !== cid);
+            if (state.selectedClassId === cid) state.selectedClassId = 'all';
+            saveHiddenClassIds();
+            NP.closeModal();
+            NP.toast(res.message || `Đã gỡ lớp ${clsCode} khỏi tài khoản!`, 'success');
+            await loadTeacherStudentsData();
+            renderStudentManager(document.getElementById('teacher-main'));
+          } catch (err) {
+            NP.toast(err.message || 'Chưa cài hàm gỡ lớp trên Supabase — hãy chạy tệp SQL V5.3 trước nhé!', 'error');
+            btn.disabled = false;
+            btn.innerHTML = `${NP.icon('trash', 'ico-sm')} Ngừng đồng bộ &amp; Xóa khỏi tài khoản`;
+          }
+        };
       };
     });
 
@@ -791,6 +844,481 @@
         renderStudentTableRows();
       };
     });
+  }
+
+  // ===================================================================
+  // V5.3 PRO: TRANG CHỦ DẠNG LƯỚI PHÂN TẦNG + HƯỚNG DẪN 4 KHUNG
+  // ===================================================================
+  function renderTeacherHome(container) {
+    const u = state.session.user || {};
+    const isAdmin = u.teacher_role === 'super_admin';
+    const activeStudents = (state.students || []).filter((s) => !s.is_archived);
+    const myClassesCount = (state.classes || []).length;
+    const rosterSum = NP.Roster?.getSummary ? NP.Roster.getSummary() : { total_students: 0, with_sbd_count: 0 };
+    const needSync = myClassesCount === 0;
+    const guideClosed = !!state.homeGuideCollapsed;
+
+    const openTab = (tab, subAction = null) => {
+      state.teacherTab = tab;
+      state.mobileSidebarOpen = false;
+      renderTeacherShell();
+      if (subAction === 'omr_hub' && NP.Modules?.omr?.openOmrCommandCenter) {
+        NP.Modules.omr.openOmrCommandCenter('hub');
+      }
+    };
+
+    const syncBannerHtml = `
+      <div class="v53-sync-hero ${needSync ? 'is-urgent' : 'is-ready'}" id="v53-home-sync-card" role="button" tabindex="0">
+        <div class="v53-sync-ico">${NP.icon(needSync ? 'refresh' : 'cloudCheck', 'ico-lg')}</div>
+        <div class="v53-sync-body">
+          <div class="v53-sync-top">
+            <strong class="v53-sync-title">Đồng bộ học sinh lớp dạy về thiết bị</strong>
+            <span class="v53-sync-badge ${needSync ? 'is-warn' : 'is-ok'}">
+              ${needSync ? 'Làm bước này trước' : `Đã sẵn sàng • ${myClassesCount} lớp • ${activeStudents.length} HS`}
+            </span>
+          </div>
+          <div class="v53-sync-desc">
+            ${needSync
+              ? `<strong>QUAN TRỌNG:</strong> Chọn đúng lớp thầy/cô giảng dạy để đồng bộ về thiết bị — bắt buộc để <strong>chấm phiếu Online/Offline</strong> và tạo phòng thi trực tuyến.`
+              : `Đệm Offline toàn trường: <strong>${rosterSum.total_students || activeStudents.length} HS</strong> (${rosterSum.with_sbd_count || 0} SBD). Chạm để chọn thêm lớp, gỡ lớp nhầm hoặc làm mới danh bạ.`}
+          </div>
+        </div>
+        <div class="v53-sync-cta">
+          <span class="btn ${needSync ? 'btn-primary' : 'btn-soft'} btn-sm">${NP.icon('users', 'ico-sm')} ${needSync ? 'Đồng bộ ngay' : 'Chọn lớp'}</span>
+        </div>
+      </div>`;
+
+    container.innerHTML = `
+      <div class="v53-home-wrap">
+        <div class="v53-home-head">
+          <div>
+            <div class="v53-home-hello">Xin chào, <strong>${NP.esc(u.full_name || 'Thầy/Cô')}</strong></div>
+            <div class="v53-home-meta">${NP.esc(u.school_name || NP.CONFIG.SCHOOL_NAME)} • Môn <strong>${NP.esc(u.subject_specialty || 'Vật lí')}</strong></div>
+          </div>
+          <span class="badge badge-teal">${isAdmin ? 'Quản trị viên' : 'Giáo viên'} • ${NP.esc(NP.CONFIG.APP_VERSION || 'V5.3')}</span>
+        </div>
+
+        ${syncBannerHtml}
+
+        <div class="v53-sec-label">Chức năng chính</div>
+        <div class="v53-primary-grid">
+          <button type="button" class="v53-tile t-teal" data-home-go="omr">
+            <div class="v53-tile-top">
+              <span class="v53-tile-ico">${NP.icon('camera', 'ico-lg')}</span>
+              <span class="v53-tile-arr">→</span>
+            </div>
+            <div class="v53-tile-title">1. Quét phiếu trắc nghiệm</div>
+            <div class="v53-tile-desc">Camera OMR chuẩn khảo thí • Chấm Offline 100% • Xuất PDF &amp; Excel</div>
+          </button>
+
+          <button type="button" class="v53-tile t-blue" data-home-go="exams">
+            <div class="v53-tile-top">
+              <span class="v53-tile-ico">${NP.icon('fileText', 'ico-lg')}</span>
+              <span class="v53-tile-arr">→</span>
+            </div>
+            <div class="v53-tile-title">2. Kiểm tra trực tuyến</div>
+            <div class="v53-tile-desc">Nạp đề Word • Phát Link/QR phòng thi • Chống gian lận tự động</div>
+          </button>
+
+          <button type="button" class="v53-tile t-purple" data-home-go="shuffler">
+            <div class="v53-tile-top">
+              <span class="v53-tile-ico">${NP.icon('shuffle', 'ico-lg')}</span>
+              <span class="v53-tile-arr">→</span>
+            </div>
+            <div class="v53-tile-title">3. Đảo đề siêu tốc</div>
+            <div class="v53-tile-desc">Trộn nhiều mã đề • Giữ chuẩn công thức Word • Đẩy đáp án 1 chạm</div>
+          </button>
+
+          <button type="button" class="v53-tile t-amber" data-home-go="students">
+            <div class="v53-tile-top">
+              <span class="v53-tile-ico">${NP.icon('users', 'ico-lg')}</span>
+              <span class="v53-tile-arr">→</span>
+            </div>
+            <div class="v53-tile-title">4. Lớp học &amp; Học sinh</div>
+            <div class="v53-tile-desc">${myClassesCount ? `${myClassesCount} lớp dạy • ${activeStudents.length} HS • Quản lý SBD &amp; mật khẩu` : 'Xem danh sách lớp dạy, SBD 8 số và quản lý tài khoản học sinh'}</div>
+          </button>
+        </div>
+
+        <div class="v53-sec-label is-sub">Tiện ích &amp; Quản trị</div>
+        <div class="v53-sub-grid">
+          <button type="button" class="v53-sub-tile" data-home-go="monitor">
+            <span class="v53-sub-ico">${NP.icon('chart', 'ico-sm')}</span>
+            <div><strong>Thống kê &amp; Điểm số</strong><span>Giám thị phòng thi &amp; bảng điểm</span></div>
+          </button>
+          <button type="button" class="v53-sub-tile" data-home-go="cleanup">
+            <span class="v53-sub-ico">${NP.icon('cleanup', 'ico-sm')}</span>
+            <div><strong>Dọn dữ liệu &amp; Ảnh mây</strong><span>Giải phóng bộ nhớ &amp; ảnh quá 7 ngày</span></div>
+          </button>
+          <button type="button" class="v53-sub-tile" data-home-go="profile">
+            <span class="v53-sub-ico">${NP.icon('settings', 'ico-sm')}</span>
+            <div><strong>Hồ sơ &amp; Google Drive</strong><span>Thông tin trường, Vân tay &amp; cấu hình</span></div>
+          </button>
+          ${isAdmin ? `
+            <button type="button" class="v53-sub-tile is-admin" data-home-go="admin">
+              <span class="v53-sub-ico">${NP.icon('crown', 'ico-sm')}</span>
+              <div><strong>Quản trị Giáo viên ${state.pendingTeacherCount ? `(${state.pendingTeacherCount} chờ)` : ''}</strong><span>Phê duyệt, cấp quyền &amp; đặt lại MK</span></div>
+            </button>` : ''}
+        </div>
+
+        <div class="v53-guide-shell">
+          <div class="v53-guide-head">
+            <div>
+              <div class="v53-guide-title">HƯỚNG DẪN SỬ DỤNG NHANH CÁC CHỨC NĂNG CHÍNH</div>
+              <div class="v53-guide-sub">Quy trình 4 bước chuẩn gọn — dễ thao tác cho mọi giáo viên trên cả điện thoại &amp; máy tính</div>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-v53-toggle-guide">${guideClosed ? 'Mở hướng dẫn ▾' : 'Thu gọn ▴'}</button>
+          </div>
+          <div class="v53-guide-grid" id="v53-guide-grid" style="${guideClosed ? 'display:none;' : ''}">
+            <div class="v53-guide-card g-amber">
+              <div class="v53-gc-title">1. Đồng bộ học sinh lớp dạy (Quan trọng nhất)</div>
+              <ul class="v53-gc-list">
+                <li>Bấm ô <strong>Đồng bộ học sinh</strong> trên cùng → tích chọn đúng <strong>các lớp thầy/cô dạy</strong>.</li>
+                <li>Bấm nút <strong>Lưu &amp; Đồng bộ ngay</strong> ở đáy hộp thoại — hệ thống tự chia lô chống quá tải và lưu sẵn đệm <strong>Offline</strong> trên máy.</li>
+                <li>Lỡ chọn nhầm lớp? Bấm dấu <strong>×</strong> trên thẻ lớp để <strong>ẩn tạm</strong> hoặc <strong>ngừng đồng bộ &amp; gỡ lớp</strong> bất cứ lúc nào.</li>
+              </ul>
+            </div>
+
+            <div class="v53-guide-card g-teal">
+              <div class="v53-gc-title">2. Quét phiếu trắc nghiệm bằng Camera</div>
+              <ul class="v53-gc-list">
+                <li>Vào <strong>Quét phiếu TN</strong> → tạo <strong>Kỳ mới</strong> (cấu hình thang điểm Trắc nghiệm / Tự luận) → nhập hoặc nạp <strong>Đáp án</strong>.</li>
+                <li>Bấm nút <strong>Camera tròn chính giữa</strong> ở thanh đáy để mở thẳng ống kính quét liên tục.</li>
+                <li>Vào <strong>Bài đã chấm</strong> → chọn riêng từng lớp → bấm <strong>Lưu PDF</strong> (ảnh đám mây tự xóa sau <strong>7 ngày</strong>, ảnh trên điện thoại chấm vẫn còn nguyên).</li>
+              </ul>
+            </div>
+
+            <div class="v53-guide-card g-blue">
+              <div class="v53-gc-title">3. Tổ chức Kiểm tra trực tuyến</div>
+              <ul class="v53-gc-list">
+                <li>Vào <strong>Kiểm tra trực tuyến</strong> → bấm <strong>Tải file mẫu</strong> (Word hoặc PDF) để soạn đề sạch + bảng đáp án 3 cột.</li>
+                <li>Bấm <strong>+ Tạo đề thi mới</strong> → kéo thả file Word → chọn lớp, giờ mở/khóa đề → <strong>Xuất bản</strong>.</li>
+                <li>Gửi <strong>Link / Mã QR</strong> (hoặc chiếu TV phòng thi) và theo dõi học sinh trực tiếp ở mục <strong>Thống kê &amp; Điểm số</strong>.</li>
+              </ul>
+            </div>
+
+            <div class="v53-guide-card g-purple">
+              <div class="v53-gc-title">4. Đảo đề siêu tốc &amp; Xuất báo cáo Excel</div>
+              <ul class="v53-gc-list">
+                <li>Vào <strong>Đảo đề siêu tốc</strong> → nạp 1 đề gốc Word → chọn số mã đề (0201–0204...) → bấm <strong>Trộn đề ngay</strong>.</li>
+                <li>Tải 1 gói <strong>.ZIP</strong> chứa đủ file đề Word nguyên công thức + bảng đáp án, hoặc đẩy thẳng đáp án sang <strong>Quét phiếu TN</strong>.</li>
+                <li>Ở <strong>Xuất KQ</strong>, bấm xuất <strong>Báo cáo Excel</strong> để nhận đủ bảng điểm theo STT vnEdu + biểu đồ phổ điểm chuẩn từng lớp.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>`;
+
+    const syncCard = document.getElementById('v53-home-sync-card');
+    const triggerRoster = () => {
+      if (NP.Roster && typeof NP.Roster.openSchoolRosterModal === 'function') {
+        NP.Roster.openSchoolRosterModal(async () => {
+          await loadTeacherStudentsData();
+          if (state.teacherTab === 'home') renderTeacherHome(document.getElementById('teacher-main'));
+          else if (state.teacherTab === 'students') renderStudentManager(document.getElementById('teacher-main'));
+        });
+      } else {
+        openTab('students');
+      }
+    };
+    if (syncCard) {
+      syncCard.onclick = triggerRoster;
+      syncCard.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); triggerRoster(); } };
+    }
+
+    container.querySelectorAll('[data-home-go]').forEach((btn) => {
+      btn.onclick = () => {
+        const dest = btn.dataset.homeGo;
+        if (dest === 'omr') openTab('omr', 'omr_hub');
+        else openTab(dest);
+      };
+    });
+
+    const bGuide = document.getElementById('btn-v53-toggle-guide');
+    if (bGuide) {
+      bGuide.onclick = () => {
+        state.homeGuideCollapsed = !state.homeGuideCollapsed;
+        try { localStorage.setItem('np_v53_guide_collapsed', state.homeGuideCollapsed ? '1' : '0'); } catch (e) {}
+        const grid = document.getElementById('v53-guide-grid');
+        if (grid) grid.style.display = state.homeGuideCollapsed ? 'none' : '';
+        bGuide.textContent = state.homeGuideCollapsed ? 'Mở hướng dẫn ▾' : 'Thu gọn ▴';
+      };
+    }
+  }
+
+  // ===================================================================
+  // V5.3 PRO: MODAL DANH BẠ TRƯỜNG KHÓA KHUNG MOBILE + CHIA LÔ 2 LỚP
+  // ===================================================================
+  function installV53RosterModal() {
+    if (!NP.Roster || NP.Roster.__v53Upgraded) return;
+    const origOpen = NP.Roster.openSchoolRosterModal;
+    NP.Roster.__origOpenSchoolRosterModal = origOpen;
+    NP.Roster.__v53Upgraded = true;
+
+    NP.Roster.openSchoolRosterModal = async function (onAfterSync) {
+      const isAdmin = state.session?.user?.teacher_role === 'super_admin';
+      NP.openModal({
+        title: 'Đồng bộ lớp dạy & Danh bạ trường',
+        icon: 'users',
+        size: 'lg',
+        bodyHtml: `<div style="text-align:center; padding:26px;"><div class="spinner-ring" style="margin:0 auto 10px;"></div><div style="font-size:13px; color:var(--text-sub);">Đang tải danh bạ toàn trường...</div></div>`
+      });
+
+      await NP.Roster.syncFromCloud(false).catch(() => {});
+      let meta = null;
+      try { meta = await NP.rpc('rpc_school_roster_meta', { p_token: NP.state.session.token }, 10000); } catch (e) {}
+
+      const sum = NP.Roster.getSummary ? NP.Roster.getSummary() : { school_name: NP.CONFIG.SCHOOL_NAME, total_students: 0, with_sbd_count: 0, classes: [] };
+      const classes = (meta && Array.isArray(meta.classes) && meta.classes.length) ? meta.classes : (sum.classes || []);
+      const totalSt = Math.max(meta ? (meta.total_students || 0) : 0, sum.total_students || 0);
+      const withSbd = Math.max(meta ? (meta.with_sbd_count || 0) : 0, sum.with_sbd_count || 0);
+      const myClassMap = new Map((NP.state.classes || []).map((c) => [String(c.code).toUpperCase(), c]));
+
+      const renderModal = () => {
+        NP.openModal({
+          title: 'Đồng bộ lớp dạy & Danh bạ trường',
+          icon: 'users',
+          size: 'lg',
+          bodyHtml: `
+            <div class="v53-roster-shell">
+              <div class="v53-roster-top">
+                <div class="v53-roster-summary">
+                  <div>
+                    <strong>${NP.esc(meta?.school_name || sum.school_name)}</strong>
+                    <span>• <strong>${totalSt} HS</strong> (${classes.length} lớp) • SBD: <strong>${withSbd}</strong></span>
+                  </div>
+                  <button type="button" class="btn btn-outline btn-sm" id="btn-v53-r-refresh" title="Cập nhật lại bộ đệm Offline từ máy chủ" style="padding:4px 9px; font-size:11.5px;">
+                    ${NP.icon('refresh', 'ico-sm')} Làm mới đệm
+                  </button>
+                </div>
+
+                ${isAdmin ? `
+                  <div class="role-tabs" style="grid-template-columns:repeat(3,1fr); margin:8px 0 6px;">
+                    <button type="button" class="role-tab active" data-v53rt="pick">1. Chọn lớp dạy</button>
+                    <button type="button" class="role-tab" data-v53rt="admin">2. Nạp Excel / PDF</button>
+                    <button type="button" class="role-tab" data-v53rt="offline">3. Xuất &amp; Offline</button>
+                  </div>` : `
+                  <div class="role-tabs" style="grid-template-columns:repeat(2,1fr); margin:8px 0 6px;">
+                    <button type="button" class="role-tab active" data-v53rt="pick">1. Chọn lớp dạy</button>
+                    <button type="button" class="role-tab" data-v53rt="offline">2. Xuất &amp; Offline</button>
+                  </div>`}
+              </div>
+
+              <div id="v53-rt-pick" class="v53-roster-pane">
+                ${!classes.length ? `
+                  <div class="info-banner warm">Chưa có danh bạ toàn trường. ${isAdmin ? 'Mở tab <strong>2. Nạp Excel / PDF</strong> để nạp 1 lần dùng chung.' : 'Vui lòng liên hệ Quản trị viên để nạp danh bạ trường.'}</div>
+                ` : `
+                  <div class="v53-roster-filterbar">
+                    <span class="v53-rf-hint">Chạm vào đúng lớp thầy/cô dạy để tích chọn:</span>
+                    <div class="v53-rf-btns">
+                      <button type="button" class="btn btn-outline btn-sm" data-v53g="10">Khối 10</button>
+                      <button type="button" class="btn btn-outline btn-sm" data-v53g="11">Khối 11</button>
+                      <button type="button" class="btn btn-outline btn-sm" data-v53g="12">Khối 12</button>
+                      <button type="button" class="btn btn-outline btn-sm" id="btn-v53-clear-pick">Bỏ chọn</button>
+                    </div>
+                  </div>
+                  <div class="v53-roster-scroll" id="v53-r-grid">
+                    ${classes.map((c) => {
+                      const up = String(c.class_code).toUpperCase();
+                      const savedCls = myClassMap.get(up);
+                      const isSaved = !!savedCls;
+                      const gNum = c.grade || (up.startsWith('10') ? 10 : up.startsWith('11') ? 11 : 12);
+                      return `<div class="v53-r-item ${isSaved ? 'is-saved' : ''}" data-rcode="${NP.esc(c.class_code)}">
+                        <label class="v53-r-lbl">
+                          <input type="checkbox" class="v53-r-chk" value="${NP.esc(c.class_code)}" data-grade="${gNum}" />
+                          <div class="v53-r-info">
+                            <div class="v53-r-name">
+                              <strong>Lớp ${NP.esc(c.class_code)}</strong>
+                              ${isSaved ? `<span class="v53-r-saved-tag">Đã lưu</span>` : ''}
+                            </div>
+                            <div class="v53-r-meta">${c.student_count} HS • SBD: ${c.sbd_count || c.student_count}</div>
+                          </div>
+                        </label>
+                        ${isSaved ? `<button type="button" class="v53-r-unpin" data-unpin-code="${NP.esc(c.class_code)}" data-unpin-id="${NP.esc(savedCls.id)}" title="Ngừng đồng bộ &amp; gỡ lớp ${NP.esc(c.class_code)}">×</button>` : ''}
+                      </div>`;
+                    }).join('')}
+                  </div>
+                  <div id="v53-r-progress" style="display:none; margin-top:6px;"></div>
+                `}
+              </div>
+
+              ${isAdmin ? `
+                <div id="v53-rt-admin" class="v53-roster-pane" style="display:none;">
+                  <div class="info-banner teal" style="margin-bottom:10px;">
+                    ${NP.icon('upload', 'ico-sm')}
+                    <div>Chế độ Quản trị viên: mở trình nạp file <strong>Excel danh bạ</strong> và <strong>PDF phòng thi ghép SBD 8 số</strong> cho toàn trường.</div>
+                  </div>
+                  <button type="button" class="btn btn-primary btn-block" id="btn-v53-open-orig-upload">${NP.icon('upload', 'ico-sm')} Mở trình Nạp Excel / PDF toàn trường</button>
+                </div>` : ''}
+
+              <div id="v53-rt-offline" class="v53-roster-pane" style="display:none;">
+                <div class="info-banner teal" style="margin-bottom:10px;">
+                  ${NP.icon('cloudCheck', 'ico-sm')}
+                  <div>Đệm Offline hiện có <strong>${sum.total_students || 0} HS</strong> (${sum.with_sbd_count || 0} SBD) — dùng chấm Camera không cần mạng.</div>
+                </div>
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-v53-r-exp-xlsx">${NP.icon('download', 'ico-sm')} Tải Excel tổng hợp toàn trường (${totalSt} HS)</button>
+                  <button type="button" class="btn btn-soft btn-sm" id="btn-v53-r-open-orig-off">${NP.icon('share', 'ico-sm')} Xuất / Nạp gói chấm Offline (.json)</button>
+                </div>
+              </div>
+            </div>`,
+          footerHtml: `
+            <div class="v53-roster-foot">
+              <div class="v53-rf-count" id="v53-r-picked-cnt">Chưa chọn lớp nào</div>
+              <div class="v53-rf-acts">
+                <button type="button" class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Đóng</button>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-v53-r-sync" disabled>${NP.icon('check', 'ico-sm')} Lưu &amp; Đồng bộ</button>
+              </div>
+            </div>`
+        });
+
+        const modalBox = document.querySelector('#modal-root .modal-box');
+        if (modalBox) modalBox.classList.add('v53-modal-locked');
+
+        document.querySelectorAll('[data-v53rt]').forEach((tBtn) => {
+          tBtn.onclick = () => {
+            const k = tBtn.dataset.v53rt;
+            document.querySelectorAll('[data-v53rt]').forEach((x) => x.classList.toggle('active', x.dataset.v53rt === k));
+            ['pick', 'admin', 'offline'].forEach((p) => {
+              const el = document.getElementById(`v53-rt-${p}`);
+              if (el) el.style.display = p === k ? '' : 'none';
+            });
+          };
+        });
+
+        const updatePickedUI = () => {
+          const chks = [...document.querySelectorAll('.v53-r-chk')];
+          const sel = chks.filter((c) => c.checked);
+          chks.forEach((c) => c.closest('.v53-r-item')?.classList.toggle('is-checked', c.checked));
+          const cntEl = document.getElementById('v53-r-picked-cnt');
+          const syncBtn = document.getElementById('btn-v53-r-sync');
+          if (cntEl) cntEl.innerHTML = sel.length ? `Đang chọn: <strong>${sel.length} lớp</strong>` : `Đã lưu: <strong>${myClassMap.size} lớp</strong> • Chạm để thêm`;
+          if (syncBtn) {
+            syncBtn.disabled = sel.length === 0;
+            syncBtn.innerHTML = sel.length ? `${NP.icon('check', 'ico-sm')} Lưu &amp; Đồng bộ (${sel.length} lớp)` : `${NP.icon('check', 'ico-sm')} Lưu &amp; Đồng bộ`;
+          }
+          [10, 11, 12].forEach((g) => {
+            const gChks = chks.filter((c) => Number(c.dataset.grade) === g);
+            const gBtn = document.querySelector(`[data-v53g="${g}"]`);
+            if (gBtn) gBtn.classList.toggle('btn-soft', gChks.length > 0 && gChks.every((c) => c.checked));
+          });
+        };
+
+        document.querySelectorAll('.v53-r-chk').forEach((c) => { c.onchange = updatePickedUI; });
+        updatePickedUI();
+
+        document.querySelectorAll('[data-v53g]').forEach((b) => {
+          b.onclick = () => {
+            const g = Number(b.dataset.v53g);
+            const gChks = [...document.querySelectorAll(`.v53-r-chk[data-grade="${g}"]`)];
+            const allOn = gChks.length > 0 && gChks.every((c) => c.checked);
+            gChks.forEach((c) => { c.checked = !allOn; });
+            updatePickedUI();
+          };
+        });
+        const clrBtn = document.getElementById('btn-v53-clear-pick');
+        if (clrBtn) clrBtn.onclick = () => {
+          document.querySelectorAll('.v53-r-chk').forEach((c) => { c.checked = false; });
+          updatePickedUI();
+        };
+
+        const refBtn = document.getElementById('btn-v53-r-refresh');
+        if (refBtn) refBtn.onclick = async () => {
+          refBtn.disabled = true;
+          refBtn.innerHTML = `<span class="spinner-sm"></span> Đang tải...`;
+          try {
+            const s = await NP.Roster.syncFromCloud(true);
+            NP.toast(`Đã làm mới đệm Offline: ${s.total_students} HS (${s.with_sbd_count} SBD)!`, 'success');
+            NP.Roster.openSchoolRosterModal(onAfterSync);
+          } catch (e) {
+            NP.toast(e.message || 'Lỗi làm mới đệm.', 'error');
+            refBtn.disabled = false;
+            refBtn.innerHTML = `${NP.icon('refresh', 'ico-sm')} Làm mới đệm`;
+          }
+        };
+
+        document.querySelectorAll('[data-unpin-code]').forEach((ub) => {
+          ub.onclick = async (e) => {
+            e.preventDefault(); e.stopPropagation();
+            const code = ub.dataset.unpinCode, cid = ub.dataset.unpinId;
+            if (!confirm(`Ngừng đồng bộ & gỡ Lớp ${code} khỏi tài khoản của thầy/cô?\n(Danh bạ gốc toàn trường vẫn giữ nguyên để chọn lại bất cứ lúc nào).`)) return;
+            ub.disabled = true;
+            try {
+              const res = await NP.rpc('rpc_teacher_remove_class', { p_token: NP.state.session.token, p_class_id: cid, p_class_code: code }, 12000);
+              myClassMap.delete(String(code).toUpperCase());
+              NP.toast(res.message || `Đã gỡ lớp ${code}!`, 'success');
+              await loadTeacherStudentsData();
+              renderModal();
+              if (typeof onAfterSync === 'function') await onAfterSync();
+            } catch (err) {
+              NP.toast(err.message || 'Chưa cài hàm gỡ lớp trên Supabase — hãy chạy tệp SQL V5.3 trước nhé!', 'error');
+              ub.disabled = false;
+            }
+          };
+        });
+
+        const syncBtn = document.getElementById('btn-v53-r-sync');
+        if (syncBtn) syncBtn.onclick = async () => {
+          const picked = [...document.querySelectorAll('.v53-r-chk:checked')].map((c) => c.value);
+          if (!picked.length) return NP.toast('Thầy/cô hãy tích chọn ít nhất 1 lớp cần đồng bộ.', 'warn');
+          syncBtn.disabled = true;
+          const prog = document.getElementById('v53-r-progress');
+          if (prog) prog.style.display = 'block';
+          const BATCH = 2;
+          let totalSynced = 0, doneCls = 0;
+          try {
+            for (let i = 0; i < picked.length; i += BATCH) {
+              const chunk = picked.slice(i, i + BATCH);
+              syncBtn.innerHTML = `<span class="spinner-sm"></span> ${Math.min(i + chunk.length, picked.length)}/${picked.length} lớp...`;
+              if (prog) {
+                prog.innerHTML = `<div class="info-banner teal" style="padding:7px 10px; font-size:12.5px;">Đang đồng bộ lớp <strong>${chunk.join(', ')}</strong> (${doneCls}/${picked.length} lớp)...</div>`;
+              }
+              const res = await NP.rpc('rpc_teacher_sync_classes_from_roster', {
+                p_token: NP.state.session.token,
+                p_class_codes: chunk
+              }, 18000);
+              totalSynced += Number(res?.synced_count || 0);
+              doneCls += chunk.length;
+            }
+            if (prog) prog.innerHTML = `<div class="info-banner teal" style="padding:7px 10px; font-size:12.5px;">Đang cập nhật đệm Offline cho máy...</div>`;
+            await NP.Roster.syncFromCloud(false).catch(() => {});
+            NP.closeModal();
+            NP.toast(`Đã đồng bộ xong ${picked.length} lớp (${totalSynced} học sinh) về tài khoản & bộ đệm máy!`, 'success');
+            if (typeof onAfterSync === 'function') await onAfterSync();
+          } catch (err) {
+            NP.toast('Lỗi đồng bộ: ' + (err.message || err), 'error');
+            syncBtn.disabled = false;
+            updatePickedUI();
+          }
+        };
+
+        const bOrigUp = document.getElementById('btn-v53-open-orig-upload');
+        if (bOrigUp && typeof origOpen === 'function') {
+          bOrigUp.onclick = async () => {
+            await origOpen(onAfterSync);
+            setTimeout(() => { const t = document.querySelector('[data-rtab="upload"]'); if (t) t.click(); }, 180);
+          };
+        }
+        const bOrigOff = document.getElementById('btn-v53-r-open-orig-off');
+        if (bOrigOff && typeof origOpen === 'function') {
+          bOrigOff.onclick = async () => {
+            await origOpen(onAfterSync);
+            setTimeout(() => { const t = document.querySelector('[data-rtab="offline"]'); if (t) t.click(); }, 180);
+          };
+        }
+        const bExpX = document.getElementById('btn-v53-r-exp-xlsx');
+        if (bExpX && typeof origOpen === 'function') {
+          bExpX.onclick = async () => {
+            await origOpen(onAfterSync);
+            setTimeout(() => {
+              const t = document.querySelector('[data-rtab="offline"]'); if (t) t.click();
+              setTimeout(() => { const eb = document.getElementById('btn-r-exp-xlsx'); if (eb) eb.click(); }, 140);
+            }, 180);
+          };
+        }
+      };
+
+      renderModal();
+    };
   }
 
   function renderStudentManager(container) {

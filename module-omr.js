@@ -38,6 +38,7 @@
     selectMode: false,
     activeKeyCode: '',
     filterMode: 'all',
+    filterClass: 'all',
     sortMode: 'newest',
     forcedExamCode: '',
     camCfg: null,
@@ -88,6 +89,14 @@
       .omr-sel-bar { position:sticky; top:52px; z-index:95; display:flex; align-items:center; justify-content:space-between; gap:6px; padding:8px 10px; border-radius:11px; background:#0F172A; color:#fff; margin-bottom:8px; box-shadow:0 6px 18px rgba(15,23,42,0.28); }
       .omr-sel-bar button { border:none; background:rgba(255,255,255,0.12); color:#fff; padding:6px 10px; border-radius:8px; font-size:12px; font-weight:800; cursor:pointer; display:inline-flex; align-items:center; gap:5px; }
       .omr-sel-bar button.primary { background:var(--primary); }
+      .omr-sel-bar button.danger { background:#DC2626; color:#fff; }
+      .omr-res-toolbar { flex-wrap:wrap !important; }
+      .omr-row-chk-wrap { display:flex; align-items:center; justify-content:center; padding:4px 6px 4px 2px; flex-shrink:0; }
+      .omr-row-chk { width:19px; height:19px; accent-color:var(--primary); cursor:pointer; margin:0; }
+      .v53-essay-tbl { width:100%; border-collapse:collapse; font-size:13px; }
+      .v53-essay-tbl th, .v53-essay-tbl td { padding:7px 8px; border-bottom:1px solid var(--border); text-align:left; vertical-align:middle; }
+      .v53-essay-tbl th { background:var(--bg-main); font-size:12px; color:var(--text-sub); position:sticky; top:0; z-index:2; }
+      .v53-essay-inp { width:78px !important; padding:5px 7px !important; text-align:center; font-weight:800; font-size:13.5px !important; }
       .omr-res-toolbar { display:flex; align-items:center; gap:6px; margin-bottom:8px; flex-wrap:nowrap; }
       .omr-res-toolbar select { padding:6px 8px !important; font-size:12.5px !important; height:36px; flex:1; min-width:0; }
       .omr-res-list { border:1px solid var(--border); border-radius:12px; overflow:hidden; background:var(--surface); }
@@ -194,12 +203,33 @@
     };
     const hasEssay = mx.maxTN > 0 && mx.maxTN < 9.95 && mx.maxP4 > 0.05;
     const anyP4 = (results || []).some((r) => Number(r.score_p4 || 0) > 0);
-    const activeMax = (hasEssay && !anyP4) ? mx.maxTN : (mx.maxAll || 10);
-    return { maxTN: mx.maxTN, maxP4: mx.maxP4, maxAll: mx.maxAll || 10, hasEssay, anyP4, activeMax };
+    const gradingMode = st.grading_mode || 'auto'; // 'auto' | 'tn_only' | 'with_essay'
+    let includeEssay = false;
+    if (hasEssay) {
+      if (gradingMode === 'with_essay') includeEssay = true;
+      else if (gradingMode === 'tn_only') includeEssay = false;
+      else includeEssay = anyP4;
+    }
+    const activeMax = hasEssay ? (includeEssay ? (mx.maxAll || 10) : mx.maxTN) : (mx.maxAll || mx.maxTN || 10);
+    return { maxTN: mx.maxTN, maxP4: mx.maxP4, maxAll: mx.maxAll || 10, hasEssay, anyP4, gradingMode, includeEssay, activeMax };
+  }
+  function getEffectiveScore(rec, scaleInfo) {
+    const p4 = Math.max(0, Number(rec?.score_p4 || 0));
+    const tot = Number(rec?.total_score || 0);
+    if (scaleInfo && scaleInfo.hasEssay && !scaleInfo.includeEssay && p4 > 0) {
+      return Math.max(0, Math.round((tot - p4) * 100) / 100);
+    }
+    return Math.round(tot * 100) / 100;
   }
   function formatScoreWithDenom(score, recP4, scaleInfo) {
-    const sc = Number(score || 0);
-    const denom = (scaleInfo.hasEssay && Number(recP4 || 0) <= 0) ? scaleInfo.maxTN : scaleInfo.maxAll;
+    const p4 = Math.max(0, Number(recP4 || 0));
+    let sc = Number(score || 0);
+    if (scaleInfo && scaleInfo.hasEssay && !scaleInfo.includeEssay && p4 > 0) {
+      sc = Math.max(0, Math.round((sc - p4) * 100) / 100);
+    }
+    const denom = (scaleInfo && scaleInfo.hasEssay && !scaleInfo.includeEssay)
+      ? scaleInfo.maxTN
+      : ((scaleInfo && scaleInfo.hasEssay && p4 <= 0 && scaleInfo.gradingMode === 'auto') ? scaleInfo.maxTN : (scaleInfo?.maxAll || 10));
     return `${sc.toFixed(2).replace(/\.00$/, '')} / ${String(denom).replace(/\.00$/, '')}`;
   }
   function setKeysDirty(flag) {
@@ -1055,7 +1085,7 @@
               parts: ['I', 'II', 'III', 'IV'], p1_count: p1c, p1_pts: p1p, p2_count: p2c,
               p2_scale: [Number(document.getElementById('ns-tf1').value) || 0.1, Number(document.getElementById('ns-tf2').value) || 0.25, Number(document.getElementById('ns-tf3').value) || 0.5, tf4],
               p3_count: p3c, p3_pts: p3p, p4_max: Math.max(0, Math.round((10 - (p1c * p1p + p2c * tf4 + p3c * p3p)) * 100) / 100),
-              scan_sbd: true, id_mode: idMode
+              scan_sbd: true, id_mode: idMode, grading_mode: document.getElementById('oc-gmode')?.value || 'auto'
             },
             answer_keys: answerKeys
           }
@@ -1416,16 +1446,186 @@
   // ===================================================================
   // 5. MỤC 3: BÀI ĐÃ CHẤM MẬT ĐỘ CAO + NHẤN GIỮ CHỌN & CHIA SẺ ZALO
   // ===================================================================
+  function sortVnEduAlphaB(arr) {
+    return [...arr].sort((a, b) => {
+      const ca = String(a.class_code || 'ZZZ'), cb = String(b.class_code || 'ZZZ');
+      if (ca !== cb) return ca.localeCompare(cb, 'vi');
+      const oa = Number(a.order_index || 9999), ob = Number(b.order_index || 9999);
+      if (oa !== ob) return oa - ob;
+      const na = String(a.student_full_name || a.student_name_manual || ''), nb = String(b.student_full_name || b.student_name_manual || '');
+      const fa = na.trim().split(/\s+/).pop() || '', fb = nb.trim().split(/\s+/).pop() || '';
+      return fa.localeCompare(fb, 'vi') || na.localeCompare(nb, 'vi');
+    });
+  }
+
+  async function bulkDeleteResults(ids) {
+    if (!ids.length) return;
+    if (!confirm(`Xóa vĩnh viễn ${ids.length} phiếu bài làm đã chọn?`)) return;
+    for (const id of ids) {
+      await NP.rpc('rpc_omr_delete_result', { p_token: NP.state.session.token, p_result_id: id }).catch(() => {});
+      await NP.OMR.ImageVault.remove(id);
+      await NP.OMR.ImageVault.removeCloudForResult(OMR_UI.curSession?.id, id).catch(() => {});
+      OMR_UI.selectedIds.delete(id);
+    }
+    OMR_UI.selectMode = false;
+    NP.toast(`Đã xóa ${ids.length} phiếu.`, 'success');
+    renderCurrentView();
+  }
+
+  async function openBulkEssayModal() {
+    const s = OMR_UI.curSession;
+    if (!s) return;
+    const scaleInfo = getSessionScaleInfo(s, OMR_UI.results);
+    const maxP4 = scaleInfo.maxP4 || 3;
+    const classCodes = [...new Set(OMR_UI.results.map((r) => r.class_code).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi'));
+    let activeCls = (OMR_UI.filterClass && OMR_UI.filterClass !== 'all' && classCodes.includes(OMR_UI.filterClass)) ? OMR_UI.filterClass : (classCodes[0] || 'all');
+
+    const renderBody = () => {
+      const targetList = sortVnEduAlphaB(
+        activeCls === 'all' ? OMR_UI.results : OMR_UI.results.filter((r) => r.class_code === activeCls)
+      );
+      const maxTNStr = String(scaleInfo.maxTN).replace(/\.00$/, '');
+      const maxP4Str = String(maxP4).replace(/\.00$/, '');
+      const maxAllStr = String(scaleInfo.maxAll).replace(/\.00$/, '');
+
+      NP.openModal({
+        title: `Nhập điểm Tự luận (Tối đa ${maxP4Str}đ) — ${s.title}`,
+        icon: 'edit',
+        size: 'lg',
+        bodyHtml: `
+          <div class="info-banner teal" style="margin-bottom:10px; font-size:12.5px;">
+            ${NP.icon('info', 'ico-sm')}
+            <div>Gõ điểm Tự luận (0 – ${maxP4Str}đ) rồi nhấn <strong>Enter</strong> để nhảy nhanh sang em tiếp theo. Bỏ trống hoặc để 0 với em chưa chấm Tự luận.</div>
+          </div>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <label style="font-size:12.5px; font-weight:700;">Lọc lớp:</label>
+              <select id="v53-es-cls" class="form-control" style="width:auto; min-width:140px; height:34px; padding:4px 8px; font-weight:700;">
+                <option value="all" ${activeCls === 'all' ? 'selected' : ''}>Tất cả lớp (${OMR_UI.results.length})</option>
+                ${classCodes.map((c) => `<option value="${NP.esc(c)}" ${activeCls === c ? 'selected' : ''}>Lớp ${NP.esc(c)} (${OMR_UI.results.filter((x) => x.class_code === c).length})</option>`).join('')}
+              </select>
+            </div>
+            <span class="badge badge-teal">TN (/${maxTNStr}đ) + TL (/${maxP4Str}đ) = Tổng (/${maxAllStr}đ)</span>
+          </div>
+          <div style="max-height:52vh; overflow-y:auto; border:1px solid var(--border); border-radius:10px;">
+            <table class="v53-essay-tbl">
+              <thead><tr><th style="width:46px;">STT</th><th>Họ và tên</th><th style="width:76px; text-align:center;">Điểm TN</th><th style="width:94px; text-align:center;">Tự luận</th><th style="width:82px; text-align:center;">Tổng</th></tr></thead>
+              <tbody>
+                ${targetList.map((r, idx) => {
+                  const tn = Math.round(((Number(r.score_p1 || 0) + Number(r.score_p2 || 0) + Number(r.score_p3 || 0))) * 100) / 100;
+                  const p4 = Number(r.score_p4 || 0);
+                  const tot = Math.round((tn + p4) * 100) / 100;
+                  return `<tr>
+                    <td style="text-align:center; font-weight:700; color:var(--text-sub);">${r.order_index || (idx + 1)}</td>
+                    <td><strong>${NP.esc(r.student_full_name || r.student_name_manual || 'Chưa gắn tên')}</strong>${r.class_code ? ` <span style="font-size:11.5px; color:var(--text-sub);">(${NP.esc(r.class_code)})</span>` : ''}</td>
+                    <td style="text-align:center; font-weight:700;">${tn.toFixed(2).replace(/\.00$/, '')}</td>
+                    <td style="text-align:center;"><input type="number" class="form-control v53-essay-inp" data-erid="${r.id}" data-tn="${tn}" data-orig="${p4}" step="0.25" min="0" max="${maxP4}" value="${p4 > 0 ? p4 : ''}" placeholder="0" /></td>
+                    <td style="text-align:center; font-weight:900; color:var(--primary-hover);" data-etot="${r.id}">${tot.toFixed(2).replace(/\.00$/, '')}</td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+          <label class="switch-row" style="margin-top:10px;">
+            <span><strong>Chuyển thống kê &amp; Excel sang Thang tổng (${maxAllStr}đ)</strong> sau khi lưu</span>
+            <input type="checkbox" id="v53-es-enable-mode" checked />
+          </label>`,
+        footerHtml: `
+          <button type="button" class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Đóng</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-v53-es-save">${NP.icon('save', 'ico-sm')} Lưu điểm Tự luận</button>`
+      });
+
+      const clsSel = document.getElementById('v53-es-cls');
+      if (clsSel) clsSel.onchange = (e) => { activeCls = e.target.value; renderBody(); };
+
+      const inps = [...document.querySelectorAll('.v53-essay-inp')];
+      inps.forEach((inp, idx) => {
+        inp.oninput = () => {
+          const tn = Number(inp.dataset.tn || 0);
+          let v = Math.max(0, Math.min(maxP4, Number(inp.value) || 0));
+          const totEl = document.querySelector(`[data-etot="${inp.dataset.erid}"]`);
+          if (totEl) totEl.textContent = (Math.round((tn + v) * 100) / 100).toFixed(2).replace(/\.00$/, '');
+        };
+        inp.onkeydown = (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            if (inps[idx + 1]) { inps[idx + 1].focus(); inps[idx + 1].select(); }
+          }
+        };
+      });
+
+      document.getElementById('btn-v53-es-save').onclick = async () => {
+        const changed = [];
+        for (const inp of inps) {
+          const orig = Number(inp.dataset.orig || 0);
+          const val = Math.max(0, Math.min(maxP4, Number(inp.value) || 0));
+          if (Math.abs(val - orig) > 0.001) {
+            const rec = OMR_UI.results.find((x) => x.id === inp.dataset.erid);
+            if (rec) changed.push({ rec, val, tn: Number(inp.dataset.tn || 0) });
+          }
+        }
+        const enableMode = !!document.getElementById('v53-es-enable-mode')?.checked;
+        const btn = document.getElementById('btn-v53-es-save');
+        btn.disabled = true;
+        btn.innerHTML = `<span class="spinner-sm"></span> Đang lưu ${changed.length} bài...`;
+        try {
+          for (const item of changed) {
+            const newTotal = Math.round((item.tn + item.val) * 100) / 100;
+            await NP.rpc('rpc_omr_save_result', {
+              p_token: NP.state.session.token,
+              p_payload: {
+                id: item.rec.id,
+                session_id: s.id,
+                score_p4: item.val,
+                total_score: newTotal
+              }
+            }, 9000);
+            item.rec.score_p4 = item.val;
+            item.rec.total_score = newTotal;
+          }
+          if (enableMode && changed.some((x) => x.val > 0)) {
+            const st = Object.assign({}, getStruct(s), { grading_mode: 'with_essay' });
+            await NP.rpc('rpc_omr_save_session', {
+              p_token: NP.state.session.token,
+              p_payload: { id: s.id, title: s.title, subject: s.subject, grade: s.grade, structure_config: st }
+            }).catch(() => {});
+            s.structure_config = st;
+            OMR_UI.statsScaleMode = 'auto';
+          }
+          NP.closeModal();
+          NP.toast(changed.length ? `Đã lưu điểm Tự luận cho ${changed.length} học sinh!` : 'Không có điểm nào thay đổi.', 'success');
+          renderCurrentView();
+        } catch (err) {
+          NP.toast('Lỗi lưu điểm Tự luận: ' + err.message, 'error');
+          btn.disabled = false;
+          btn.innerHTML = `${NP.icon('save', 'ico-sm')} Lưu điểm Tự luận`;
+        }
+      };
+    };
+
+    renderBody();
+  }
+
   async function renderResultsView(container) {
     const s = OMR_UI.curSession;
     await loadResults(s.id);
 
+    const classCounts = new Map();
+    OMR_UI.results.forEach((r) => {
+      if (r.class_code) classCounts.set(r.class_code, (classCounts.get(r.class_code) || 0) + 1);
+    });
+    const classCodes = [...classCounts.keys()].sort((a, b) => a.localeCompare(b, 'vi'));
+    if (OMR_UI.filterClass !== 'all' && !classCounts.has(OMR_UI.filterClass)) OMR_UI.filterClass = 'all';
+
     let list = [...OMR_UI.results];
+    if (OMR_UI.filterClass !== 'all') list = list.filter((r) => r.class_code === OMR_UI.filterClass);
     if (OMR_UI.filterMode === 'unmatched') list = list.filter((r) => !r.student_id && !r.roster_student_id);
     else if (OMR_UI.filterMode === 'matched') list = list.filter((r) => !!(r.student_id || r.roster_student_id));
-    if (OMR_UI.sortMode === 'score_desc') list.sort((a, b) => Number(b.total_score) - Number(a.total_score));
-    else if (OMR_UI.sortMode === 'score_asc') list.sort((a, b) => Number(a.total_score) - Number(b.total_score));
-    else if (OMR_UI.sortMode === 'order') list.sort((a, b) => String(a.class_code || 'ZZZ').localeCompare(String(b.class_code || 'ZZZ')) || ((a.order_index || 999) - (b.order_index || 999)));
+
+    const scaleInfo = getSessionScaleInfo(s, OMR_UI.results);
+    if (OMR_UI.sortMode === 'score_desc') list.sort((a, b) => getEffectiveScore(b, scaleInfo) - getEffectiveScore(a, scaleInfo));
+    else if (OMR_UI.sortMode === 'score_asc') list.sort((a, b) => getEffectiveScore(a, scaleInfo) - getEffectiveScore(b, scaleInfo));
+    else if (OMR_UI.sortMode === 'order' || OMR_UI.filterClass !== 'all') list = sortVnEduAlphaB(list);
 
     const imgMap = {};
     await Promise.all(list.map(async (r) => {
@@ -1433,11 +1633,13 @@
       imgMap[r.id] = { nameCropDataUrl: loc?.nameCropDataUrl || r.name_crop_url || '' };
     }));
 
-    const selCnt = OMR_UI.selectedIds.size, scaleInfo = getSessionScaleInfo(s, OMR_UI.results);
+    const selCnt = OMR_UI.selectedIds.size;
+    const showSelBar = OMR_UI.selectMode || selCnt > 0;
     const cloudSt = NP.OMR?.ImageVault?.getCloudStatus ? NP.OMR.ImageVault.getCloudStatus(OMR_UI.results, 7) : { cloudCount: 0, minDaysLeft: 7, expiringSoon: false };
     const cloudBadge = cloudSt.cloudCount > 0
       ? `<span class="badge ${cloudSt.expiringSoon ? 'badge-warm' : 'badge-teal'}">${cloudSt.minDaysLeft <= 1 ? 'Sắp hết hạn' : `Còn ${cloudSt.minDaysLeft} ngày`} • ${cloudSt.cloudCount} ảnh</span>`
       : `<span class="badge badge-gray">Đám mây đang trống</span>`;
+    const pdfBtnLabel = OMR_UI.filterClass !== 'all' ? `PDF lớp ${OMR_UI.filterClass} (${list.length})` : `Lưu PDF (${list.length})`;
     const cloudBarHtml = OMR_UI.results.length ? `
       <div class="omr-cloud-bar ${cloudSt.expiringSoon ? 'is-warn' : ''}">
         <div class="omr-cloud-info">
@@ -1448,43 +1650,48 @@
           </div>
         </div>
         <div class="omr-cloud-acts">
-          <button type="button" class="btn btn-soft btn-sm" id="btn-cloud-save-pdf" title="Tải PDF gộp tất cả bài về máy">${NP.icon('download', 'ico-sm')} Lưu PDF</button>
+          <button type="button" class="btn btn-soft btn-sm" id="btn-cloud-save-pdf" title="Tải PDF theo đúng lớp đang lọc (xếp Alpha B vnEdu)">${NP.icon('download', 'ico-sm')} ${NP.esc(pdfBtnLabel)}</button>
           <button type="button" class="btn btn-outline btn-sm" id="btn-cloud-clean-open" title="Dọn ảnh trên đám mây cho nhẹ dữ liệu">${NP.icon('cloudOff', 'ico-sm')} Dọn ảnh mây</button>
         </div>
       </div>` : '';
+
     container.innerHTML = `
       ${renderHubHeader(`Bài đã chấm (${OMR_UI.results.length}) — ${s.title}`, true)}
       ${buildOfflineBannerHtml(s.id)}
       ${cloudBarHtml}
-      ${OMR_UI.selectMode ? `
+      ${showSelBar ? `
         <div class="omr-sel-bar">
           <div style="display:flex; align-items:center; gap:8px;">
-            <button type="button" id="btn-sel-exit">${NP.icon('x', 'ico-sm')}</button>
-            <strong style="font-size:14px;">${selCnt}</strong>
+            <button type="button" id="btn-sel-exit" title="Bỏ chọn">${NP.icon('x', 'ico-sm')}</button>
+            <strong style="font-size:14px;">Đã chọn ${selCnt}</strong>
           </div>
-          <div style="display:flex; align-items:center; gap:5px;">
-            <button type="button" id="btn-sel-all">TẤT CẢ</button>
-            <button type="button" class="primary" id="btn-sel-share" ${selCnt ? '' : 'disabled'}>${NP.icon('share', 'ico-sm')} CHIA SẺ</button>
-            <button type="button" id="btn-sel-more" title="Lưu ảnh / Xóa">${NP.icon('moreV', 'ico-sm')}</button>
+          <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+            <button type="button" id="btn-sel-all">${selCnt === list.length && list.length > 0 ? 'BỎ HẾT' : 'TẤT CẢ'}</button>
+            <button type="button" class="primary" id="btn-sel-share" ${selCnt ? '' : 'disabled'}>${NP.icon('share', 'ico-sm')} PDF / CHIA SẺ</button>
+            <button type="button" class="danger" id="btn-sel-del-direct" ${selCnt ? '' : 'disabled'} title="Xóa các bài đã chọn">${NP.icon('trash', 'ico-sm')} XÓA</button>
+            <button type="button" id="btn-sel-more" title="Lưu ảnh lẻ">${NP.icon('moreV', 'ico-sm')}</button>
           </div>
         </div>
-      ` : `
-        <div class="omr-res-toolbar">
-          <select id="res-filter" class="form-control">
-            <option value="all" ${OMR_UI.filterMode === 'all' ? 'selected' : ''}>Tất cả (${OMR_UI.results.length})</option>
-            <option value="matched" ${OMR_UI.filterMode === 'matched' ? 'selected' : ''}>Đã gắn tên</option>
-            <option value="unmatched" ${OMR_UI.filterMode === 'unmatched' ? 'selected' : ''}>Chưa gắn tên</option>
-          </select>
-          <select id="res-sort" class="form-control">
-            <option value="newest" ${OMR_UI.sortMode === 'newest' ? 'selected' : ''}>Mới nhất</option>
-            <option value="order" ${OMR_UI.sortMode === 'order' ? 'selected' : ''}>STT lớp</option>
-            <option value="score_desc" ${OMR_UI.sortMode === 'score_desc' ? 'selected' : ''}>Điểm cao → thấp</option>
-            <option value="score_asc" ${OMR_UI.sortMode === 'score_asc' ? 'selected' : ''}>Điểm thấp → cao</option>
-          </select>
-          <button type="button" class="btn btn-outline btn-sm" id="btn-enter-select" style="height:36px;">Chọn</button>
-          <button type="button" class="btn btn-primary btn-sm" id="btn-res-to-cam" style="height:36px;">${NP.icon('camera', 'ico-sm')}</button>
-        </div>
-      `}
+      ` : ''}
+      <div class="omr-res-toolbar">
+        <select id="res-class" class="form-control" style="font-weight:700; min-width:116px;">
+          <option value="all" ${OMR_UI.filterClass === 'all' ? 'selected' : ''}>Tất cả lớp (${OMR_UI.results.length})</option>
+          ${classCodes.map((c) => `<option value="${NP.esc(c)}" ${OMR_UI.filterClass === c ? 'selected' : ''}>Lớp ${NP.esc(c)} (${classCounts.get(c)})</option>`).join('')}
+        </select>
+        <select id="res-filter" class="form-control" style="min-width:105px;">
+          <option value="all" ${OMR_UI.filterMode === 'all' ? 'selected' : ''}>Mọi bài (${list.length})</option>
+          <option value="matched" ${OMR_UI.filterMode === 'matched' ? 'selected' : ''}>Đã gắn tên</option>
+          <option value="unmatched" ${OMR_UI.filterMode === 'unmatched' ? 'selected' : ''}>Chưa gắn tên</option>
+        </select>
+        <select id="res-sort" class="form-control" style="min-width:112px;">
+          <option value="order" ${(OMR_UI.sortMode === 'order' || OMR_UI.filterClass !== 'all') ? 'selected' : ''}>STT Alpha B</option>
+          <option value="newest" ${(OMR_UI.sortMode === 'newest' && OMR_UI.filterClass === 'all') ? 'selected' : ''}>Mới nhất</option>
+          <option value="score_desc" ${OMR_UI.sortMode === 'score_desc' ? 'selected' : ''}>Điểm cao → thấp</option>
+          <option value="score_asc" ${OMR_UI.sortMode === 'score_asc' ? 'selected' : ''}>Điểm thấp → cao</option>
+        </select>
+        ${scaleInfo.hasEssay ? `<button type="button" class="btn btn-soft btn-sm" id="btn-res-essay" style="height:36px; white-space:nowrap;" title="Nhập điểm Tự luận nhanh theo lớp">${NP.icon('edit', 'ico-sm')} Tự luận</button>` : ''}
+        <button type="button" class="btn btn-primary btn-sm" id="btn-res-to-cam" style="height:36px;" title="Mở Camera chấm tiếp">${NP.icon('camera', 'ico-sm')}</button>
+      </div>
 
       ${!list.length ? `<div class="card"><div class="empty-state"><h3>Chưa có phiếu bài làm nào</h3><button class="btn btn-primary btn-sm" id="btn-empty-cam">${NP.icon('camera', 'ico-sm')} Mở Camera chấm ngay</button></div></div>` : `
         <div class="omr-res-list">
@@ -1496,6 +1703,9 @@
               : (r.student_name_manual || 'Chưa gắn tên (chạm để chọn)');
             const sbdTxt = r.exam_sbd || r.sbd_scanned || '________';
             return `<div class="omr-res-row ${isSel ? 'selected' : ''}" data-rid="${r.id}">
+              <div class="omr-row-chk-wrap">
+                <input type="checkbox" class="omr-row-chk" data-chk-rid="${r.id}" ${isSel ? 'checked' : ''} aria-label="Chọn bài ${NP.esc(nameTxt)}" />
+              </div>
               <div class="omr-res-left">
                 ${imgs.nameCropDataUrl ? `<img class="omr-res-crop" src="${imgs.nameCropDataUrl}" alt="Tên HS" />` : ''}
                 <div class="omr-res-name ${hasStu ? '' : 'warn'}">${NP.esc(nameTxt)}</div>
@@ -1509,37 +1719,70 @@
           }).join('')}
         </div>
         <div style="font-size:11.5px; color:var(--text-muted); text-align:center; margin-top:6px;">
-          Mẹo: <strong>Nhấn giữ</strong> 1 phiếu bất kỳ để chọn nhiều bài &amp; Chia sẻ 1 file PDF lên Zalo.
+          Mẹo: Tích ô bên trái (hoặc nhấn giữ) để chọn nhiều bài → bấm <strong>PDF / Chia sẻ</strong> hoặc nút <strong>Xóa</strong> ngay phía trên.
         </div>`}
     `;
 
     document.getElementById('btn-omr-nav-back').onclick = () => { OMR_UI.selectMode = false; OMR_UI.selectedIds.clear(); OMR_UI.view = 'hub'; renderCurrentView(); };
     const ec = document.getElementById('btn-empty-cam'); if (ec) ec.onclick = () => { OMR_UI.view = 'camera'; renderCurrentView(); };
     const bSavePdf = document.getElementById('btn-cloud-save-pdf');
-    if (bSavePdf) bSavePdf.onclick = () => NP.OMR_CAM.exportOrSharePdf(s, OMR_UI.results, OMR_UI.results.map((x) => x.id));
+    if (bSavePdf) bSavePdf.onclick = () => {
+      const exportList = sortVnEduAlphaB(list);
+      const sessTag = OMR_UI.filterClass !== 'all' ? Object.assign({}, s, { title: `${s.title}_Lop_${OMR_UI.filterClass}` }) : s;
+      NP.OMR_CAM.exportOrSharePdf(sessTag, OMR_UI.results, exportList.map((x) => x.id));
+    };
     const bCloudClean = document.getElementById('btn-cloud-clean-open');
     if (bCloudClean) bCloudClean.onclick = () => openCloudImagesModal(container);
 
-    if (OMR_UI.selectMode) {
+    if (showSelBar) {
       document.getElementById('btn-sel-exit').onclick = () => { OMR_UI.selectMode = false; OMR_UI.selectedIds.clear(); renderCurrentView(); };
       document.getElementById('btn-sel-all').onclick = () => {
-        if (OMR_UI.selectedIds.size === list.length) OMR_UI.selectedIds.clear();
-        else list.forEach((r) => OMR_UI.selectedIds.add(r.id));
+        if (OMR_UI.selectedIds.size === list.length && list.length > 0) {
+          OMR_UI.selectedIds.clear();
+          OMR_UI.selectMode = false;
+        } else {
+          list.forEach((r) => OMR_UI.selectedIds.add(r.id));
+          OMR_UI.selectMode = true;
+        }
         renderCurrentView();
       };
-      document.getElementById('btn-sel-share').onclick = () => openShareResultsModal([...OMR_UI.selectedIds]);
+      document.getElementById('btn-sel-share').onclick = () => {
+        const pickedOrdered = sortVnEduAlphaB(list.filter((r) => OMR_UI.selectedIds.has(r.id))).map((r) => r.id);
+        openShareResultsModal(pickedOrdered.length ? pickedOrdered : [...OMR_UI.selectedIds]);
+      };
+      document.getElementById('btn-sel-del-direct').onclick = () => bulkDeleteResults([...OMR_UI.selectedIds]);
       document.getElementById('btn-sel-more').onclick = () => openSelectionMoreModal([...OMR_UI.selectedIds]);
-    } else {
-      document.getElementById('res-filter').onchange = (e) => { OMR_UI.filterMode = e.target.value; renderCurrentView(); };
-      document.getElementById('res-sort').onchange = (e) => { OMR_UI.sortMode = e.target.value; renderCurrentView(); };
-      document.getElementById('btn-enter-select').onclick = () => { OMR_UI.selectMode = true; renderCurrentView(); };
-      document.getElementById('btn-res-to-cam').onclick = () => { OMR_UI.view = 'camera'; renderCurrentView(); };
     }
+
+    document.getElementById('res-class').onchange = (e) => {
+      OMR_UI.filterClass = e.target.value;
+      if (OMR_UI.filterClass !== 'all') OMR_UI.sortMode = 'order';
+      OMR_UI.selectedIds.clear();
+      OMR_UI.selectMode = false;
+      renderCurrentView();
+    };
+    document.getElementById('res-filter').onchange = (e) => { OMR_UI.filterMode = e.target.value; renderCurrentView(); };
+    document.getElementById('res-sort').onchange = (e) => { OMR_UI.sortMode = e.target.value; renderCurrentView(); };
+    const bEss = document.getElementById('btn-res-essay');
+    if (bEss) bEss.onclick = openBulkEssayModal;
+    document.getElementById('btn-res-to-cam').onclick = () => { OMR_UI.view = 'camera'; renderCurrentView(); };
+
+    container.querySelectorAll('.omr-row-chk').forEach((chk) => {
+      chk.onclick = (e) => { e.stopPropagation(); };
+      chk.onchange = (e) => {
+        e.stopPropagation();
+        const rid = chk.dataset.chkRid;
+        if (chk.checked) OMR_UI.selectedIds.add(rid); else OMR_UI.selectedIds.delete(rid);
+        OMR_UI.selectMode = OMR_UI.selectedIds.size > 0;
+        renderCurrentView();
+      };
+    });
 
     container.querySelectorAll('.omr-res-row').forEach((row) => {
       const rid = row.dataset.rid;
       let timer = null, didLong = false;
-      const start = () => {
+      const start = (e) => {
+        if (e.target.closest('.omr-row-chk-wrap')) return;
         didLong = false;
         timer = setTimeout(() => {
           didLong = true; OMR_UI.selectMode = true; OMR_UI.selectedIds.add(rid);
@@ -1553,10 +1796,12 @@
       row.addEventListener('pointerleave', cancel);
       row.addEventListener('pointermove', cancel);
       row.addEventListener('contextmenu', (e) => e.preventDefault());
-      row.onclick = () => {
+      row.onclick = (e) => {
+        if (e.target.closest('.omr-row-chk-wrap')) return;
         if (didLong) return;
         if (OMR_UI.selectMode) {
           if (OMR_UI.selectedIds.has(rid)) OMR_UI.selectedIds.delete(rid); else OMR_UI.selectedIds.add(rid);
+          if (!OMR_UI.selectedIds.size) OMR_UI.selectMode = false;
           renderCurrentView();
         } else {
           const rec = OMR_UI.results.find((x) => x.id === rid);
@@ -1842,9 +2087,10 @@
   function renderStatsView(container) {
     const s = OMR_UI.curSession;
     const scaleInfo = getSessionScaleInfo(s, OMR_UI.results);
-    const useMax = (OMR_UI.statsScaleMode === '10') ? 10 : (OMR_UI.statsScaleMode === 'tn' ? scaleInfo.maxTN : scaleInfo.activeMax);
+    const useMax = (OMR_UI.statsScaleMode === '10') ? scaleInfo.maxAll : (OMR_UI.statsScaleMode === 'tn' ? scaleInfo.maxTN : scaleInfo.activeMax);
+    const effScale = Object.assign({}, scaleInfo, { includeEssay: useMax > scaleInfo.maxTN + 0.05 });
     const maxStr = String(useMax).replace(/\.00$/, '');
-    const scores = OMR_UI.results.map((r) => Number(r.total_score)).filter((n) => !isNaN(n));
+    const scores = OMR_UI.results.map((r) => getEffectiveScore(r, effScale)).filter((n) => !isNaN(n));
     const avgNum = scores.length ? (scores.reduce((a, b) => a + b, 0) / scores.length) : NaN;
     const avg = !isNaN(avgNum) ? `${avgNum.toFixed(2)} / ${maxStr}` : '—';
     const max = scores.length ? `${Math.max(...scores).toFixed(2)} / ${maxStr}` : '—';
@@ -1862,8 +2108,9 @@
         <div class="info-banner teal" style="align-items:center; justify-content:space-between; flex-wrap:wrap; margin-bottom:10px;">
           <div>Đề có <strong>Trắc nghiệm (${String(scaleInfo.maxTN).replace(/\.00$/, '')}đ)</strong> + <strong>Tự luận (${String(scaleInfo.maxP4).replace(/\.00$/, '')}đ)</strong>. Đang thống kê theo <strong>Thang ${maxStr} điểm</strong>.</div>
           <div style="display:flex; gap:5px;">
-            <button type="button" class="btn btn-sm ${useMax === scaleInfo.maxTN ? 'btn-primary' : 'btn-outline'}" id="btn-st-scale-tn">Thang ${String(scaleInfo.maxTN).replace(/\.00$/, '')}đ (TN)</button>
-            <button type="button" class="btn btn-sm ${useMax === 10 ? 'btn-primary' : 'btn-outline'}" id="btn-st-scale-10">Thang 10đ</button>
+            <button type="button" class="btn btn-sm ${!effScale.includeEssay ? 'btn-primary' : 'btn-outline'}" id="btn-st-scale-tn">Chỉ TN (/${String(scaleInfo.maxTN).replace(/\.00$/, '')}đ)</button>
+            <button type="button" class="btn btn-sm ${effScale.includeEssay ? 'btn-primary' : 'btn-outline'}" id="btn-st-scale-10">Tổng TN+TL (/${String(scaleInfo.maxAll).replace(/\.00$/, '')}đ)</button>
+            <button type="button" class="btn btn-sm btn-soft" id="btn-st-essay-bulk">${NP.icon('edit', 'ico-sm')} Nhập Tự luận</button>
           </div>
         </div>` : ''}
       <div class="stats-grid">
@@ -1896,8 +2143,16 @@
       </div>`;
 
     document.getElementById('btn-omr-nav-back').onclick = () => { OMR_UI.view = 'hub'; renderCurrentView(); };
-    const bTn = document.getElementById('btn-st-scale-tn'); if (bTn) bTn.onclick = () => { OMR_UI.statsScaleMode = 'tn'; renderStatsView(container); };
-    const b10 = document.getElementById('btn-st-scale-10'); if (b10) b10.onclick = () => { OMR_UI.statsScaleMode = '10'; renderStatsView(container); };
+    const saveScaleMode = async (mode) => {
+      OMR_UI.statsScaleMode = mode === 'tn_only' ? 'tn' : '10';
+      const st = Object.assign({}, getStruct(s), { grading_mode: mode });
+      s.structure_config = st;
+      NP.rpc('rpc_omr_save_session', { p_token: NP.state.session.token, p_payload: { id: s.id, title: s.title, subject: s.subject, grade: s.grade, structure_config: st } }).catch(() => {});
+      renderStatsView(container);
+    };
+    const bTn = document.getElementById('btn-st-scale-tn'); if (bTn) bTn.onclick = () => saveScaleMode('tn_only');
+    const b10 = document.getElementById('btn-st-scale-10'); if (b10) b10.onclick = () => saveScaleMode('with_essay');
+    const bEs = document.getElementById('btn-st-essay-bulk'); if (bEs) bEs.onclick = openBulkEssayModal;
 
     const topBin = Math.max(1, Math.ceil(useMax));
     container.querySelectorAll('.omr-hist-bar').forEach((gEl) => {
@@ -1944,6 +2199,14 @@
           </div>
         </div>
         ${buildHierarchyFormHtml('oc', st)}
+        <div class="form-group">
+          <label class="form-label">Chế độ thang điểm Thống kê &amp; Xuất Excel</label>
+          <select id="oc-gmode" class="form-control">
+            <option value="auto" ${(st.grading_mode || 'auto') === 'auto' ? 'selected' : ''}>Tự động (Chưa nhập Tự luận → lấy thang TN; Có nhập Tự luận → lấy thang Tổng)</option>
+            <option value="tn_only" ${st.grading_mode === 'tn_only' ? 'selected' : ''}>Chỉ tính phần Trắc nghiệm (Thống kê &amp; Excel theo thang tối đa TN, VD: /7đ)</option>
+            <option value="with_essay" ${st.grading_mode === 'with_essay' ? 'selected' : ''}>Tính tổng Trắc nghiệm + Tự luận (Thống kê &amp; Excel theo thang Tổng, VD: /10đ)</option>
+          </select>
+        </div>
         <div class="form-group"><label class="form-label">Link Google Drive đáp án Tự luận</label><input id="oc-drive" class="form-control" type="url" value="${NP.esc(s.essay_key_drive_url || '')}" placeholder="https://drive.google.com/..." /></div>
         <div class="form-group">
           <label class="form-label">Chọn lớp xuất sổ điểm vnEdu:</label>
@@ -2064,5 +2327,56 @@
     }
   });
 
-  NP.Modules.omr = { render, openOmrCommandCenter, launchPinnedScanner, syncSessionOfflineNow, getPinnedSession, getCurrentSession: () => OMR_UI.curSession || null, getCurrentResults: () => OMR_UI.results || [], getScaleInfo: () => getSessionScaleInfo(OMR_UI.curSession, OMR_UI.results) };
+    async function quickLaunchCameraNow() {
+    try {
+      await Promise.all([ensureSheet(), ensureEngine(), ensureCamExp()]);
+      OMR_UI.camCfg = NP.OMR_CAM.loadCamCfg();
+      if (!OMR_UI.sessions.length) await loadSessions().catch(() => {});
+      const pin = getPinnedSession();
+      const target = OMR_UI.curSession || (pin && OMR_UI.sessions.find((x) => x.id === pin.id)) || OMR_UI.sessions[0] || null;
+      if (!target) {
+        OMR_UI.view = 'list';
+        if (NP.state.teacherTab !== 'omr') { NP.state.teacherTab = 'omr'; NP.renderTeacherShell(); }
+        else renderCurrentView();
+        NP.toast('Hãy tạo kỳ chấm & nhập đáp án trước khi quét nhé!', 'info');
+        openCreateSessionModal();
+        return;
+      }
+      OMR_UI.curSession = target;
+      setPinnedSession(target);
+      const hasKeys = Object.keys(target.answer_keys || {}).length > 0;
+      if (!hasKeys) {
+        OMR_UI.view = 'keys';
+        if (NP.state.teacherTab !== 'omr') { NP.state.teacherTab = 'omr'; NP.renderTeacherShell(); }
+        else renderCurrentView();
+        NP.toast(`Kỳ "${target.title}" chưa có đáp án — nhập đáp án trước để mở Camera!`, 'warn');
+        return;
+      }
+      if (!OMR_UI.results.length || OMR_UI.results[0]?.session_id !== target.id) {
+        await loadResults(target.id).catch(() => {});
+      }
+      NP.OMR.unlockAudio();
+      NP.OMR_CAM.openFullscreenScanner(makeCamCtx());
+    } catch (err) {
+      openOmrCommandCenter('camera');
+    }
+  }
+
+  function switchSubView(viewName) {
+    if (!OMR_UI.curSession) {
+      openOmrCommandCenter(viewName);
+      return;
+    }
+    OMR_UI.view = viewName;
+    if (NP.state.teacherTab !== 'omr') { NP.state.teacherTab = 'omr'; NP.renderTeacherShell(); }
+    else renderCurrentView();
+  }
+
+  NP.Modules.omr = {
+    render, openOmrCommandCenter, launchPinnedScanner, quickLaunchCameraNow, switchSubView,
+    syncSessionOfflineNow, getPinnedSession,
+    getCurrentSession: () => OMR_UI.curSession || null,
+    getCurrentResults: () => OMR_UI.results || [],
+    getScaleInfo: () => getSessionScaleInfo(OMR_UI.curSession, OMR_UI.results)
+  };
 })();

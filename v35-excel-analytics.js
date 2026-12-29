@@ -11,7 +11,7 @@
 // =====================================================================
 
 (function () {
-  if (window.NP_V35_EXCEL && window.NP_V35_EXCEL.__loaded && window.NP_V35_EXCEL.version === '5.1.4') return;
+  if (window.NP_V35_EXCEL && window.NP_V35_EXCEL.__loaded && window.NP_V35_EXCEL.version === 'V5.3') return;
 
   function escXml(s) {
     return String(s == null ? '' : s)
@@ -551,7 +551,7 @@
       class_code: r.class_code || '',
       student_full_name: r.student_full_name || r.student_name || r.student_name_manual || '',
       exam_code_scanned: r.exam_code_scanned || r.exam_code || '',
-      total_score: Number(r.total_score),
+      total_score: effOmrScore(r),
       score_p1: r.score_p1 != null ? Number(r.score_p1) : '',
       score_p2: r.score_p2 != null ? Number(r.score_p2) : '',
       score_p3: r.score_p3 != null ? Number(r.score_p3) : '',
@@ -573,13 +573,21 @@
       if (!results.length) return NP?.toast?.('Chưa có bài chấm OMR để xuất báo cáo.', 'warn');
 
       const scaleInfo = omrMod?.getScaleInfo?.() || omrPro?.getScaleInfo?.() || (() => {
-        const mx = NP?.OMR?.calcMaxScores?.(session?.structure_config || {});
+        const st = session?.structure_config || {};
+        const mx = NP?.OMR?.calcMaxScores?.(st);
         const anyP4 = results.some((r) => Number(r.score_p4 || 0) > 0);
-        if (mx && mx.hasEssay && !anyP4) return { activeMax: mx.maxTN };
-        return { activeMax: mx?.maxAll || 10 };
+        const gm = st.grading_mode || 'auto';
+        const includeEssay = mx?.hasEssay ? (gm === 'with_essay' ? true : (gm === 'tn_only' ? false : anyP4)) : false;
+        return { maxTN: mx?.maxTN || 10, maxAll: mx?.maxAll || 10, hasEssay: !!mx?.hasEssay, includeEssay, activeMax: mx?.hasEssay ? (includeEssay ? mx.maxAll : mx.maxTN) : (mx?.maxAll || 10) };
       })();
       const maxScale = scaleInfo.activeMax || 10;
       const thr = calcRankThresholds(maxScale);
+      const effOmrScore = (r) => {
+        const tot = Number(r.total_score);
+        const p4 = Math.max(0, Number(r.score_p4 || 0));
+        if (scaleInfo.hasEssay && !scaleInfo.includeEssay && p4 > 0) return Math.max(0, r2(tot - p4));
+        return r2(tot);
+      };
 
       const pool = NP?.Roster ? NP.Roster.getCombinedStudentsForOmr() : (NP?.state?.students || []).filter((x) => !x.is_archived);
       const resByVn = new Map(), resBySbd = new Map(), used = new Set();
@@ -618,7 +626,7 @@
           return {
             stt: st.order_index || (idx + 1), vnedu: st.vnedu_code || '', sbd: st.exam_sbd || r?.sbd_scanned || '',
             name: st.full_name || `${st.last_name || ''} ${st.first_name || ''}`.trim(),
-            examCode: r ? r.exam_code_scanned : '', score: r ? Number(r.total_score) : '',
+            examCode: r ? r.exam_code_scanned : '', score: r ? effOmrScore(r) : '',
             p1: r ? r.score_p1 : '', p2: r ? r.score_p2 : '',
             p3: r ? r.score_p3 : '', p4: r ? r.score_p4 : ''
           };
@@ -645,7 +653,7 @@
         classSheets.push(buildClassSheetWithChart(clsCode, session.title, recs, maxScale, true));
       });
 
-      const allScores = results.map((r) => Number(r.total_score)).filter((n) => !isNaN(n));
+      const allScores = results.map((r) => effOmrScore(r)).filter((n) => !isNaN(n));
       const school = NP?.normalizeSchoolName?.(NP?.state?.session?.user?.school_name) || NP?.CONFIG?.SCHOOL_NAME || 'TRƯỜNG THPT CHU VĂN AN A';
       const overview = buildOverviewSheet({ school, title: session.title, subject: session.subject || 'Vật lí' }, allScores, byClassStats, maxScale);
 
@@ -715,7 +723,7 @@
 
   window.NP_V35_EXCEL = {
     __loaded: true,
-    version: '5.1.4',
+    version: 'V5.3',
     exportOmrAnalyticsExcel,
     exportOnlineAnalyticsExcel
   };

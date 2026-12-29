@@ -132,6 +132,83 @@
     return NP.detectMcqCols ? NP.detectMcqCols(opts) : 'cols-2';
   }
 
+  function handleDownloadSamplePdf() {
+    const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Mẫu đề thi chuẩn CV 7991 — Ngọc Phú Physics</title>
+    <style>
+      @page { size: A4; margin: 16mm 18mm; }
+      body { font-family: "Times New Roman", serif; font-size: 13pt; line-height: 1.48; color: #0f172a; margin: 0; }
+      .hdr { display: flex; justify-content: space-between; border-bottom: 2px solid #0f4c5c; padding-bottom: 8px; margin-bottom: 12px; }
+      .hdr h2 { margin: 0; font-size: 14pt; text-transform: uppercase; color: #0f4c5c; }
+      .sec { font-weight: bold; color: #0f4c5c; margin: 12px 0 6px; text-transform: uppercase; font-size: 12.5pt; }
+      .q { margin: 6px 0; }
+      .opts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 10px; margin: 3px 0 6px 14px; }
+      .note { background: #f0fdfa; border: 1px solid #99f6e4; border-left: 4px solid #07a4b5; padding: 8px 10px; font-size: 11.5pt; margin-bottom: 12px; }
+      table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 11.5pt; }
+      th, td { border: 1px solid #475569; padding: 5px 8px; vertical-align: top; }
+      th { background: #e2f2f5; text-align: center; }
+    </style></head><body>
+      <div class="hdr">
+        <div><strong>TRƯỜNG THPT CHU VĂN AN A</strong><br/>MẪU ĐỀ KIỂM TRA CHUẨN CV 7991</div>
+        <div style="text-align:right;"><h2>NGỌC PHÚ PHYSICS</h2><span>Mẫu nhập đề Word (.docx) → Hệ thống</span></div>
+      </div>
+      <div class="note"><strong>Quy tắc vàng để hệ thống tự bóc tách 100%:</strong> Soạn đề sạch bằng Word (<code>.docx</code>) gồm 3 phần (Phần I, Phần II, Phần III) và đặt <strong>Bảng Đáp án &amp; Lời giải 3 cột</strong> ở cuối tài liệu như mẫu bên dưới.</div>
+      <div class="sec">PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn</div>
+      <div class="q"><strong>Câu 1.</strong> Đơn vị đo cường độ dòng điện trong hệ SI là:</div>
+      <div class="opts"><div>A. Vôn (V).</div><div>B. Ampe (A).</div><div>C. Ôm (Ω).</div><div>D. Oát (W).</div></div>
+      <div class="q"><strong>Câu 2.</strong> Công thức tính công của lực điện khi điện tích q dịch chuyển trong điện trường đều E là:</div>
+      <div class="opts"><div>A. A = qEd.</div><div>B. A = qE/d.</div><div>C. A = Ed/q.</div><div>D. A = q/Ed.</div></div>
+      <div class="sec">PHẦN II. Câu trắc nghiệm đúng sai</div>
+      <div class="q"><strong>Câu 1.</strong> Xét một chất điểm dao động điều hòa với phương trình x = 4cos(2πt) (cm):<br/>
+        a) Biên độ dao động của chất điểm là 4 cm.<br/>
+        b) Chu kì dao động của chất điểm là 2 s.<br/>
+        c) Tần số dao động bằng 1 Hz.<br/>
+        d) Tại t = 0 chất điểm đang ở vị trí biên dương.
+      </div>
+      <div class="sec">PHẦN III. Câu trắc nghiệm trả lời ngắn</div>
+      <div class="q"><strong>Câu 1.</strong> Một vật rơi tự do từ độ cao 20 m (g = 10 m/s²). Thời gian rơi của vật bằng bao nhiêu giây?</div>
+      <div class="sec">BẢNG ĐÁP ÁN &amp; HƯỚNG DẪN GIẢI (3 CỘT CHUẨN)</div>
+      <table>
+        <thead><tr><th style="width:16%;">Câu</th><th style="width:20%;">Đáp án</th><th>Hướng dẫn giải chi tiết</th></tr></thead>
+        <tbody>
+          <tr><td style="text-align:center;">Phần I - Câu 1</td><td style="text-align:center;"><strong>B</strong></td><td>Trong hệ đo lường quốc tế SI, cường độ dòng điện có đơn vị là Ampe (A).</td></tr>
+          <tr><td style="text-align:center;">Phần I - Câu 2</td><td style="text-align:center;"><strong>A</strong></td><td>Công của lực điện trường đều được tính theo công thức A = qEd.</td></tr>
+          <tr><td style="text-align:center;">Phần II - Câu 1</td><td style="text-align:center;"><strong>Đ - S - Đ - Đ</strong></td><td>a) A = 4 cm (Đ); b) T = 2π/2π = 1 s (S); c) f = 1/T = 1 Hz (Đ); d) x(0) = +4 cm (Đ).</td></tr>
+          <tr><td style="text-align:center;">Phần III - Câu 1</td><td style="text-align:center;"><strong>2</strong></td><td>Áp dụng t = √(2h/g) = √(40/10) = 2 (s).</td></tr>
+        </tbody>
+      </table>
+    </body></html>`;
+    if (window.NP_V35_UI?.printCleanHtml) {
+      window.NP_V35_UI.printCleanHtml(html, 'MauDeThi_CV7991_NgocPhu');
+    } else {
+      const w = window.open('', '_blank');
+      if (w) { w.document.write(html); w.document.close(); setTimeout(() => w.print(), 300); }
+    }
+    NP.toast('Đã mở bản mẫu PDF chuẩn CV 7991 — chọn "Lưu thành PDF" hoặc in trực tiếp!', 'success');
+  }
+
+  function openSampleFormatPicker() {
+    NP.openModal({
+      title: 'Tải file đề mẫu chuẩn',
+      icon: 'download',
+      size: 'sm',
+      bodyHtml: `
+        <div style="font-size:13px; color:var(--text-sub); margin-bottom:12px; line-height:1.45;">
+          Chọn định dạng file mẫu đề kiểm tra chuẩn <strong>Công văn 7991</strong> (đủ Phần I, II, III và bảng đáp án 3 cột):
+        </div>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <button type="button" class="btn btn-primary btn-block" id="btn-smp-pick-docx" style="justify-content:flex-start;">
+            ${NP.icon('fileText', 'ico-sm')} <span><strong>File Word mẫu (.docx)</strong> — Mở bằng Word soạn đề &amp; nạp trực tiếp</span>
+          </button>
+          <button type="button" class="btn btn-soft btn-block" id="btn-smp-pick-pdf" style="justify-content:flex-start;">
+            ${NP.icon('printer', 'ico-sm')} <span><strong>File PDF mẫu (.pdf)</strong> — Xem nhanh / Lưu PDF hướng dẫn quy cách</span>
+          </button>
+        </div>`,
+      footerHtml: `<button type="button" class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Đóng</button>`
+    });
+    document.getElementById('btn-smp-pick-docx').onclick = () => { NP.closeModal(); handleDownloadSampleDocx(); };
+    document.getElementById('btn-smp-pick-pdf').onclick = () => { NP.closeModal(); handleDownloadSamplePdf(); };
+  }
+
   async function handleDownloadSampleDocx() {
     try {
       const parser = await ensureDocxParser();
@@ -172,21 +249,42 @@
     const totalSub = MOD.exams.reduce((acc, e) => acc + Number(e.submitted_count || 0), 0);
 
     container.innerHTML = `
-      <div class="page-header">
-        <div>
-          <h1 class="page-title">Kho đề &amp; Kiểm tra trực tuyến</h1>
-          <p class="page-sub">Kéo thả file Word (.docx) đề sạch + bảng đáp án 3 cột, hệ thống tự nhận câu hỏi, công thức và lời giải chi tiết.</p>
+      <div class="v53-hero-banner">
+        <div class="v53-hb-main">
+          <div class="v53-hb-ico">${NP.icon('fileText', 'ico-lg')}</div>
+          <div>
+            <h1 class="v53-hb-title">Kho đề &amp; Kiểm tra trực tuyến</h1>
+            <p class="v53-hb-sub">Nạp đề Word (.docx) sạch + bảng đáp án 3 cột • Tự động nhận công thức, ảnh &amp; lời giải chi tiết.</p>
+          </div>
         </div>
-        <div class="toolbar-right">
-          <button class="btn btn-soft btn-sm" id="btn-dl-sample-list">${NP.icon('download', 'ico-sm')} Tải file mẫu (.docx)</button>
-          <button class="btn btn-primary btn-sm" id="btn-create-new-exam">${NP.icon('plus', 'ico-sm')} Tạo đề thi mới</button>
+        <div class="v53-hb-acts">
+          <button type="button" class="btn btn-soft btn-sm" id="btn-dl-sample-list">${NP.icon('download', 'ico-sm')} Tải file mẫu</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-create-new-exam">${NP.icon('plus', 'ico-sm')} Tạo đề thi mới</button>
         </div>
       </div>
 
-      <div class="stats-grid">
-        <div class="stat-card"><div class="stat-ico teal">${NP.icon('fileText', 'ico-lg')}</div><div><div class="stat-num">${MOD.exams.length}</div><div class="stat-label">Tổng số đề trong kho</div></div></div>
-        <div class="stat-card"><div class="stat-ico success">${NP.icon('check', 'ico-lg')}</div><div><div class="stat-num">${pubCount}</div><div class="stat-label">Đề đang xuất bản</div></div></div>
-        <div class="stat-card"><div class="stat-ico warm">${NP.icon('users', 'ico-lg')}</div><div><div class="stat-num">${totalSub}</div><div class="stat-label">Tổng lượt học sinh nộp bài</div></div></div>
+      <div class="v53-inline-stats">
+        <div class="v53-is-card">
+          <div class="v53-is-top">
+            <span class="v53-is-ico teal">${NP.icon('fileText', 'ico-sm')}</span>
+            <strong class="v53-is-num">${MOD.exams.length}</strong>
+          </div>
+          <div class="v53-is-lbl">Tổng số đề trong kho</div>
+        </div>
+        <div class="v53-is-card">
+          <div class="v53-is-top">
+            <span class="v53-is-ico success">${NP.icon('check', 'ico-sm')}</span>
+            <strong class="v53-is-num">${pubCount}</strong>
+          </div>
+          <div class="v53-is-lbl">Đề đang xuất bản</div>
+        </div>
+        <div class="v53-is-card">
+          <div class="v53-is-top">
+            <span class="v53-is-ico warm">${NP.icon('users', 'ico-sm')}</span>
+            <strong class="v53-is-num">${totalSub}</strong>
+          </div>
+          <div class="v53-is-lbl">Lượt học sinh nộp bài</div>
+        </div>
       </div>
 
       <div class="toolbar">
@@ -209,7 +307,7 @@
       renderExamEditor(container);
     };
 
-    document.getElementById('btn-dl-sample-list').onclick = handleDownloadSampleDocx;
+    document.getElementById('btn-dl-sample-list').onclick = openSampleFormatPicker;
     document.getElementById('btn-create-new-exam').onclick = startNew;
     document.getElementById('btn-reload-exams').onclick = () => render(container);
     document.getElementById('exam-search-inp').oninput = (e) => {
@@ -219,10 +317,10 @@
 
     NP.setGhostFooterActions(`
       <button type="button" class="btn btn-primary btn-sm" id="ghost-new-ex">${NP.icon('plus', 'ico-sm')} Tạo đề mới</button>
-      <button type="button" class="btn btn-soft btn-sm" id="ghost-dl-smp">${NP.icon('download', 'ico-sm')} File mẫu .docx</button>
+      <button type="button" class="btn btn-soft btn-sm" id="ghost-dl-smp">${NP.icon('download', 'ico-sm')} Tải file mẫu</button>
     `);
     document.getElementById('ghost-new-ex').onclick = startNew;
-    document.getElementById('ghost-dl-smp').onclick = handleDownloadSampleDocx;
+    document.getElementById('ghost-dl-smp').onclick = openSampleFormatPicker;
 
     renderExamCards(container, startNew);
   }
@@ -239,7 +337,7 @@
         <h3>${MOD.exams.length === 0 ? 'Chưa có đề thi nào' : 'Không tìm thấy đề phù hợp'}</h3>
         <p>Tải <strong>File mẫu (.docx)</strong> có sẵn 3 phần I–II–III + bảng đáp án giải thích 3 cột để soạn, rồi kéo thả lên hệ thống.</p>
         <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
-          <button class="btn btn-soft" id="btn-empty-sample">${NP.icon('download', 'ico-sm')} Tải file mẫu (.docx)</button>
+          <button class="btn btn-soft" id="btn-empty-sample">${NP.icon('download', 'ico-sm')} Tải file mẫu</button>
           <button class="btn btn-primary" id="btn-empty-new">${NP.icon('plus', 'ico-sm')} Tạo đề thi mới</button>
         </div>
       </div></div>`;
@@ -1449,5 +1547,14 @@
     }
   }
 
-  NP.Modules.exams = { render };
+  function startCreateNewExam() {
+    MOD.currentExam = defaultExamObj();
+    MOD.questions = [];
+    MOD.warnings = [];
+    MOD.editorTab = 'import';
+    MOD.view = 'editor';
+    if (MOD.container && NP.state?.teacherTab === 'exams') renderExamEditor(MOD.container);
+    else { NP.state.teacherTab = 'exams'; NP.renderTeacherShell(); }
+  }
+  NP.Modules.exams = { render, startCreateNewExam };
 })();
