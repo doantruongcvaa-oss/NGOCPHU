@@ -947,6 +947,10 @@
             <span class="v53-sub-ico">${NP.icon('chart', 'ico-sm')}</span>
             <div><strong>Sổ điểm Dòng thời gian</strong><span>Theo dõi tiến bộ &amp; nhận xét TT 22</span></div>
           </button>
+          <button type="button" class="v53-sub-tile" id="btn-home-go-homeroom">
+            <span class="v53-sub-ico">${NP.icon('shield', 'ico-sm')}</span>
+            <div><strong>Góc nhìn GVCN (Đa môn)</strong><span>Toàn cảnh các môn &amp; phối hợp giáo dục</span></div>
+          </button>
           <button type="button" class="v53-sub-tile" data-home-go="monitor">
             <span class="v53-sub-ico">${NP.icon('chart', 'ico-sm')}</span>
             <div><strong>Giám thị &amp; Phòng thi</strong><span>Theo dõi thi trực tuyến &amp; bảng điểm</span></div>
@@ -1033,6 +1037,8 @@
 
     const bGbHome = document.getElementById('btn-home-go-gradebook');
     if (bGbHome) bGbHome.onclick = () => { state.studentsSubTab = 'gradebook'; openTab('students'); };
+    const bHrHome = document.getElementById('btn-home-go-homeroom');
+    if (bHrHome) bHrHome.onclick = () => { state.studentsSubTab = 'homeroom'; openTab('students'); };
 
     container.querySelectorAll('[data-home-go]').forEach((btn) => {
       btn.onclick = () => {
@@ -1336,16 +1342,48 @@
     const changed = active.filter((s) => !s.is_default_password).length;
     const locked = active.filter((s) => s.is_locked).length;
     const isGb = state.studentsSubTab === 'gradebook';
+    const isHr = state.studentsSubTab === 'homeroom';
 
     const tabsHtml = `
-      <div class="v54-mode-tabs">
-        <button type="button" class="v54-mtab ${!isGb ? 'active' : ''}" data-stu-subtab="list">
-          ${NP.icon('users', 'ico-sm')} <span>1. Danh sách &amp; Tài khoản</span>
+      <div class="v54-mode-tabs v55-tabs-3">
+        <button type="button" class="v54-mtab ${!isGb && !isHr ? 'active' : ''}" data-stu-subtab="list">
+          ${NP.icon('users', 'ico-sm')} <span>1. Danh sách lớp</span>
         </button>
         <button type="button" class="v54-mtab ${isGb ? 'active' : ''}" data-stu-subtab="gradebook">
-          ${NP.icon('chart', 'ico-sm')} <span>2. Sổ điểm &amp; Tiến bộ (Dòng thời gian)</span>
+          ${NP.icon('chart', 'ico-sm')} <span>2. Sổ điểm &amp; Tiến bộ</span>
+        </button>
+        <button type="button" class="v54-mtab ${isHr ? 'active' : ''}" data-stu-subtab="homeroom">
+          ${NP.icon('shield', 'ico-sm')} <span>3. Góc nhìn GVCN</span>
         </button>
       </div>`;
+
+    if (isHr) {
+      container.innerHTML = `
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Góc nhìn Giáo viên Chủ nhiệm (Đa môn)</h1>
+            <p class="page-sub">Tổng hợp điểm &amp; cảnh báo học tập liên môn của lớp Chủ nhiệm • Xem bài OMR bảo mật qua Vé ký số 5 phút.</p>
+          </div>
+          <div class="toolbar-right">
+            <button type="button" class="btn btn-outline btn-sm" id="btn-hr-set-class">${NP.icon('settings', 'ico-sm')} Cài đặt Lớp CN &amp; Drive</button>
+          </div>
+        </div>
+        ${tabsHtml}
+        <div id="v55-homeroom-mount"></div>`;
+
+      container.querySelectorAll('[data-stu-subtab]').forEach((b) => {
+        b.onclick = () => { state.studentsSubTab = b.dataset.stuSubtab; renderStudentManager(container); };
+      });
+      const bSet = document.getElementById('btn-hr-set-class');
+      if (bSet) bSet.onclick = () => { state.teacherTab = 'profile'; renderTeacherShell(); };
+      const mount = document.getElementById('v55-homeroom-mount');
+      if (NP.DriveVault?.renderHomeroomView) {
+        NP.DriveVault.renderHomeroomView(mount);
+      } else {
+        mount.innerHTML = `<div class="card"><div class="empty-state"><h3>Đang tải mô-đun GVCN &amp; Drive Vault...</h3><p>Hãy tải lại trang để nạp <code>module-drive-vault.js</code>.</p></div></div>`;
+      }
+      return;
+    }
 
     if (isGb) {
       container.innerHTML = `
@@ -2003,11 +2041,48 @@
               ${bioOn ? `<button class="btn btn-danger-soft btn-sm" id="btn-bio-off">Tắt</button>` : ''}
             </div>
           </div></div>
-          <div class="card"><div class="card-header"><strong>Liên kết Google Drive &amp; Google Sheets</strong></div><div class="card-body">
-            <div class="form-group"><label class="form-label">${NP.icon('drive', 'ico-sm')} Thư mục Google Drive lưu đáp án tự luận</label><input id="pf-drive" class="form-control" type="url" value="${NP.esc(u.google_drive_folder_url || '')}" placeholder="https://drive.google.com/drive/folders/..." /></div>
-            <div class="form-group"><label class="form-label">${NP.icon('sheet', 'ico-sm')} Link Web App Google Sheets (đẩy điểm tự động)</label><input id="pf-sheet" class="form-control" type="url" value="${NP.esc(u.google_sheet_webhook || '')}" placeholder="https://script.google.com/macros/s/.../exec" /></div>
-            <details style="margin-bottom:10px; font-size:12px; color:var(--text-sub); background:var(--bg-main); padding:8px 10px; border-radius:9px; border:1px solid var(--border);"><summary style="cursor:pointer; font-weight:700; color:var(--primary-hover);">Xem mã Google Apps Script (1 phút cài đặt)</summary><pre style="margin-top:8px; background:#18223A; color:#E8F8FC; padding:9px; border-radius:7px; overflow-x:auto; font-size:11px;">${NP.esc(gsCode)}</pre></details>
-            <button class="btn btn-soft btn-sm" id="btn-save-drive">${NP.icon('check', 'ico-sm')} Lưu cấu hình Google</button>
+          <div class="card"><div class="card-header"><strong>Kho Google Drive Vĩnh viễn (Private 100%) &amp; GVCN</strong><span class="badge badge-teal">V5.5 • 0đ</span></div><div class="card-body">
+            <div class="info-banner teal" style="margin-bottom:10px; font-size:12px;">
+              ${NP.icon('shield', 'ico-sm')}
+              <div>Tận dụng <strong>15 GB Google Drive cá nhân</strong> lưu vĩnh viễn ảnh phiếu bài làm ở chế độ <strong>Riêng tư (Private)</strong>. Chỉ đúng học sinh sở hữu bài &amp; GVCN xem được qua <strong>Vé ký số 5 phút</strong> — không tốn dung lượng Supabase.</div>
+            </div>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label class="form-label">${NP.icon('users', 'ico-sm')} Lớp Chủ nhiệm (Góc nhìn GVCN)</label>
+                <input id="pf-homeroom" class="form-control" value="${NP.esc(u.homeroom_class_code || '')}" placeholder="VD: 12A1 (để trống nếu không CN)" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">${NP.icon('key', 'ico-sm')} Khóa bí mật HMAC (tự sinh)</label>
+                <div style="display:flex; gap:5px;">
+                  <input id="pf-dv-secret" class="form-control code-mono" readonly value="Đang tải..." style="font-size:11.5px;" />
+                  <button type="button" class="btn btn-outline btn-sm" id="btn-dv-copy-sec" title="Sao chép khóa">${NP.icon('copy', 'ico-sm')}</button>
+                </div>
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">${NP.icon('drive', 'ico-sm')} Link Web App Google Drive Vault (Apps Script)</label>
+              <input id="pf-dv-url" class="form-control" type="url" value="${NP.esc(u.drive_vault_url || '')}" placeholder="https://script.google.com/macros/s/.../exec" />
+            </div>
+            <details style="margin-bottom:10px; font-size:12px; color:var(--text-sub); background:var(--bg-main); padding:9px 11px; border-radius:9px; border:1px solid var(--border);">
+              <summary style="cursor:pointer; font-weight:800; color:var(--primary-hover);">Hướng dẫn &amp; Mã Google Apps Script V5.5 (1 phút cài đặt)</summary>
+              <ol style="margin:7px 0 8px 16px; padding:0; line-height:1.5;">
+                <li>Mở <strong>script.google.com</strong> (tài khoản Gmail của thầy/cô) → bấm <strong>Dự án mới</strong>.</li>
+                <li>Bấm nút <strong>Sao chép mã Apps Script</strong> bên dưới (đã tự điền sẵn Khóa bí mật của riêng thầy/cô) rồi dán đè vào.</li>
+                <li>Bấm <strong>Triển khai → Triển khai mới → Ứng dụng web</strong>: chọn <em>Thực thi: Tôi</em> &amp; <em>Quyền truy cập: Bất kỳ ai</em> → Copy Link dán vào ô trên.</li>
+              </ol>
+              <button type="button" class="btn btn-soft btn-sm" id="btn-dv-copy-code" style="margin-bottom:6px;">${NP.icon('copy', 'ico-sm')} Sao chép mã Apps Script (đã điền sẵn khóa)</button>
+              <pre id="pf-dv-code-pre" style="margin:0; max-height:180px; background:#18223A; color:#E8F8FC; padding:9px; border-radius:7px; overflow:auto; font-size:10.8px;"></pre>
+            </details>
+            <div style="display:flex; gap:7px; flex-wrap:wrap; margin-bottom:12px;">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-dv-save-vault">${NP.icon('save', 'ico-sm')} Lưu Drive Vault &amp; Lớp CN</button>
+              <button type="button" class="btn btn-soft btn-sm" id="btn-dv-ping">${NP.icon('cloudCheck', 'ico-sm')} Kiểm tra kết nối</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btn-dv-regen" title="Đổi khóa bí mật mới">${NP.icon('refresh', 'ico-sm')} Đổi khóa</button>
+            </div>
+            <div style="border-top:1px dashed var(--border); padding-top:10px;">
+              <div class="form-group"><label class="form-label">${NP.icon('drive', 'ico-sm')} Thư mục Google Drive lưu đáp án tự luận</label><input id="pf-drive" class="form-control" type="url" value="${NP.esc(u.google_drive_folder_url || '')}" placeholder="https://drive.google.com/drive/folders/..." /></div>
+              <div class="form-group"><label class="form-label">${NP.icon('sheet', 'ico-sm')} Link Web App Google Sheets (đẩy bảng điểm)</label><input id="pf-sheet" class="form-control" type="url" value="${NP.esc(u.google_sheet_webhook || '')}" placeholder="https://script.google.com/macros/s/.../exec" /></div>
+              <button class="btn btn-outline btn-sm" id="btn-save-drive">${NP.icon('check', 'ico-sm')} Lưu link Sheets &amp; Đáp án</button>
+            </div>
           </div></div>
         </div>
       </div>`;
@@ -2033,6 +2108,67 @@
       catch (err) { NP.toast(err.message, 'error'); }
     };
     const bo = document.getElementById('btn-bio-off'); if (bo) bo.onclick = () => { NP.Biometric.disable(); NP.toast('Đã tắt sinh trắc học.', 'info'); renderProfileAndDriveView(container); };
+
+    // Khởi tạo & gắn sự kiện cho Kho Google Drive Vĩnh viễn V5.5 + Lớp Chủ nhiệm
+    if (NP.DriveVault) {
+      const urlInp = document.getElementById('pf-dv-url');
+      const secInp = document.getElementById('pf-dv-secret');
+      const hrInp = document.getElementById('pf-homeroom');
+      const preEl = document.getElementById('pf-dv-code-pre');
+      const fillCode = (sec) => { if (preEl) preEl.textContent = NP.DriveVault.generateAppsScriptCode(sec); };
+
+      NP.DriveVault.getConfig(true).then((cfg) => {
+        if (urlInp && cfg.drive_vault_url) urlInp.value = cfg.drive_vault_url;
+        if (secInp) secInp.value = cfg.drive_vault_secret || '';
+        if (hrInp && cfg.homeroom_class_code) hrInp.value = cfg.homeroom_class_code;
+        fillCode(cfg.drive_vault_secret || '');
+      }).catch(() => {
+        if (secInp) secInp.value = '(Chạy SQL V5.5 trên Supabase để tự sinh khóa)';
+        fillCode('THAY_KHOA_BI_MAT_CUA_BAN');
+      });
+
+      const bCopySec = document.getElementById('btn-dv-copy-sec');
+      if (bCopySec) bCopySec.onclick = () => {
+        if (secInp?.value) { navigator.clipboard?.writeText(secInp.value).catch(() => {}); NP.toast('Đã sao chép Khóa bí mật!', 'success'); }
+      };
+      const bCopyCode = document.getElementById('btn-dv-copy-code');
+      if (bCopyCode) bCopyCode.onclick = () => {
+        if (preEl?.textContent) { navigator.clipboard?.writeText(preEl.textContent).catch(() => {}); NP.toast('Đã sao chép trọn bộ mã Apps Script V5.5!', 'success'); }
+      };
+      const bSaveDv = document.getElementById('btn-dv-save-vault');
+      if (bSaveDv) bSaveDv.onclick = async () => {
+        bSaveDv.disabled = true;
+        try {
+          const r = await NP.DriveVault.saveConfig({
+            vaultUrl: urlInp ? urlInp.value.trim() : '',
+            homeroomClass: hrInp ? hrInp.value.trim().toUpperCase() : ''
+          });
+          if (secInp) secInp.value = r.drive_vault_secret || '';
+          fillCode(r.drive_vault_secret || '');
+          NP.toast('Đã lưu cấu hình Google Drive Vault & Lớp Chủ nhiệm!', 'success');
+        } catch (err) { NP.toast(err.message || 'Hãy chạy tệp V55_SQL_DriveVault_GVCN.sql trên Supabase trước nhé!', 'error'); }
+        finally { bSaveDv.disabled = false; }
+      };
+      const bPing = document.getElementById('btn-dv-ping');
+      if (bPing) bPing.onclick = async () => {
+        bPing.disabled = true; bPing.innerHTML = `<span class="spinner-sm"></span> Đang kiểm tra...`;
+        try {
+          const r = await NP.DriveVault.pingVault(urlInp?.value, secInp?.value);
+          NP.toast(`Kết nối thành công! Thư mục Drive: "${r.folder || 'NGOCPHU_BaiLam'}" (${r.version || 'V5.5'}).`, 'success');
+        } catch (err) { NP.toast('Kiểm tra thất bại: ' + (err.message || err), 'error'); }
+        finally { bPing.disabled = false; bPing.innerHTML = `${NP.icon('cloudCheck', 'ico-sm')} Kiểm tra kết nối`; }
+      };
+      const bRegen = document.getElementById('btn-dv-regen');
+      if (bRegen) bRegen.onclick = async () => {
+        if (!confirm('Tạo lại Khóa bí mật mới? Lưu ý: sau khi đổi khóa, thầy/cô cần cập nhật lại VAULT_SECRET trong Apps Script.')) return;
+        try {
+          const r = await NP.DriveVault.saveConfig({ regenSecret: true });
+          if (secInp) secInp.value = r.drive_vault_secret || '';
+          fillCode(r.drive_vault_secret || '');
+          NP.toast('Đã sinh Khóa bí mật mới — nhớ cập nhật lại trong Apps Script nhé!', 'warn');
+        } catch (err) { NP.toast(err.message, 'error'); }
+      };
+    }
   }
 
   // ===================================================================

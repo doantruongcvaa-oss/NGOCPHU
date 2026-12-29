@@ -207,24 +207,45 @@
           </div>
         </div>
         <div class="v54-detail-split">
-          <div class="v54-detail-img-col">
+          <div class="v54-detail-img-col" id="v55-gb-img-slot">
             ${imgUrl ? `
               <img src="${imgUrl}" alt="Phiếu bài làm" style="width:100%; border-radius:11px; border:1px solid var(--border); display:block;" />
               <div style="margin-top:6px; font-size:11.8px; color:var(--text-sub); display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
                 <span>Ảnh phiếu chụp thực tế (lưu đám mây 7 ngày)</span>
                 <a class="btn btn-outline btn-sm" href="${imgUrl}" download="Phieu_${NP.esc(student.vnedu_code || 'HS')}.jpg" style="padding:3px 9px; font-size:11.5px;">${NP.icon('download', 'ico-sm')} Tải ảnh</a>
               </div>
+            ` : (cell.drive_file_id ? `
+              <div style="text-align:center; padding:26px; border:1px dashed var(--border-strong); border-radius:11px;">
+                <div class="spinner-ring" style="margin:0 auto 10px;"></div>
+                <div style="font-size:12.5px; color:var(--text-sub);">Đang xin Vé ký số 5 phút &amp; tải ảnh Private từ Google Drive...</div>
+              </div>
             ` : `
               <div class="info-banner teal" style="margin:0;">
                 ${NP.icon('info', 'ico-sm')}
                 <div><strong>Ảnh phiếu đám mây đã tự xóa (quá 7 ngày hoặc đã dọn)</strong> để nhẹ hệ thống. Toàn bộ dữ liệu số từng câu đúng/sai bên cạnh được lưu <strong>vĩnh viễn 100%</strong>.</div>
               </div>
-            `}
+            `)}
           </div>
           <div class="v54-detail-dig-col">${digHtml}</div>
         </div>`,
       footerHtml: `<button type="button" class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Đóng</button>`
     });
+
+    if (!imgUrl && cell.drive_file_id && NP.DriveVault?.loadProtectedImage) {
+      const slot = document.getElementById('v55-gb-img-slot');
+      const res = await NP.DriveVault.loadProtectedImage(cell.result_id);
+      if (!slot) return;
+      if (res.ok && res.dataUrl) {
+        slot.innerHTML = `
+          <img src="${res.dataUrl}" alt="Phiếu bài làm trên Drive" style="width:100%; border-radius:11px; border:1px solid var(--border); display:block;" />
+          <div style="margin-top:6px; font-size:11.8px; color:#15803D; font-weight:700; display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+            <span>✓ Ảnh lưu vĩnh viễn trên Google Drive Private (Vé 5 phút)</span>
+            <a class="btn btn-outline btn-sm" href="${res.dataUrl}" download="Phieu_${NP.esc(student.vnedu_code || 'HS')}.jpg" style="padding:3px 9px; font-size:11.5px;">${NP.icon('download', 'ico-sm')} Tải ảnh</a>
+          </div>`;
+      } else {
+        slot.innerHTML = `<div class="info-banner warm" style="margin:0;">${NP.icon('alert', 'ico-sm')}<div>Không tải được ảnh từ Google Drive: ${NP.esc(res.error || 'Kiểm tra Apps Script')}. Bảng số bên cạnh vẫn đầy đủ.</div></div>`;
+      }
+    }
   }
 
   function openOnlineCellModal(student, assessment, cell) {
@@ -629,7 +650,7 @@
   }
 
   NP.Modules.gradebook = {
-    version: 'V5.4',
+    version: 'V5.5',
     render,
     evaluateStudentPsychology,
     buildOmrDigitalTableHtml

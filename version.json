@@ -1,6 +1,6 @@
 {
-  "version": "V5.4",
-  "build": 540,
+  "version": "V5.5",
+  "build": 550,
   "released_at": "2026-12-30",
-  "notes": "V5.4 Pro: Sổ điểm Dòng thời gian Lớp học (Online + OMR) + Sparkline tiến bộ + Nhận xét tâm lý TT 22, Cổng 1.045 Học sinh đa môn (Biểu đồ tiến bộ + xem ảnh 7 ngày & dữ liệu số vĩnh viễn), mặc định thang thống kê Chỉ tính phần Trắc nghiệm"
+  "notes": "V5.5 Pro: Kho Lưu trữ Vĩnh viễn Google Drive Private 0đ (Vé ký số HMAC-SHA256 5 phút) + Đẩy ảnh 1 chạm & tự dọn Supabase + Góc nhìn GVCN Đa môn cảnh báo tụt >= 2 môn"
 }

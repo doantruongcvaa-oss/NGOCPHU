@@ -1712,7 +1712,7 @@
               </div>
               <div class="omr-res-right">
                 <div class="omr-res-sbd">SBD: ${NP.esc(sbdTxt)}</div>
-                <div class="omr-res-code">Mã đề: <strong>${NP.esc(r.exam_code_scanned)}</strong>${r._offline ? ' <span class="badge badge-warm" style="padding:1px 5px;font-size:10px;">Offline</span>' : ''}</div>
+                <div class="omr-res-code">Mã đề: <strong>${NP.esc(r.exam_code_scanned)}</strong>${r._offline ? ' <span class="badge badge-warm" style="padding:1px 5px;font-size:10px;">Offline</span>' : ''}${r.drive_file_id ? ' <span class="badge badge-success" style="padding:1px 5px;font-size:10px;">Drive</span>' : ''}</div>
                 <div class="omr-res-score">${formatScoreWithDenom(r.total_score, r.score_p4, scaleInfo)}</div>
               </div>
             </div>`;
@@ -1857,7 +1857,11 @@
     const s = OMR_UI.curSession, st = getStruct(s), codes = Object.keys(s.answer_keys || {}).sort();
     const pool = NP.Roster ? NP.Roster.getCombinedStudentsForOmr() : (NP.state.students || []).filter((x) => !x.is_archived);
     const ans = JSON.parse(JSON.stringify(rec.answers_json || { p1: {}, p2: {}, p3: {} }));
-    const bestImgs = await NP.OMR.ImageVault.getBest(rec.id, rec.image_url || '', rec.name_crop_url || '');
+    let bestImgs = await NP.OMR.ImageVault.getBest(rec.id, rec.image_url || '', rec.name_crop_url || '');
+    if ((!bestImgs || !bestImgs.sheetDataUrl) && rec.drive_file_id && NP.DriveVault?.loadProtectedImage) {
+      const dvImg = await NP.DriveVault.loadProtectedImage(rec.id).catch(() => null);
+      if (dvImg && dvImg.ok && dvImg.dataUrl) bestImgs = { sheetDataUrl: dvImg.dataUrl, fromDrive: true };
+    }
     const previewImg = bestImgs?.sheetDataUrl || NP.OMR.buildFallbackSummarySheetDataUrl(rec, s);
 
     NP.openModal({
@@ -2003,6 +2007,7 @@
         </div>
         <div id="omr-cloud-prog" style="display:none; margin-bottom:10px;"></div>
         <div style="display:flex; flex-direction:column; gap:8px;">
+          <button type="button" class="btn btn-primary btn-block" id="btn-cm-drive-arc" ${OMR_UI.results.length ? '' : 'disabled'}>${NP.icon('drive', 'ico-sm')} Lưu vĩnh viễn lên Google Drive cá nhân (Private • 0đ)</button>
           <button type="button" class="btn btn-soft btn-block" id="btn-cm-pdf" ${OMR_UI.results.length ? '' : 'disabled'}>${NP.icon('download', 'ico-sm')} Xuất PDF lưu máy trước khi dọn</button>
           <button type="button" class="btn btn-danger-soft btn-block" id="btn-cm-clean" ${stCloud.cloudCount ? '' : 'disabled'}>${NP.icon('cloudOff', 'ico-sm')} Dọn sạch ${stCloud.cloudCount} ảnh trên đám mây ngay</button>
           ${localMissing > 0 ? `<button type="button" class="btn btn-outline btn-block" id="btn-cm-push">${NP.icon('cloudUp', 'ico-sm')} Đẩy ${localMissing} ảnh từ máy này lên mây (xem trên máy tính 7 ngày)</button>` : ''}
@@ -2011,6 +2016,15 @@
     });
 
     const progEl = document.getElementById('omr-cloud-prog');
+    const bDvArc = document.getElementById('btn-cm-drive-arc');
+    if (bDvArc) bDvArc.onclick = () => {
+      NP.closeModal();
+      if (NP.DriveVault?.openArchiveSessionModal) {
+        NP.DriveVault.openArchiveSessionModal(s, OMR_UI.results, () => { if (containerRef) renderCurrentView(); });
+      } else {
+        NP.toast('Mô-đun Google Drive Vault đang tải, vui lòng tải lại trang.', 'warn');
+      }
+    };
     document.getElementById('btn-cm-pdf').onclick = () => {
       NP.closeModal();
       NP.OMR_CAM.exportOrSharePdf(s, OMR_UI.results, OMR_UI.results.map((x) => x.id));
@@ -2071,6 +2085,7 @@
           <button class="btn btn-primary btn-block" id="exp-omr-xls-pro">${NP.icon('chart', 'ico-sm')} Xuất Báo cáo Excel Chuyên nghiệp (Thống kê + Biểu đồ từng lớp + AutoFilter)</button>
           <button class="btn btn-soft btn-block" id="exp-omr-pdf" ${allIds.length ? '' : 'disabled'}>${NP.icon('share', 'ico-sm')} Chia sẻ / Tải PDF gộp tất cả ${allIds.length} bài (→ Zalo)</button>
           <button class="btn btn-outline btn-block" id="exp-omr-zip" ${allIds.length ? '' : 'disabled'}>${NP.icon('download', 'ico-sm')} Tải gói .ZIP tất cả ảnh bài chấm</button>
+          <button class="btn btn-soft btn-block" id="exp-omr-drive-arc" ${allIds.length ? '' : 'disabled'}>${NP.icon('drive', 'ico-sm')} Lưu vĩnh viễn ${allIds.length} bài lên Google Drive (Private)</button>
           <button class="btn btn-outline btn-block" id="exp-omr-gsheet">${NP.icon('sheet', 'ico-sm')} Đẩy bảng điểm sang Google Sheets</button>
           <button class="btn btn-danger-soft btn-block" id="exp-omr-clean-cloud">${NP.icon('cloudOff', 'ico-sm')} Dọn ảnh đám mây cho nhẹ dữ liệu (Giữ nguyên điểm)</button>
         </div>`,
@@ -2079,6 +2094,8 @@
     document.getElementById('exp-omr-xls-pro').onclick = () => { NP.closeModal(); if (window.NP_V35_EXCEL?.exportOmrAnalyticsExcel) window.NP_V35_EXCEL.exportOmrAnalyticsExcel(s, OMR_UI.results); else NP.OMR_CAM.exportOmrExcelVnEdu(s, OMR_UI.results); };
     document.getElementById('exp-omr-pdf').onclick = () => { NP.closeModal(); NP.OMR_CAM.exportOrSharePdf(s, OMR_UI.results, allIds); };
     document.getElementById('exp-omr-zip').onclick = () => { NP.closeModal(); NP.OMR_CAM.exportOrShareZip(s, OMR_UI.results, allIds); };
+    const bExDv = document.getElementById('exp-omr-drive-arc');
+    if (bExDv) bExDv.onclick = () => { NP.closeModal(); if (NP.DriveVault?.openArchiveSessionModal) NP.DriveVault.openArchiveSessionModal(s, OMR_UI.results, () => renderCurrentView()); };
     document.getElementById('exp-omr-gsheet').onclick = () => { NP.closeModal(); NP.OMR_CAM.pushOmrGoogleSheet(s, OMR_UI.results); };
     const bCl = document.getElementById('exp-omr-clean-cloud');
     if (bCl) bCl.onclick = () => { NP.closeModal(); openCloudImagesModal(OMR_UI.container); };

@@ -135,24 +135,45 @@
             </div>
           </div>
           <div class="v54-detail-split">
-            <div class="v54-detail-img-col">
+            <div class="v54-detail-img-col" id="v55-stu-img-slot">
               ${det.image_url ? `
                 <img src="${det.image_url}" alt="Phiếu bài làm của em" style="width:100%; border-radius:11px; border:1px solid var(--border); display:block;" />
                 <div style="margin-top:7px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; font-size:12px; color:var(--text-sub);">
                   <span>Ảnh phiếu gốc lưu đám mây <strong>7 ngày</strong> — em nên tải về máy lưu lại.</span>
                   <a class="btn btn-soft btn-sm" href="${det.image_url}" download="BaiLam_${NP.esc(det.exam_code || 'OMR')}.jpg" style="padding:4px 10px; font-size:12px;">${NP.icon('download', 'ico-sm')} Tải ảnh phiếu</a>
                 </div>
+              ` : (det.drive_file_id ? `
+                <div style="text-align:center; padding:26px; border:1px dashed var(--border-strong); border-radius:11px;">
+                  <div class="spinner-ring" style="margin:0 auto 10px;"></div>
+                  <div style="font-size:12.5px; color:var(--text-sub);">Đang xác thực quyền riêng tư &amp; tải phiếu bài làm từ kho lưu trữ vĩnh viễn của Thầy/Cô...</div>
+                </div>
               ` : `
                 <div class="info-banner teal" style="margin:0;">
                   ${NP.icon('info', 'ico-sm')}
                   <div><strong>Ảnh chụp phiếu đã quá hạn 7 ngày trên đám mây</strong> (hoặc thầy/cô đã dọn cho nhẹ dữ liệu). Bảng đối chiếu chi tiết từng câu đúng/sai ở bên cạnh vẫn được lưu <strong>vĩnh viễn</strong> cho em xem lại bất cứ lúc nào.</div>
                 </div>
-              `}
+              `)}
             </div>
             <div class="v54-detail-dig-col">${digHtml}</div>
           </div>`,
         footerHtml: `<button type="button" class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Đóng</button>`
       });
+
+      if (!det.image_url && det.drive_file_id && NP.DriveVault?.loadProtectedImage) {
+        const slot = document.getElementById('v55-stu-img-slot');
+        const res = await NP.DriveVault.loadProtectedImage(det.id);
+        if (!slot) return;
+        if (res.ok && res.dataUrl) {
+          slot.innerHTML = `
+            <img src="${res.dataUrl}" alt="Phiếu bài làm của em" style="width:100%; border-radius:11px; border:1px solid var(--border); display:block;" />
+            <div style="margin-top:7px; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; font-size:12px; color:#15803D; font-weight:700;">
+              <span>✓ Phiếu lưu trữ vĩnh viễn trên kho bảo mật của Thầy/Cô (chỉ mình em xem được)</span>
+              <a class="btn btn-soft btn-sm" href="${res.dataUrl}" download="BaiLam_${NP.esc(det.exam_code || 'OMR')}.jpg" style="padding:4px 10px; font-size:12px;">${NP.icon('download', 'ico-sm')} Tải ảnh phiếu</a>
+            </div>`;
+        } else {
+          slot.innerHTML = `<div class="info-banner warm" style="margin:0;">${NP.icon('alert', 'ico-sm')}<div>Chưa tải được ảnh từ kho lưu trữ: ${NP.esc(res.error || 'Thử lại sau')}. Em vẫn xem được đầy đủ từng câu đúng/sai ở bảng bên cạnh nhé.</div></div>`;
+        }
+      }
     } catch (err) {
       NP.closeModal();
       NP.toast(err.message || 'Không tải được chi tiết bài làm.', 'error');
@@ -361,7 +382,7 @@
   }
 
   NP.Modules.studentHub = {
-    version: 'V5.4',
+    version: 'V5.5',
     render
   };
 })();
