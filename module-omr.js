@@ -25,9 +25,9 @@
     });
   }
 
-  const ensureSheet = () => loadScriptOnce('omr-sheet-cv1239.js?v=4.9', () => !!NP.CV1239);
-  const ensureEngine = () => loadScriptOnce('omr-engine.js?v=4.9', () => !!NP.OMR);
-  const ensureCamExp = () => loadScriptOnce('omr-cam-export.js?v=4.9', () => !!NP.OMR_CAM);
+  const ensureSheet = () => loadScriptOnce('omr-sheet-cv1239.js?v=5.1', () => !!NP.CV1239);
+  const ensureEngine = () => loadScriptOnce('omr-engine.js?v=5.1', () => !!NP.OMR);
+  const ensureCamExp = () => loadScriptOnce('omr-cam-export.js?v=5.1', () => !!NP.OMR_CAM);
 
   const OMR_UI = {
     view: 'list', // 'list' | 'hub' | 'keys' | 'camera' | 'results' | 'stats' | 'config'
@@ -42,6 +42,8 @@
     forcedExamCode: '',
     camCfg: null,
     selectedBin: -1,
+    keysDirty: false,
+    statsScaleMode: 'auto',
     container: null
   };
   const PIN_SESS_KEY = 'np_pinned_omr_session_v46';
@@ -143,10 +145,63 @@
       .omr-sub-pill.active { background:var(--bg-soft); border-color:var(--primary); color:var(--primary-deep); font-weight:800; }
       .omr-sub-pill svg { width:13px; height:13px; }
       @media (max-width: 440px) { .omr-cmd-tab { padding:8px 2px; font-size:11px; gap:4px; } .omr-cmd-tab svg { width:18px; height:18px; } }
+      .omr-cmd-tab.is-scan-hero:not(.active) { border-color:var(--primary); color:var(--primary-hover); background:var(--bg-soft-light); }
+      .omr-p1-vert-grid { display:grid; grid-auto-flow:column; grid-template-rows:repeat(var(--p1-rows, 6), auto); grid-auto-columns:minmax(0, 1fr); gap:8px 10px; margin-bottom:16px; }
+      @media (min-width: 980px) { .omr-p1-vert-grid.has-many { grid-template-rows:repeat(var(--p1-rows-lg, 6), auto); } }
+      .omr-p1-row { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:6px 8px; border:1.5px solid var(--border); border-radius:11px; background:var(--bg-main); }
+      .omr-p1-num { min-width:26px; font-size:15px; font-weight:900; color:var(--text-main); text-align:right; flex-shrink:0; }
+      .omr-p1-btns { display:grid; grid-template-columns:repeat(4, 1fr); gap:5px; flex:1; max-width:176px; }
+      .omr-p1-btn { height:36px; min-width:34px; border-radius:9px; border:1.5px solid var(--border-strong); background:var(--surface); color:var(--text-main); font-size:15px; font-weight:900; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; transition:transform .1s ease, background .12s ease; }
+      .omr-p1-btn:active { transform:scale(0.93); }
+      .omr-p1-btn.answered { background:var(--grad-btn); color:#FFFFFF; border-color:transparent; box-shadow:0 3px 10px rgba(7,164,181,0.28); }
+      @media (max-width: 440px) {
+        .omr-p1-vert-grid { gap:6px 7px; } .omr-p1-row { padding:5px 6px; gap:4px; }
+        .omr-p1-num { min-width:21px; font-size:13.8px; } .omr-p1-btns { gap:3.5px; }
+        .omr-p1-btn { height:34px; min-width:28px; font-size:14.2px; }
+      }
+      .omr-p2-btn { height:38px; border-radius:9px; font-size:13.5px; font-weight:900; cursor:pointer; border:1.5px solid var(--border-strong); background:var(--surface); color:var(--text-main); }
+      .omr-p2-btn.is-t { background:#16A34A; border-color:#15803D; color:#FFFFFF; }
+      .omr-p2-btn.is-f { background:#EA580C; border-color:#C2410C; color:#FFFFFF; }
+      .omr-p3-card { padding:8px 9px; border:1.5px solid var(--border); border-radius:11px; background:var(--bg-main); }
+      .omr-p3-inp { height:40px !important; font-size:16.5px !important; font-weight:900 !important; text-align:center; letter-spacing:0.06em; }
+      .omr-p3-qkeys { display:flex; gap:5px; margin-top:6px; justify-content:center; }
+      .omr-p3-qk { flex:1; height:28px; border-radius:7px; border:1px solid var(--border-strong); background:var(--surface); color:var(--text-main); font-size:13.5px; font-weight:900; cursor:pointer; }
+      .omr-p3-qk:active { background:var(--bg-soft); }
+      .omr-code-dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-left:4px; vertical-align:middle; }
+      .omr-code-dot.ok { background:#22C55E; } .omr-code-dot.miss { background:#F59E0B; }
     `;
     document.head.appendChild(st);
   }
 
+  function getSessionScaleInfo(sess, results = []) {
+    const st = getStruct(sess);
+    const mx = NP.OMR?.calcMaxScores ? NP.OMR.calcMaxScores(st) : {
+      maxTN: Math.round(((st.p1_count || 0) * (st.p1_pts || 0.25) + (st.p2_count || 0) * ((st.p2_scale && st.p2_scale[3]) || 1) + (st.p3_count || 0) * (st.p3_pts || 0.5)) * 100) / 100,
+      maxP4: Number(st.p4_max || 0), maxAll: 10
+    };
+    const hasEssay = mx.maxTN > 0 && mx.maxTN < 9.95 && mx.maxP4 > 0.05;
+    const anyP4 = (results || []).some((r) => Number(r.score_p4 || 0) > 0);
+    const activeMax = (hasEssay && !anyP4) ? mx.maxTN : (mx.maxAll || 10);
+    return { maxTN: mx.maxTN, maxP4: mx.maxP4, maxAll: mx.maxAll || 10, hasEssay, anyP4, activeMax };
+  }
+  function formatScoreWithDenom(score, recP4, scaleInfo) {
+    const sc = Number(score || 0);
+    const denom = (scaleInfo.hasEssay && Number(recP4 || 0) <= 0) ? scaleInfo.maxTN : scaleInfo.maxAll;
+    return `${sc.toFixed(2).replace(/\.00$/, '')} / ${String(denom).replace(/\.00$/, '')}`;
+  }
+  function setKeysDirty(flag) {
+    OMR_UI.keysDirty = !!flag;
+    const saveBtn = document.getElementById('btn-save-keys');
+    if (saveBtn) saveBtn.classList.toggle('v51-save-shimmer', OMR_UI.keysDirty);
+    window.dispatchEvent(new CustomEvent('np:dirty-changed', { detail: { dirty: OMR_UI.keysDirty } }));
+  }
+  function isCodeKeyComplete(kObj, st) {
+    if (!kObj) return false;
+    const c1 = Object.keys(kObj.p1 || {}).filter((k) => !!kObj.p1[k]).length;
+    const c2 = Object.keys(kObj.p2 || {}).filter((k) => ['a', 'b', 'c', 'd'].every((s) => kObj.p2[k]?.[s] === true || kObj.p2[k]?.[s] === false)).length;
+    const c3 = Object.keys(kObj.p3 || {}).filter((k) => String(kObj.p3[k] || '').trim() !== '').length;
+    return c1 >= (st.p1_count || 0) && c2 >= (st.p2_count || 0) && c3 >= (st.p3_count || 0);
+  }
   function defaultStructure() {
     return {
       parts: ['I', 'II', 'III', 'IV'],
@@ -583,9 +638,6 @@
         </div>
 
         <div class="omr-cmd-tabs">
-          <button type="button" class="omr-cmd-tab ${activeMainTab === 'camera' ? 'active' : ''}" data-cmd-tab="camera">
-            ${NP.icon('camera')}<span>Chấm bài</span>
-          </button>
           <button type="button" class="omr-cmd-tab ${activeMainTab === 'list' ? 'active' : ''}" data-cmd-tab="list">
             ${NP.icon('fileText')}<span>Kỳ chấm</span><span class="omr-cmd-badge">${sessCnt}</span>
           </button>
@@ -594,6 +646,9 @@
           </button>
           <button type="button" class="omr-cmd-tab ${activeMainTab === 'keys' ? 'active' : ''}" data-cmd-tab="keys">
             ${NP.icon('key')}<span>Đáp án</span>${codeCnt ? `<span class="omr-cmd-badge">${codeCnt}</span>` : ''}
+          </button>
+          <button type="button" class="omr-cmd-tab is-scan-hero ${activeMainTab === 'camera' ? 'active' : ''}" data-cmd-tab="camera">
+            ${NP.icon('camera')}<span>Chấm bài</span>
           </button>
         </div>
 
@@ -1047,6 +1102,17 @@
     });
   }
 
+  async function saveCurrentAnswerKeys(silent = false) {
+    const s = OMR_UI.curSession;
+    if (!s) return false;
+    try {
+      await NP.rpc('rpc_omr_save_session', { p_token: NP.state.session.token, p_payload: { id: s.id, title: s.title, answer_keys: s.answer_keys } });
+      setKeysDirty(false);
+      if (!silent) NP.toast('Đã lưu bảng đáp án lên máy chủ!', 'success');
+      return true;
+    } catch (err) { NP.toast(err.message, 'error'); return false; }
+  }
+
   function renderKeysView(container) {
     const s = OMR_UI.curSession, st = getStruct(s);
     s.answer_keys = s.answer_keys || {};
@@ -1054,67 +1120,92 @@
     if (!OMR_UI.activeKeyCode || !s.answer_keys[OMR_UI.activeKeyCode]) OMR_UI.activeKeyCode = codes[0] || '';
     const curCode = OMR_UI.activeKeyCode;
     const kObj = curCode ? (s.answer_keys[curCode] = Object.assign({ p1: {}, p2: {}, p3: {} }, s.answer_keys[curCode])) : null;
+    const p1RowsMob = Math.max(1, Math.ceil((st.p1_count || 0) / 2));
+    const p1ColsLg = (st.p1_count || 0) >= 24 ? 4 : ((st.p1_count || 0) >= 15 ? 3 : 2);
+    const p1RowsLg = Math.max(1, Math.ceil((st.p1_count || 0) / p1ColsLg));
 
     container.innerHTML = `
-      ${renderHubHeader(`Đáp án các mã đề — ${s.title}`, true)}
-      <div class="toolbar">
-        <div class="class-pills" style="margin-bottom:0;">
-          ${codes.map((c) => `<button class="class-pill ${c === curCode ? 'active' : ''}" data-kcode="${NP.esc(c)}">Mã ${NP.esc(c)}</button>`).join('')}
+      ${renderHubHeader(`Đáp án — ${s.title}`, true)}
+      <div class="toolbar" style="margin-bottom:10px; gap:7px;">
+        <div class="class-pills" style="margin-bottom:0; gap:6px;">
+          ${codes.map((c) => {
+            const ok = isCodeKeyComplete(s.answer_keys[c], st);
+            return `<button class="class-pill ${c === curCode ? 'active' : ''}" data-kcode="${NP.esc(c)}">Mã ${NP.esc(c)}<span class="omr-code-dot ${ok ? 'ok' : 'miss'}" title="${ok ? 'Đủ đáp án' : 'Còn câu chưa điền'}"></span></button>`;
+          }).join('')}
           <button class="btn btn-soft btn-sm" id="btn-add-kcode">${NP.icon('plus', 'ico-sm')} Thêm mã</button>
-          <button class="btn btn-warm btn-sm" id="btn-import-bulk-keys">${NP.icon('upload', 'ico-sm')} Import Excel/Word/PDF (48 mã)</button>
+          <button class="btn btn-warm btn-sm" id="btn-import-bulk-keys">${NP.icon('upload', 'ico-sm')} Import (48 mã)</button>
         </div>
-        <div class="toolbar-right">
+        <div class="toolbar-right" style="gap:6px;">
           ${curCode ? `<button class="btn btn-danger-soft btn-sm" id="btn-del-kcode">Xóa ${NP.esc(curCode)}</button>` : ''}
-          <button class="btn btn-primary btn-sm" id="btn-save-keys">${NP.icon('check', 'ico-sm')} Lưu đáp án</button>
+          <button class="btn btn-primary btn-sm ${OMR_UI.keysDirty ? 'v51-save-shimmer' : ''}" id="btn-save-keys">${NP.icon('save', 'ico-sm')} Lưu đáp án</button>
         </div>
       </div>
-      ${!curCode ? `<div class="card"><div class="empty-state"><h3>Chưa có mã đề nào</h3><p>Bấm <strong>Thêm mã</strong> để nhập tay hoặc bấm <strong>Import Excel/Word/PDF</strong> để nạp nhanh 24–48 mã đề.</p></div></div>` : `
-        <div class="card" style="margin-bottom:10px;">
-          <div class="card-header"><strong style="font-size:13.5px;">Nhập nhanh Mã ${NP.esc(curCode)}</strong><button class="btn btn-soft btn-sm" id="btn-apply-omr-qk">${NP.icon('check', 'ico-sm')} Áp dụng</button></div>
-          <div class="card-body"><div class="form-grid-3">
-            <div class="form-group" style="margin-bottom:0;"><label class="form-label">P1 (VD: BDAC... hoặc 1B 2D)</label><input id="omr-qk-1" class="form-control code-mono" placeholder="BDAC..." /></div>
-            <div class="form-group" style="margin-bottom:0;"><label class="form-label">P2 (VD: 1:ĐSĐĐ 2:ĐĐĐS)</label><input id="omr-qk-2" class="form-control code-mono" placeholder="1:ĐSĐĐ 2:ĐĐĐS" /></div>
-            <div class="form-group" style="margin-bottom:0;"><label class="form-label">P3 (VD: 48 | 2,2 | 105)</label><input id="omr-qk-3" class="form-control code-mono" placeholder="48 | 2,2 | 105" /></div>
-          </div></div>
-        </div>
+
+      ${!curCode ? `<div class="card"><div class="empty-state"><h3>Chưa có mã đề nào</h3><p>Bấm <strong>Thêm mã</strong> để nhập tay hoặc <strong>Import (48 mã)</strong> từ Excel / Word / PDF.</p></div></div>` : `
         <div class="card"><div class="card-body">
-          ${st.p1_count > 0 ? `<h3 style="font-size:13.5px; font-weight:900; margin-bottom:8px; color:var(--primary-hover);">PHẦN I — Trắc nghiệm ABCD (${st.p1_count} câu)</h3>
-            <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(156px, 1fr)); gap:6px; margin-bottom:14px;">
+          ${st.p1_count > 0 ? `
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:6px;">
+              <h3 style="font-size:15px; font-weight:900; color:var(--primary-hover); margin:0;">PHẦN I — Trắc nghiệm ABCD (${st.p1_count} câu • Xếp dọc)</h3>
+              <span class="badge badge-teal">Mã ${NP.esc(curCode)}</span>
+            </div>
+            <div class="omr-p1-vert-grid ${p1ColsLg > 2 ? 'has-many' : ''}" style="--p1-rows:${p1RowsMob}; --p1-rows-lg:${p1RowsLg};">
               ${Array.from({ length: st.p1_count }, (_, i) => {
                 const q = String(i + 1), cur = kObj.p1[q] || '';
-                return `<div style="display:flex; align-items:center; justify-content:space-between; padding:5px 7px; border:1px solid var(--border); border-radius:8px; background:var(--bg-main);">
-                  <strong style="width:24px; font-size:12.5px;">${q}.</strong>
-                  <div style="display:flex; gap:3px;">${['A', 'B', 'C', 'D'].map((l) => `<button type="button" class="q-dot ${cur === l ? 'answered' : ''}" style="width:27px; height:27px; font-size:12px;" data-kp1="${q}" data-val="${l}">${l}</button>`).join('')}</div>
+                return `<div class="omr-p1-row">
+                  <span class="omr-p1-num">${q}.</span>
+                  <div class="omr-p1-btns">${['A', 'B', 'C', 'D'].map((l) => `<button type="button" class="omr-p1-btn ${cur === l ? 'answered' : ''}" data-kp1="${q}" data-val="${l}">${l}</button>`).join('')}</div>
                 </div>`;
               }).join('')}
             </div>` : ''}
-          ${st.p2_count > 0 ? `<h3 style="font-size:13.5px; font-weight:900; margin-bottom:8px; color:var(--primary-hover);">PHẦN II — Đúng / Sai (${st.p2_count} câu)</h3>
-            <div class="form-grid-2" style="margin-bottom:14px;">
+
+          ${st.p2_count > 0 ? `
+            <h3 style="font-size:15px; font-weight:900; margin:6px 0 10px; color:var(--primary-hover);">PHẦN II — Đúng / Sai (${st.p2_count} câu)</h3>
+            <div class="form-grid-2" style="margin-bottom:16px;">
               ${Array.from({ length: st.p2_count }, (_, i) => {
                 const q = String(i + 1), o = kObj.p2[q] || {};
-                return `<div style="padding:8px 9px; border:1px solid var(--border); border-radius:9px; background:var(--bg-main);">
-                  <strong style="display:block; font-size:12.5px; margin-bottom:5px;">Câu ${q}</strong>
-                  <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:4px;">
+                return `<div style="padding:10px 11px; border:1.5px solid var(--border); border-radius:11px; background:var(--bg-main);">
+                  <strong style="display:block; font-size:14px; margin-bottom:7px;">Câu ${q}</strong>
+                  <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:6px;">
                     ${['a', 'b', 'c', 'd'].map((sub) => {
                       const v = o[sub];
-                      return `<button type="button" class="btn btn-sm ${v === true ? 'btn-primary' : v === false ? 'btn-warm' : 'btn-outline'}" style="padding:5px 2px; font-size:11.5px;" data-kp2="${q}" data-sub="${sub}">${sub})${v === true ? 'Đ' : v === false ? 'S' : '?'}</button>`;
+                      return `<button type="button" class="omr-p2-btn ${v === true ? 'is-t' : v === false ? 'is-f' : ''}" data-kp2="${q}" data-sub="${sub}">${sub})${v === true ? 'Đ' : v === false ? 'S' : '?'}</button>`;
                     }).join('')}
                   </div>
                 </div>`;
               }).join('')}
             </div>` : ''}
-          ${st.p3_count > 0 ? `<h3 style="font-size:13.5px; font-weight:900; margin-bottom:8px; color:var(--primary-hover);">PHẦN III — Trả lời ngắn (${st.p3_count} câu, ≤4 ký tự)</h3>
-            <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:8px;">
+
+          ${st.p3_count > 0 ? `
+            <h3 style="font-size:15px; font-weight:900; margin:6px 0 10px; color:var(--primary-hover);">PHẦN III — Trả lời ngắn (${st.p3_count} câu • ≤4 ký tự)</h3>
+            <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(136px, 1fr)); gap:10px;">
               ${Array.from({ length: st.p3_count }, (_, i) => {
                 const q = String(i + 1);
-                return `<div><label class="form-label">Câu ${q}</label><input class="form-control code-mono" data-kp3="${q}" value="${NP.esc(kObj.p3[q] || '')}" placeholder="VD: 43,3" /></div>`;
+                return `<div class="omr-p3-card">
+                  <label class="form-label" style="font-size:13.5px; font-weight:800; margin-bottom:5px;">Câu ${q}</label>
+                  <input class="form-control code-mono omr-p3-inp" type="text" inputmode="decimal" maxlength="6" data-kp3="${q}" value="${NP.esc(kObj.p3[q] || '')}" placeholder="VD: 43,3" autocomplete="off" />
+                  <div class="omr-p3-qkeys">
+                    <button type="button" class="omr-p3-qk" data-p3k="${q}" data-ch="-" title="Dấu âm (−)">−</button>
+                    <button type="button" class="omr-p3-qk" data-p3k="${q}" data-ch="," title="Dấu phẩy (,)">,</button>
+                    <button type="button" class="omr-p3-qk" data-p3k="${q}" data-ch="BS" title="Xóa 1 ký tự">⌫</button>
+                  </div>
+                </div>`;
               }).join('')}
             </div>` : ''}
         </div></div>`}
     `;
 
-    document.getElementById('btn-omr-nav-back').onclick = () => { OMR_UI.view = 'hub'; renderCurrentView(); };
-    container.querySelectorAll('[data-kcode]').forEach((b) => { b.onclick = () => { OMR_UI.activeKeyCode = b.dataset.kcode; renderCurrentView(); }; });
+    const guardBeforeSwitch = async (nextFn) => {
+      if (OMR_UI.keysDirty) {
+        if (confirm('Bạn có thay đổi đáp án chưa lưu. Lưu ngay trước khi chuyển?')) await saveCurrentAnswerKeys(false);
+        else setKeysDirty(false);
+      }
+      nextFn();
+    };
+
+    document.getElementById('btn-omr-nav-back').onclick = () => guardBeforeSwitch(() => { OMR_UI.view = 'hub'; renderCurrentView(); });
+    container.querySelectorAll('[data-kcode]').forEach((b) => {
+      b.onclick = () => { if (b.dataset.kcode !== curCode) guardBeforeSwitch(() => { OMR_UI.activeKeyCode = b.dataset.kcode; renderCurrentView(); }); };
+    });
     const bkBtn = document.getElementById('btn-import-bulk-keys');
     if (bkBtn) bkBtn.onclick = openBulkImportKeysModal;
     document.getElementById('btn-add-kcode').onclick = () => {
@@ -1122,39 +1213,18 @@
       if (!nc || !nc.trim()) return;
       const clean = nc.trim();
       if (!s.answer_keys[clean]) s.answer_keys[clean] = { p1: {}, p2: {}, p3: {} };
-      OMR_UI.activeKeyCode = clean; renderCurrentView();
+      OMR_UI.activeKeyCode = clean; setKeysDirty(true); renderCurrentView();
     };
     const delBtn = document.getElementById('btn-del-kcode');
-    if (delBtn) delBtn.onclick = () => { if (!confirm(`Xóa đáp án mã đề ${curCode}?`)) return; delete s.answer_keys[curCode]; OMR_UI.activeKeyCode = ''; renderCurrentView(); };
+    if (delBtn) delBtn.onclick = () => { if (!confirm(`Xóa đáp án mã đề ${curCode}?`)) return; delete s.answer_keys[curCode]; OMR_UI.activeKeyCode = ''; setKeysDirty(true); renderCurrentView(); };
 
     if (curCode) {
-      document.getElementById('btn-apply-omr-qk').onclick = () => {
-        const p1 = document.getElementById('omr-qk-1').value.trim(), p2 = document.getElementById('omr-qk-2').value.trim(), p3 = document.getElementById('omr-qk-3').value.trim();
-        if (p1) {
-          const pairs = [...p1.toUpperCase().matchAll(/(\d+)\s*[:.\-]?\s*([A-D])/g)];
-          if (pairs.length) pairs.forEach((m) => { kObj.p1[String(parseInt(m[1], 10))] = m[2]; });
-          else p1.toUpperCase().replace(/[^A-D]/g, '').split('').forEach((ch, idx) => { kObj.p1[String(idx + 1)] = ch; });
-        }
-        if (p2) {
-          p2.toUpperCase().split(/[\s,;|]+/).filter(Boolean).forEach((g, gi) => {
-            const m = g.match(/^(?:(\d+)\s*[:.\-]?\s*)?([ĐSDTF]{4})$/); if (!m) return;
-            const q = String(m[1] ? parseInt(m[1], 10) : (gi + 1)); kObj.p2[q] = {};
-            ['a', 'b', 'c', 'd'].forEach((sub, i) => { kObj.p2[q][sub] = ['Đ', 'D', 'T'].includes(m[2][i]); });
-          });
-        }
-        if (p3) {
-          p3.split('|').map((x) => x.trim()).filter(Boolean).forEach((v, idx) => {
-            const m = v.match(/^(\d+)\s*[:=]\s*(.+)$/);
-            kObj.p3[String(m ? parseInt(m[1], 10) : (idx + 1))] = (m ? m[2] : v).trim();
-          });
-        }
-        NP.toast(`Đã nạp đáp án mã ${curCode}! Bấm Lưu để ghi lên máy chủ.`, 'success'); renderCurrentView();
-      };
       container.querySelectorAll('[data-kp1]').forEach((b) => {
         b.onclick = () => {
           const q = b.dataset.kp1, val = b.dataset.val;
           kObj.p1[q] = val;
           container.querySelectorAll(`[data-kp1="${q}"]`).forEach((x) => x.classList.toggle('answered', x.dataset.val === val));
+          setKeysDirty(true);
         };
       });
       container.querySelectorAll('[data-kp2]').forEach((b) => {
@@ -1163,18 +1233,31 @@
           kObj.p2[q] = kObj.p2[q] || {};
           const nv = kObj.p2[q][sub] === true ? false : true;
           kObj.p2[q][sub] = nv;
-          b.className = `btn btn-sm ${nv ? 'btn-primary' : 'btn-warm'}`;
+          b.className = `omr-p2-btn ${nv ? 'is-t' : 'is-f'}`;
           b.textContent = `${sub})${nv ? 'Đ' : 'S'}`;
+          setKeysDirty(true);
         };
       });
-      container.querySelectorAll('[data-kp3]').forEach((inp) => { inp.onchange = () => { kObj.p3[inp.dataset.kp3] = inp.value.trim(); }; });
+      container.querySelectorAll('[data-kp3]').forEach((inp) => {
+        const onEd = () => { kObj.p3[inp.dataset.kp3] = inp.value.trim(); setKeysDirty(true); };
+        inp.addEventListener('input', onEd);
+        inp.addEventListener('change', onEd);
+      });
+      container.querySelectorAll('[data-p3k]').forEach((btn) => {
+        btn.onclick = (e) => {
+          e.preventDefault();
+          const q = btn.dataset.p3k, ch = btn.dataset.ch;
+          const inp = container.querySelector(`[data-kp3="${q}"]`);
+          if (!inp) return;
+          let v = String(inp.value || '');
+          if (ch === 'BS') v = v.slice(0, -1);
+          else if (ch === '-') v = v.startsWith('-') ? v.slice(1) : ('-' + v).slice(0, 4);
+          else if (ch === ',') { if (!v.includes(',') && !v.includes('.') && v.length < 4) v += ','; }
+          inp.value = v; kObj.p3[q] = v.trim(); setKeysDirty(true); inp.focus();
+        };
+      });
     }
-    document.getElementById('btn-save-keys').onclick = async () => {
-      try {
-        await NP.rpc('rpc_omr_save_session', { p_token: NP.state.session.token, p_payload: { id: s.id, title: s.title, answer_keys: s.answer_keys } });
-        NP.toast('Đã lưu bảng đáp án lên máy chủ!', 'success');
-      } catch (err) { NP.toast(err.message, 'error'); }
-    };
+    document.getElementById('btn-save-keys').onclick = () => saveCurrentAnswerKeys(false);
   }
 
   // ===================================================================
@@ -1331,7 +1414,7 @@
       imgMap[r.id] = { nameCropDataUrl: loc?.nameCropDataUrl || r.name_crop_url || '' };
     }));
 
-    const selCnt = OMR_UI.selectedIds.size;
+    const selCnt = OMR_UI.selectedIds.size, scaleInfo = getSessionScaleInfo(s, OMR_UI.results);
     container.innerHTML = `
       ${renderHubHeader(`Bài đã chấm (${OMR_UI.results.length}) — ${s.title}`, true)}
       ${buildOfflineBannerHtml(s.id)}
@@ -1382,7 +1465,7 @@
               <div class="omr-res-right">
                 <div class="omr-res-sbd">SBD: ${NP.esc(sbdTxt)}</div>
                 <div class="omr-res-code">Mã đề: <strong>${NP.esc(r.exam_code_scanned)}</strong>${r._offline ? ' <span class="badge badge-warm" style="padding:1px 5px;font-size:10px;">Offline</span>' : ''}</div>
-                <div class="omr-res-score">${Number(r.total_score).toFixed(2).replace(/\.00$/, '')} đ</div>
+                <div class="omr-res-score">${formatScoreWithDenom(r.total_score, r.score_p4, scaleInfo)}</div>
               </div>
             </div>`;
           }).join('')}
@@ -1606,8 +1689,7 @@
       bodyHtml: `
         <div class="info-banner teal">${NP.icon('sheet', 'ico-sm')}<div>Tự ánh xạ ngược từ SBD 8 số / vnEdu về đúng <strong>100% STT sổ điểm vnEdu</strong> theo từng lớp. Xuất PDF đóng gói trực tiếp file A4 gửi thẳng Zalo lưu hồ sơ thanh tra.</div></div>
         <div style="display:flex; flex-direction:column; gap:8px;">
-          <button class="btn btn-primary btn-block" id="exp-omr-xls-pro">${NP.icon('chart', 'ico-sm')} Xuất Excel Phân tích + Biểu đồ (Chuẩn vnEdu)</button>
-          <button class="btn btn-soft btn-block" id="exp-omr-xls">${NP.icon('download', 'ico-sm')} Xuất Bảng điểm Excel gọn (100% STT vnEdu)</button>
+          <button class="btn btn-primary btn-block" id="exp-omr-xls-pro">${NP.icon('chart', 'ico-sm')} Xuất Báo cáo Excel Chuyên nghiệp (Thống kê + Biểu đồ từng lớp + AutoFilter)</button>
           <button class="btn btn-soft btn-block" id="exp-omr-pdf" ${allIds.length ? '' : 'disabled'}>${NP.icon('share', 'ico-sm')} Chia sẻ / Tải PDF gộp tất cả ${allIds.length} bài (→ Zalo)</button>
           <button class="btn btn-outline btn-block" id="exp-omr-zip" ${allIds.length ? '' : 'disabled'}>${NP.icon('download', 'ico-sm')} Tải gói .ZIP tất cả ảnh bài chấm</button>
           <button class="btn btn-outline btn-block" id="exp-omr-gsheet">${NP.icon('sheet', 'ico-sm')} Đẩy bảng điểm sang Google Sheets</button>
@@ -1615,22 +1697,38 @@
       footerHtml: `<button class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Đóng</button>`
     });
     document.getElementById('exp-omr-xls-pro').onclick = () => { NP.closeModal(); if (window.NP_V35_EXCEL?.exportOmrAnalyticsExcel) window.NP_V35_EXCEL.exportOmrAnalyticsExcel(); else NP.OMR_CAM.exportOmrExcelVnEdu(s, OMR_UI.results); };
-    document.getElementById('exp-omr-xls').onclick = () => { NP.closeModal(); NP.OMR_CAM.exportOmrExcelVnEdu(s, OMR_UI.results); };
     document.getElementById('exp-omr-pdf').onclick = () => { NP.closeModal(); NP.OMR_CAM.exportOrSharePdf(s, OMR_UI.results, allIds); };
     document.getElementById('exp-omr-zip').onclick = () => { NP.closeModal(); NP.OMR_CAM.exportOrShareZip(s, OMR_UI.results, allIds); };
     document.getElementById('exp-omr-gsheet').onclick = () => { NP.closeModal(); NP.OMR_CAM.pushOmrGoogleSheet(s, OMR_UI.results); };
   }
 
   function renderStatsView(container) {
+    const s = OMR_UI.curSession;
+    const scaleInfo = getSessionScaleInfo(s, OMR_UI.results);
+    const useMax = (OMR_UI.statsScaleMode === '10') ? 10 : (OMR_UI.statsScaleMode === 'tn' ? scaleInfo.maxTN : scaleInfo.activeMax);
+    const maxStr = String(useMax).replace(/\.00$/, '');
     const scores = OMR_UI.results.map((r) => Number(r.total_score)).filter((n) => !isNaN(n));
     const avgNum = scores.length ? (scores.reduce((a, b) => a + b, 0) / scores.length) : NaN;
-    const avg = !isNaN(avgNum) ? avgNum.toFixed(2) : '—', max = scores.length ? Math.max(...scores).toFixed(2) : '—', min = scores.length ? Math.min(...scores).toFixed(2) : '—';
-    const g = scores.filter((x) => x >= 8).length, k = scores.filter((x) => x >= 6.5 && x < 8).length;
-    const d = scores.filter((x) => x >= 5 && x < 6.5).length, y = scores.filter((x) => x < 5).length;
+    const avg = !isNaN(avgNum) ? `${avgNum.toFixed(2)} / ${maxStr}` : '—';
+    const max = scores.length ? `${Math.max(...scores).toFixed(2)} / ${maxStr}` : '—';
+    const min = scores.length ? `${Math.min(...scores).toFixed(2)} / ${maxStr}` : '—';
+
+    const r2 = (n) => Math.round(n * 100) / 100;
+    const tTot = r2(useMax * 0.80), tKha = r2(useMax * 0.65), tDat = r2(useMax * 0.50);
+    const g = scores.filter((x) => x >= tTot).length, k = scores.filter((x) => x >= tKha && x < tTot).length;
+    const d = scores.filter((x) => x >= tDat && x < tKha).length, y = scores.filter((x) => x < tDat).length;
     const p = (n) => (scores.length ? Math.round((n / scores.length) * 100) : 0);
 
     container.innerHTML = `
-      ${renderHubHeader(`Thống kê & Đồ thị Phổ điểm — ${OMR_UI.curSession.title}`, true)}
+      ${renderHubHeader(`Thống kê & Đồ thị Phổ điểm — ${s.title}`, true)}
+      ${scaleInfo.hasEssay ? `
+        <div class="info-banner teal" style="align-items:center; justify-content:space-between; flex-wrap:wrap; margin-bottom:10px;">
+          <div>Đề có <strong>Trắc nghiệm (${String(scaleInfo.maxTN).replace(/\.00$/, '')}đ)</strong> + <strong>Tự luận (${String(scaleInfo.maxP4).replace(/\.00$/, '')}đ)</strong>. Đang thống kê theo <strong>Thang ${maxStr} điểm</strong>.</div>
+          <div style="display:flex; gap:5px;">
+            <button type="button" class="btn btn-sm ${useMax === scaleInfo.maxTN ? 'btn-primary' : 'btn-outline'}" id="btn-st-scale-tn">Thang ${String(scaleInfo.maxTN).replace(/\.00$/, '')}đ (TN)</button>
+            <button type="button" class="btn btn-sm ${useMax === 10 ? 'btn-primary' : 'btn-outline'}" id="btn-st-scale-10">Thang 10đ</button>
+          </div>
+        </div>` : ''}
       <div class="stats-grid">
         <div class="stat-card"><div class="stat-ico teal">${NP.icon('fileText', 'ico-lg')}</div><div><div class="stat-num">${scores.length}</div><div class="stat-label">Phiếu đã chấm</div></div></div>
         <div class="stat-card"><div class="stat-ico warm">${NP.icon('chart', 'ico-lg')}</div><div><div class="stat-num">${avg}</div><div class="stat-label">Điểm trung bình</div></div></div>
@@ -1638,12 +1736,12 @@
         <div class="stat-card"><div class="stat-ico danger">${NP.icon('alert', 'ico-lg')}</div><div><div class="stat-num">${min}</div><div class="stat-label">Điểm thấp nhất</div></div></div>
       </div>
       <div class="card" style="margin-bottom:10px;"><div class="card-body">
-        <strong style="display:block; margin-bottom:8px; font-size:13.5px;">Phân loại học lực (Thông tư 22)</strong>
+        <strong style="display:block; margin-bottom:8px; font-size:13.5px;">Phân loại học lực theo Thang ${maxStr} điểm (Thông tư 22)</strong>
         <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
-          <span class="badge badge-success">Tốt (≥8): ${g} (${p(g)}%)</span>
-          <span class="badge badge-teal">Khá (6.5–7.9): ${k} (${p(k)}%)</span>
-          <span class="badge badge-warm">Đạt (5.0–6.4): ${d} (${p(d)}%)</span>
-          <span class="badge badge-danger">Chưa đạt (&lt;5): ${y} (${p(y)}%)</span>
+          <span class="badge badge-success">Tốt (≥${tTot}): ${g} (${p(g)}%)</span>
+          <span class="badge badge-teal">Khá (${tKha}–${r2(tTot - 0.01)}): ${k} (${p(k)}%)</span>
+          <span class="badge badge-warm">Đạt (${tDat}–${r2(tKha - 0.01)}): ${d} (${p(d)}%)</span>
+          <span class="badge badge-danger">Chưa đạt (&lt;${tDat}): ${y} (${p(y)}%)</span>
         </div>
         <div style="height:12px; border-radius:999px; overflow:hidden; display:flex; background:#EEF5F8;">
           <div style="width:${p(g)}%; background:var(--success);"></div>
@@ -1653,35 +1751,36 @@
         </div>
       </div></div>
       <div class="card">
-        <div class="card-header"><strong>Đồ thị Phổ điểm (Chạm cột để lọc học sinh)</strong><span class="badge badge-teal">N = ${scores.length}</span></div>
+        <div class="card-header"><strong>Đồ thị Phổ điểm (Chạm cột để lọc học sinh)</strong><span class="badge badge-teal">N = ${scores.length} • Thang ${maxStr}đ</span></div>
         <div class="card-body">
-          ${scores.length ? NP.OMR_CAM.buildScoreHistogramSvg(scores, avgNum) : '<div style="text-align:center; padding:18px; color:var(--text-muted); font-size:13px;">Chấm ít nhất 1 phiếu để hiển thị đồ thị phổ điểm.</div>'}
+          ${scores.length ? NP.OMR_CAM.buildScoreHistogramSvg(scores, avgNum, useMax) : '<div style="text-align:center; padding:18px; color:var(--text-muted); font-size:13px;">Chấm ít nhất 1 phiếu để hiển thị đồ thị phổ điểm.</div>'}
           <div id="omr-bin-filter-list" style="margin-top:10px;"></div>
         </div>
       </div>`;
+
     document.getElementById('btn-omr-nav-back').onclick = () => { OMR_UI.view = 'hub'; renderCurrentView(); };
+    const bTn = document.getElementById('btn-st-scale-tn'); if (bTn) bTn.onclick = () => { OMR_UI.statsScaleMode = 'tn'; renderStatsView(container); };
+    const b10 = document.getElementById('btn-st-scale-10'); if (b10) b10.onclick = () => { OMR_UI.statsScaleMode = '10'; renderStatsView(container); };
+
+    const topBin = Math.max(1, Math.ceil(useMax));
     container.querySelectorAll('.omr-hist-bar').forEach((gEl) => {
       gEl.onclick = () => {
-        const bi = Number(gEl.dataset.bin);
-        const slot = document.getElementById('omr-bin-filter-list');
+        const bi = Number(gEl.dataset.bin), slot = document.getElementById('omr-bin-filter-list');
         if (!slot) return;
         const hits = OMR_UI.results.filter((r) => {
-          const v = Number(r.total_score);
-          if (isNaN(v)) return false;
-          const b = v >= 10 ? 9 : Math.max(0, Math.min(9, Math.floor(v)));
-          return b === bi;
+          const v = Number(r.total_score); if (isNaN(v)) return false;
+          return (v >= topBin ? (topBin - 1) : Math.max(0, Math.min(topBin - 1, Math.floor(v)))) === bi;
         }).sort((a, b) => Number(b.total_score) - Number(a.total_score));
-        const lbl = bi === 9 ? '9,0 – 10,0' : `${bi},0 – ${bi + 1},0`;
         slot.innerHTML = `<div style="padding:10px 12px; border-radius:11px; background:var(--bg-main); border:1px solid var(--border-strong);">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-            <strong style="font-size:13px;">Nhóm điểm ${lbl} (${hits.length} HS)</strong>
+            <strong style="font-size:13px;">Nhóm điểm ${bi},0 – ${bi + 1},0 (${hits.length} HS)</strong>
             <button type="button" class="btn btn-outline btn-sm" id="btn-close-bin">Đóng</button>
           </div>
           ${!hits.length ? '<div style="font-size:12.5px; color:var(--text-muted);">Không có học sinh nào ở mức điểm này.</div>' : `
             <div style="display:flex; flex-direction:column; gap:4px; max-height:200px; overflow-y:auto;">
               ${hits.map((r) => `<div style="display:flex; justify-content:space-between; font-size:12.8px; padding:4px 6px; border-bottom:1px solid var(--border);">
                 <span><strong>${NP.esc(r.student_full_name || r.student_name_manual || 'Chưa gắn tên')}</strong> ${r.class_code ? `(${NP.esc(r.class_code)})` : ''}</span>
-                <strong style="color:var(--primary-hover);">${Number(r.total_score).toFixed(2)} đ</strong>
+                <strong style="color:var(--primary-hover);">${formatScoreWithDenom(r.total_score, r.score_p4, scaleInfo)}</strong>
               </div>`).join('')}
             </div>`}
         </div>`;
@@ -1753,6 +1852,7 @@
     __loaded: true,
     version: '4.0',
     getCurrentSession: () => OMR_UI.curSession || { id: 'omr', title: 'Kỳ chấm CV 1239', subject: 'Vật lí' },
+    getScaleInfo: () => getSessionScaleInfo(OMR_UI.curSession, OMR_UI.results),
     getCurrentScans: () => {
       const s = OMR_UI.curSession, st = getStruct(s);
       return (OMR_UI.results || []).map((r) => {

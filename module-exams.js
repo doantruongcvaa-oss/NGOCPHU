@@ -17,7 +17,7 @@
     if (parserPromise) return parserPromise;
     parserPromise = new Promise((resolve, reject) => {
       const s = document.createElement('script');
-      s.src = 'docx-parser.js?v=4.6';
+      s.src = 'docx-parser.js?v=5.1';
       s.onload = () => (NP.DocxParser ? resolve(NP.DocxParser) : reject(new Error('Không khởi tạo được docx-parser.js.')));
       s.onerror = () => reject(new Error('Chưa tìm thấy docx-parser.js trên GitHub.'));
       document.head.appendChild(s);
@@ -174,7 +174,7 @@
     container.innerHTML = `
       <div class="page-header">
         <div>
-          <h1 class="page-title">Kho đề &amp; Thi trực tuyến</h1>
+          <h1 class="page-title">Kho đề &amp; Kiểm tra trực tuyến</h1>
           <p class="page-sub">Kéo thả file Word (.docx) đề sạch + bảng đáp án 3 cột, hệ thống tự nhận câu hỏi, công thức và lời giải chi tiết.</p>
         </div>
         <div class="toolbar-right">

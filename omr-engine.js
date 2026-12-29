@@ -526,7 +526,7 @@
   function detectFourCorners(canvas, customRois = null) {
     const sw = canvas.width, sh = canvas.height;
     if (sw < 100 || sh < 100) return { foundAll: false, corners: { tl: null, tr: null, bl: null, br: null }, foundCount: 0, lighting: 'ok' };
-    const ds = Math.min(1, 720 / Math.max(sw, sh)), dw = Math.round(sw * ds), dh = Math.round(sh * ds);
+    const ds = Math.min(1, 640 / Math.max(sw, sh)), dw = Math.round(sw * ds), dh = Math.round(sh * ds);
     const { ctx } = getCanvas('detC', 'detX', dw, dh, true);
     ctx.drawImage(canvas, 0, 0, dw, dh);
     const { gray, rawGray, integral, rawIntegral, w, h, meanRaw, rawRange, lighting } = buildGrayIntegral(ctx.getImageData(0, 0, dw, dh), 'marker');
@@ -564,7 +564,7 @@
     return { foundAll: false, confidence: 0, lighting, corners: m, foundCount: [m.tl, m.tr, m.bl, m.br].filter(Boolean).length };
   }
 
-  function createCornerStabilizer(req = 3, maxJitter = 14) {
+  function createCornerStabilizer(req = 2, maxJitter = 16) {
     let prev = null, streak = 0;
     return {
       reset() { prev = null; streak = 0; },
@@ -759,63 +759,148 @@
 
   function pickShaded(scores, absFloor = 0.25, relGap = 0.11, dynBoost = 0.13) {
     const rk = scores.map((s, idx) => ({ s, idx })).sort((a, b) => b.s - a.s);
-    if (!rk.length) return { idx: -1, multi: false, shaded: [], top: 0 };
-    const top = rk[0], med = rk[Math.floor(rk.length / 2)].s, thr = Math.max(absFloor, med + dynBoost);
-    if (top.s < thr) return { idx: -1, multi: false, shaded: [], top: top.s };
-    const shaded = rk.filter((r) => r.s >= thr && (r.idx === top.idx || (r.s >= top.s * 0.72 && (top.s - r.s) < relGap * 1.45))).map((r) => r.idx);
-    return { idx: top.idx, multi: shaded.length > 1, shaded, top: top.s };
+    if (!rk.length) return { idx: -1, multi: false, shaded: [], top: 0, faint: false };
+    const top = rk[0];
+    const lowStart = Math.max(1, Math.floor(rk.length * 0.5));
+    let lowSum = 0, lowCnt = 0;
+    for (let i = lowStart; i < rk.length; i++) { lowSum += rk[i].s; lowCnt++; }
+    const base = lowCnt > 0 ? (lowSum / lowCnt) : 0;
+    const thr = Math.max(absFloor * 0.92, base + dynBoost);
+    const second = rk[1] ? rk[1].s : 0;
+    const margin = top.s - base;
+    if (top.s < thr) {
+      const isFaintBlank = (margin >= dynBoost * 0.62 && top.s >= absFloor * 0.68 && (top.s - second) >= relGap * 0.65);
+      return { idx: -1, multi: false, shaded: [], top: top.s, faint: isFaintBlank };
+    }
+    const shaded = rk.filter((r) => r.s >= thr && (r.idx === top.idx || (r.s >= top.s * 0.74 && (top.s - r.s) < relGap * 1.42))).map((r) => r.idx);
+    const isBorderline = (shaded.length === 1 && top.s < thr + 0.06 && (top.s - second) < relGap * 1.15);
+    return { idx: top.idx, multi: shaded.length > 1, shaded, top: top.s, faint: isBorderline };
   }
 
-  function readAllFields(warpedCanvas, structure = {}, sensitivity = 'normal') {
-    const L = NP.CV1239.LAYOUT, prof = getSensitivityProfile(sensitivity);
+  function calcMaxScores(structure = {}) {
+    const p1c = Math.min(40, Math.max(0, Number(structure.p1_count ?? 12)));
+    const p1p = Number(structure.p1_pts ?? 0.25);
+    const p2c = Math.min(8, Math.max(0, Number(structure.p2_count ?? 2)));
+    const p2s = Array.isArray(structure.p2_scale) && structure.p2_scale.length === 4 ? structure.p2_scale.map(Number) : [0.1, 0.25, 0.5, 1.0];
+    const p3c = Math.min(6, Math.max(0, Number(structure.p3_count ?? 4)));
+    const p3p = Number(structure.p3_pts ?? 0.5);
+    const r2 = (n) => Math.round(n * 100) / 100;
+    const maxP1 = r2(p1c * p1p);
+    const maxP2 = r2(p2c * (p2s[3] || 1.0));
+    const maxP3 = r2(p3c * p3p);
+    const maxTN = r2(maxP1 + maxP2 + maxP3);
+    const maxP4 = structure.p4_max !== undefined ? Math.max(0, r2(Number(structure.p4_max) || 0)) : Math.max(0, r2(10 - maxTN));
+    const hasEssay = maxTN > 0 && maxTN < 9.95 && maxP4 > 0.05;
+    return { maxP1, maxP2, maxP3, maxTN, maxP4, hasEssay, maxAll: r2(maxTN + maxP4) || 10 };
+  }
+
+  function cloneCanvas(src) {
+    const c = document.createElement('canvas');
+    c.width = src.width; c.height = src.height;
+    c.getContext('2d').drawImage(src, 0, 0);
+    return c;
+  }
+
+  function cropExamCodeDataUrl(warpedCanvas) {
+    const cw = Math.round(56 * SCALE), ch = Math.round(44 * SCALE);
+    const c = document.createElement('canvas');
+    c.width = cw; c.height = ch;
+    c.getContext('2d').drawImage(warpedCanvas, Math.round(508 * SCALE), Math.round(70 * SCALE), cw, ch, 0, 0, cw, ch);
+    return c.toDataURL('image/jpeg', 0.85);
+  }
+
+  function extractRawScores(warpedCanvas, structure = {}) {
+    const L = NP.CV1239.LAYOUT;
     const { gray, rawGray, integral, rawIntegral, w, h } = buildGrayIntegral(
       warpedCanvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, WARP_W, WARP_H),
       'bubble'
     );
-
     const fp = verifySheetFingerprint(rawGray, rawIntegral, w, h);
     const { offTop, offP1, offP2, offP3 } = fp.offsets;
-
     const p1Cnt = Math.min(40, Math.max(0, Number(structure.p1_count ?? 12)));
     const p2Cnt = Math.min(8, Math.max(0, Number(structure.p2_count ?? 2)));
     const p3Cnt = Math.min(6, Math.max(0, Number(structure.p3_count ?? 4)));
 
+    const sbdS = L.SBD.colsX.map((cx) => L.SBD.rowsY.map((cy) => sampleBubble(gray, integral, w, h, cx, cy, L.SBD.r, offTop.dx, offTop.dy)));
+    const codeS = L.EXAM_CODE.colsX.map((cx) => L.EXAM_CODE.rowsY.map((cy) => sampleBubble(gray, integral, w, h, cx, cy, L.EXAM_CODE.r, offTop.dx, offTop.dy)));
+    const p1S = [];
+    for (let q = 1; q <= p1Cnt; q++) {
+      const cols = L.P1.blocksX[Math.floor((q - 1) / 10)], cy = L.P1.rowsY[(q - 1) % 10];
+      p1S.push(cols.map((cx) => sampleBubble(gray, integral, w, h, cx, cy, L.P1.r, offP1.dx, offP1.dy)));
+    }
+    const p2S = [];
+    for (let q = 1; q <= p2Cnt; q++) {
+      const [xT, xF] = L.P2.questionsX[q - 1];
+      p2S.push(L.P2.rowsY.map((cy) => [
+        sampleBubble(gray, integral, w, h, xT, cy, L.P2.r, offP2.dx, offP2.dy),
+        sampleBubble(gray, integral, w, h, xF, cy, L.P2.r, offP2.dx, offP2.dy)
+      ]));
+    }
+    const p3S = [];
+    for (let q = 1; q <= p3Cnt; q++) {
+      const cols = L.P3.questionsX[q - 1];
+      p3S.push(cols.map((cx, ci) => L.P3.colValidRowIdx[ci].map((ri) => sampleBubble(gray, integral, w, h, cx, L.P3.rowsY[ri], L.P3.r, offP3.dx, offP3.dy))));
+    }
+    return { fp, sbdS, codeS, p1S, p2S, p3S, p1Cnt, p2Cnt, p3Cnt };
+  }
+
+  function readAllFields(warpedCanvas, structure = {}, sensitivity = 'normal', extraWarpedCanvases = null) {
+    const L = NP.CV1239.LAYOUT, prof = getSensitivityProfile(sensitivity);
+    const primary = extractRawScores(warpedCanvas, structure);
+    const frames = [primary];
+    if (Array.isArray(extraWarpedCanvases) && extraWarpedCanvases.length) {
+      for (const ew of extraWarpedCanvases) {
+        if (!ew) continue;
+        try { const ex = extractRawScores(ew, structure); if (ex.fp.verifiedAnchors >= 9) frames.push(ex); } catch (e) {}
+      }
+    }
+    const nF = frames.length;
+    const avgArr = (getter) => {
+      const base = getter(frames[0]);
+      if (nF === 1) return base;
+      return base.map((v, i) => { let sum = v; for (let f = 1; f < nF; f++) sum += (getter(frames[f])[i] || 0); return sum / nF; });
+    };
+
+    const fp = primary.fp, { p1Cnt, p2Cnt, p3Cnt } = primary;
+    const faintAlerts = [];
+
     let sbd = '', sbdPattern = '', sbdDigits = 0, sbdMulti = false;
     const sbdCols = [];
-    L.SBD.colsX.forEach((cx) => {
-      const pk = pickShaded(L.SBD.rowsY.map((cy) => sampleBubble(gray, integral, w, h, cx, cy, L.SBD.r, offTop.dx, offTop.dy)), prof.absFloor + 0.01, prof.relGap, prof.dynBoost);
+    for (let ci = 0; ci < L.SBD.colsX.length; ci++) {
+      const pk = pickShaded(avgArr((fr) => fr.sbdS[ci]), prof.absFloor + 0.01, prof.relGap, prof.dynBoost);
       sbdCols.push(pk.idx);
       if (pk.multi) sbdMulti = true;
       if (pk.idx >= 0) { sbd += String(pk.idx); sbdPattern += String(pk.idx); sbdDigits++; } else sbdPattern += '?';
-    });
+    }
 
     let examCode = '', codeDigits = 0, codeMulti = false;
     const codeCols = [];
-    L.EXAM_CODE.colsX.forEach((cx) => {
-      const pk = pickShaded(L.EXAM_CODE.rowsY.map((cy) => sampleBubble(gray, integral, w, h, cx, cy, L.EXAM_CODE.r, offTop.dx, offTop.dy)), prof.absFloor + 0.01, prof.relGap, prof.dynBoost);
+    for (let ci = 0; ci < L.EXAM_CODE.colsX.length; ci++) {
+      const pk = pickShaded(avgArr((fr) => fr.codeS[ci]), prof.absFloor + 0.01, prof.relGap, prof.dynBoost);
       codeCols.push(pk.idx);
       if (pk.multi) codeMulti = true;
       if (pk.idx >= 0) { examCode += String(pk.idx); codeDigits++; } else examCode += '0';
-    });
+    }
     if (codeDigits === 0) examCode = '0000';
 
     const p1 = {}, p1Shaded = {}, letters = ['A', 'B', 'C', 'D'];
     for (let q = 1; q <= p1Cnt; q++) {
-      const cols = L.P1.blocksX[Math.floor((q - 1) / 10)], cy = L.P1.rowsY[(q - 1) % 10];
-      const pk = pickShaded(cols.map((cx) => sampleBubble(gray, integral, w, h, cx, cy, L.P1.r, offP1.dx, offP1.dy)), prof.absFloor, prof.relGap, prof.dynBoost);
+      const pk = pickShaded(avgArr((fr) => fr.p1S[q - 1]), prof.absFloor, prof.relGap, prof.dynBoost);
       p1Shaded[String(q)] = pk.shaded;
       p1[String(q)] = pk.idx < 0 ? '' : (pk.multi ? 'MULTI' : letters[pk.idx]);
+      if (pk.faint) faintAlerts.push(`I.C${q}`);
     }
 
     const p2 = {}, subL = ['a', 'b', 'c', 'd'];
     for (let q = 1; q <= p2Cnt; q++) {
-      const [xT, xF] = L.P2.questionsX[q - 1], obj = {};
+      const obj = {};
       subL.forEach((sub, ri) => {
-        const cy = L.P2.rowsY[ri];
-        const sT = sampleBubble(gray, integral, w, h, xT, cy, L.P2.r, offP2.dx, offP2.dy);
-        const sF = sampleBubble(gray, integral, w, h, xF, cy, L.P2.r, offP2.dx, offP2.dy);
-        if (sT < prof.tfThr && sF < prof.tfThr) obj[sub] = null;
-        else if (sT >= prof.tfThr && sF >= prof.tfThr && Math.abs(sT - sF) < 0.14) obj[sub] = 'MULTI';
+        const pair = avgArr((fr) => fr.p2S[q - 1][ri]);
+        const sT = pair[0], sF = pair[1];
+        if (sT < prof.tfThr && sF < prof.tfThr) {
+          obj[sub] = null;
+          if (Math.max(sT, sF) >= prof.tfThr * 0.78 && Math.abs(sT - sF) >= 0.07) faintAlerts.push(`II.C${q}${sub}`);
+        } else if (sT >= prof.tfThr && sF >= prof.tfThr && Math.abs(sT - sF) < 0.14) obj[sub] = 'MULTI';
         else obj[sub] = sT >= sF;
       });
       p2[String(q)] = obj;
@@ -823,15 +908,16 @@
 
     const p3 = {}, p3Cols = {};
     for (let q = 1; q <= p3Cnt; q++) {
-      const cols = L.P3.questionsX[q - 1], colInfo = [];
-      let val = '', hasMulti = false;
-      cols.forEach((cx, ci) => {
+      const colInfo = []; let val = '', hasMulti = false, qFaint = false;
+      for (let ci = 0; ci < L.P3.questionsX[q - 1].length; ci++) {
         const vRows = L.P3.colValidRowIdx[ci];
-        const pk = pickShaded(vRows.map((ri) => sampleBubble(gray, integral, w, h, cx, L.P3.rowsY[ri], L.P3.r, offP3.dx, offP3.dy)), prof.absFloor + 0.01, prof.relGap, prof.dynBoost);
+        const pk = pickShaded(avgArr((fr) => fr.p3S[q - 1][ci]), prof.absFloor + 0.01, prof.relGap, prof.dynBoost);
         colInfo.push({ multi: pk.multi, rows: pk.shaded.map((k) => vRows[k]), row: pk.idx >= 0 ? vRows[pk.idx] : -1 });
         if (pk.multi) hasMulti = true;
         else if (pk.idx >= 0) val += L.P3.rowLabels[vRows[pk.idx]];
-      });
+        if (pk.faint) qFaint = true;
+      }
+      if (qFaint) faintAlerts.push(`III.C${q}`);
       p3Cols[String(q)] = colInfo;
       p3[String(q)] = hasMulti ? 'MULTI' : val;
     }
@@ -841,12 +927,9 @@
       sbd, sbdPattern, sbdDigits, sbdMulti, sbdCols,
       examCode, codeDigits, codeMulti, codeCols,
       p1, p1Shaded, p2, p3, p3Cols,
-      isAuthenticSheet: fp.isAuthenticSheet,
-      verifiedAnchors: fp.verifiedAnchors,
-      totalAnchorsChecked: fp.totalAnchorsChecked,
-      fingerprint: fp,
-      signature,
-      offsets: fp.offsets
+      faintAlerts, framesVoted: nF,
+      isAuthenticSheet: fp.isAuthenticSheet, verifiedAnchors: fp.verifiedAnchors,
+      totalAnchorsChecked: fp.totalAnchorsChecked, fingerprint: fp, signature, offsets: fp.offsets
     };
   }
 
@@ -1038,33 +1121,77 @@
       ctx.restore();
     });
 
-    const p4 = Math.max(0, Number(scoreP4) || 0), grand = Math.round((graded.total_score + p4) * 100) / 100;
+    const maxInfo = calcMaxScores(structure);
+    const p4 = Math.max(0, Number(scoreP4) || 0);
+    const grand = Math.round((graded.total_score + p4) * 100) / 100;
+    const denom = (maxInfo.hasEssay && p4 <= 0) ? maxInfo.maxTN : maxInfo.maxAll;
+    const denomStr = String(denom).replace(/\.00$/, '');
     const nm = matchedStu ? (matchedStu.full_name || matchedStu.student_full_name || '') : '';
     const cls = matchedStu ? (matchedStu.class_code || '') : '';
-    const boxH = nm ? (graded.multiCount > 0 ? 234 : 212) : (graded.multiCount > 0 ? 208 : 186);
+    const sbdShow = (matchedStu && matchedStu.exam_sbd) || scanned.sbd || 'Trống';
+    const faintCnt = Array.isArray(scanned.faintAlerts) ? scanned.faintAlerts.length : 0;
+
+    // Khung trắng to, rõ cho người lão thị, đẩy sát trái (x=32, w=304) gọn trong ô Giám thị 1&2, không che tên viết tay
+    const bx = 32, by = 148, bw = 304, padX = 16;
+    const wrapLines = (text, maxW, font) => {
+      if (!text) return [];
+      ctx.font = font;
+      const words = text.split(/\s+/), lines = [];
+      let cur = '';
+      for (const wd of words) {
+        const test = cur ? (cur + ' ' + wd) : wd;
+        if (ctx.measureText(test).width > maxW && cur) { lines.push(cur); cur = wd; }
+        else cur = test;
+      }
+      if (cur) lines.push(cur);
+      return lines.slice(0, 2);
+    };
+    const nameFull = nm ? `${nm}${cls ? ` (${cls})` : ''}` : 'Chưa khớp SBD';
+    const nameLines = wrapLines(nameFull, bw - padX * 2, 'bold 22px Arial, sans-serif');
+    const warnLine = graded.multiCount > 0
+      ? `⚠ ${graded.multiCount} ô tô đúp (0đ)`
+      : (faintCnt > 0 ? `⚠ ${faintCnt} câu tô mờ: ${scanned.faintAlerts.slice(0, 3).join(', ')}` : '');
+    const boxH = 74 + (nameLines.length * 28) + 60 + 62 + (warnLine ? 26 : 0) + 14;
 
     ctx.save();
-    ctx.fillStyle = 'rgba(255,255,255,0.96)'; ctx.strokeStyle = '#07A4B5'; ctx.lineWidth = 4;
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.22)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 4;
+    ctx.fillStyle = 'rgba(255,255,255,0.97)'; ctx.strokeStyle = '#07A4B5'; ctx.lineWidth = 4.5;
     ctx.beginPath();
-    if (typeof ctx.roundRect === 'function') ctx.roundRect(72, 168, 266, boxH, 14); else ctx.rect(72, 168, 266, boxH);
-    ctx.fill(); ctx.stroke();
+    if (typeof ctx.roundRect === 'function') ctx.roundRect(bx, by, bw, boxH, 16); else ctx.rect(bx, by, bw, boxH);
+    ctx.fill(); ctx.shadowColor = 'transparent'; ctx.stroke();
 
-    ctx.fillStyle = '#D92D20'; ctx.font = 'bold 34px Arial, sans-serif'; ctx.fillText(`Điểm: ${grand.toFixed(2)}`, 88, 208);
-    ctx.fillStyle = '#18223A'; ctx.font = 'bold 18px Arial, sans-serif';
-    ctx.fillText(`P1: ${graded.p1Correct}/${graded.p1Count} = ${graded.score_p1}`, 88, 238);
-    ctx.fillText(`P2: ${graded.p2SummaryText || '0'} = ${graded.score_p2}`, 88, 264);
-    ctx.fillText(`P3: ${graded.p3Correct}/${graded.p3Count} = ${graded.score_p3}${p4 > 0 ? ` | TL: ${p4}` : ''}`, 88, 290);
-    ctx.fillStyle = '#058391'; ctx.font = 'bold 17.5px Arial, sans-serif';
-    ctx.fillText(`Mã đề: ${graded.examCodeUsed}  |  SBD: ${scanned.sbd || 'Trống'}`, 88, 318);
-    let ny = 346;
-    if (graded.multiCount > 0) {
-      ctx.fillStyle = R; ctx.font = 'bold 15.5px Arial, sans-serif';
-      ctx.fillText(`⚠ ${graded.multiCount} vị trí tô đúp (0đ)`, 88, ny);
-      ny += 24;
-    }
-    if (nm) {
-      ctx.fillStyle = '#0F172A'; ctx.font = 'bold 17px Arial, sans-serif';
-      ctx.fillText(`${nm}${cls ? ` (${cls})` : ''}`.slice(0, 26), 88, ny);
+    let cy = by + 48;
+    ctx.fillStyle = '#DC2626'; ctx.font = 'bold 42px Arial, sans-serif';
+    ctx.fillText(`${grand.toFixed(2)} / ${denomStr}`, bx + padX, cy);
+    if (maxInfo.hasEssay && p4 <= 0) {
+      ctx.fillStyle = '#0369A1'; ctx.font = 'bold 14px Arial, sans-serif';
+      ctx.fillText('Điểm Trắc nghiệm', bx + padX, cy + 18); cy += 24;
+    } else cy += 10;
+
+    ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(bx + padX, cy); ctx.lineTo(bx + bw - padX, cy); ctx.stroke(); cy += 28;
+
+    ctx.fillStyle = nm ? '#0F172A' : '#B45309'; ctx.font = 'bold 22px Arial, sans-serif';
+    nameLines.forEach((ln) => { ctx.fillText(ln, bx + padX, cy); cy += 28; });
+
+    cy += 2;
+    ctx.fillStyle = '#0E7490'; ctx.font = 'bold 19px Arial, sans-serif';
+    ctx.fillText(`SBD: ${sbdShow}`, bx + padX, cy); cy += 28;
+
+    ctx.fillStyle = '#FEF3C7';
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') ctx.roundRect(bx + padX, cy - 20, 152, 27, 7); else ctx.rect(bx + padX, cy - 20, 152, 27);
+    ctx.fill();
+    ctx.fillStyle = '#B45309'; ctx.font = 'bold 19px Arial, sans-serif';
+    ctx.fillText(`Mã đề: ${graded.examCodeUsed}`, bx + padX + 8, cy); cy += 26;
+
+    ctx.fillStyle = '#334155'; ctx.font = 'bold 16.5px Arial, sans-serif';
+    ctx.fillText(`P1: ${graded.p1Correct}/${graded.p1Count} (${graded.score_p1}đ)  •  P3: ${graded.p3Correct}/${graded.p3Count} (${graded.score_p3}đ)`, bx + padX, cy); cy += 23;
+    ctx.fillText(`P2: ${graded.p2SummaryText || '0'} (${graded.score_p2}đ)${p4 > 0 ? `  •  TL: ${p4}đ` : ''}`, bx + padX, cy); cy += 23;
+
+    if (warnLine) {
+      ctx.fillStyle = graded.multiCount > 0 ? R : '#D97706'; ctx.font = 'bold 15.5px Arial, sans-serif';
+      ctx.fillText(warnLine, bx + padX, cy);
     }
     ctx.restore();
 
@@ -1096,8 +1223,12 @@
     ctx.fillText(`Học sinh: ${nm}${rec.class_code ? ` — Lớp ${rec.class_code}` : ''}`, 48, 168);
     ctx.font = '20px Arial, sans-serif';
     ctx.fillText(`SBD: ${rec.exam_sbd || rec.sbd_scanned || '—'}   |   Mã vnEdu: ${rec.vnedu_code || '—'}   |   Mã đề: ${rec.exam_code_scanned || '—'}`, 48, 202);
+    const mxInfo = calcMaxScores(session?.structure_config || {});
+    const recP4 = Number(rec.score_p4 || 0);
+    const fbDenom = (mxInfo.hasEssay && recP4 <= 0) ? mxInfo.maxTN : mxInfo.maxAll;
+    const fbTag = (mxInfo.hasEssay && recP4 <= 0) ? ' (Trắc nghiệm)' : '';
     ctx.fillStyle = '#D92D20'; ctx.font = 'bold 40px Arial, sans-serif';
-    ctx.fillText(`TỔNG ĐIỂM: ${Number(rec.total_score || 0).toFixed(2)} / 10`, 48, 260);
+    ctx.fillText(`TỔNG ĐIỂM: ${Number(rec.total_score || 0).toFixed(2)} / ${String(fbDenom).replace(/\.00$/, '')}${fbTag}`, 48, 260);
     ctx.fillStyle = '#058391'; ctx.font = 'bold 20px Arial, sans-serif';
     ctx.fillText(`P1: ${rec.score_p1 ?? 0}đ  •  P2: ${rec.score_p2 ?? 0}đ  •  P3: ${rec.score_p3 ?? 0}đ  •  Tự luận: ${rec.score_p4 ?? 0}đ`, 48, 298);
 
@@ -1146,40 +1277,49 @@
       return { ok: false, reason: 'corners_not_found', foundCount: det.foundCount || 0, lighting: det.lighting || 'ok', corners: det.corners };
     }
 
-    const warpedCanvas = warpSheetToCanonical(srcCanvas, det.corners);
-    const scanned = readAllFields(warpedCanvas, options.structure || {}, options.sensitivity || 'normal');
+    const warpedPooled = warpSheetToCanonical(srcCanvas, det.corners);
+    const warpedCanvas = cloneCanvas(warpedPooled);
 
-    // LỚP KHÓA 3 & 4: Từ chối TUYỆT ĐỐI mọi vật thể không phải mẫu phiếu thật (bàn phím, áo đen, công tắc, giấy khác!)
+    const extraWarped = [];
+    if (Array.isArray(options.extraCanvases) && options.extraCanvases.length) {
+      for (const ec of options.extraCanvases) {
+        try {
+          const d2 = detectFourCorners(ec, options.rois || null);
+          if (d2.foundAll) extraWarped.push(cloneCanvas(warpSheetToCanonical(ec, d2.corners)));
+        } catch (e) {}
+      }
+    }
+
+    const scanned = readAllFields(warpedCanvas, options.structure || {}, options.sensitivity || 'normal', extraWarped);
+
     if (!options.manualCorners && !options.skipAnchorVerify && !scanned.isAuthenticSheet) {
       return {
-        ok: false,
-        reason: 'not_authentic_sheet',
-        foundCount: 4,
-        lighting: det.lighting || 'ok',
-        corners: det.corners,
-        verifiedAnchors: scanned.verifiedAnchors,
-        totalAnchorsChecked: scanned.totalAnchorsChecked,
-        fingerprint: scanned.fingerprint
+        ok: false, reason: 'not_authentic_sheet', foundCount: 4, lighting: det.lighting || 'ok',
+        corners: det.corners, verifiedAnchors: scanned.verifiedAnchors,
+        totalAnchorsChecked: scanned.totalAnchorsChecked, fingerprint: scanned.fingerprint
       };
     }
 
-    const answerKeys = options.answerKeys || {};
-    const graded = gradeScannedSheet(scanned, answerKeys, options.structure || {}, options.forcedExamCode || '');
-
-    // LỚP KHÓA 5B: Kiểm tra Mã đề tồn tại trong bảng đáp án kỳ chấm
-    if (options.requireValidExamCode !== false && Object.keys(answerKeys).length > 0 && !graded.keyFound) {
-      return {
-        ok: false, reason: 'invalid_exam_code', examCodeScanned: scanned.examCode,
-        codeDigits: scanned.codeDigits, foundCount: 4, verifiedAnchors: scanned.verifiedAnchors,
-        corners: det.corners, scanned, graded
-      };
-    }
-
-    // LỚP KHÓA 6: Đối chiếu Định danh kép (SBD 8 số / 8 số cuối vnEdu)
     const pool = (Array.isArray(options.students) && options.students.length) ? options.students : (NP.Roster ? NP.Roster.getCombinedStudentsForOmr() : []);
     const studentMatch = pool.length
       ? matchStudentBySbd(scanned.sbd, scanned.sbdPattern, pool, options.preferredClassIds || null, options.idMode || 'auto')
       : { matched: null, matchedMode: '', confidence: 'none', ambiguous: false, suggestions: [] };
+
+    const answerKeys = options.answerKeys || {};
+    const graded = gradeScannedSheet(scanned, answerKeys, options.structure || {}, options.forcedExamCode || '');
+
+    if (options.requireValidExamCode !== false && Object.keys(answerKeys).length > 0 && !graded.keyFound) {
+      const nc = NP.CV1239.LAYOUT.NAME_CROP;
+      const { canvas: cropC, ctx: cropX } = getCanvas('cropC', 'cropX', Math.round(nc.w * SCALE), Math.round(nc.h * SCALE), false);
+      cropX.drawImage(warpedCanvas, nc.x * SCALE, nc.y * SCALE, nc.w * SCALE, nc.h * SCALE, 0, 0, cropC.width, cropC.height);
+      return {
+        ok: false, reason: 'invalid_exam_code', examCodeScanned: scanned.examCode,
+        codeDigits: scanned.codeDigits, foundCount: 4, verifiedAnchors: scanned.verifiedAnchors,
+        corners: det.corners, warpedCanvas, scanned, graded, studentMatch,
+        codeCropDataUrl: cropExamCodeDataUrl(warpedCanvas),
+        nameCropDataUrl: cropC.toDataURL('image/jpeg', 0.80)
+      };
+    }
 
     const images = renderAnnotatedSheet(warpedCanvas, scanned, graded, options.structure || {}, studentMatch.matched, 0);
     return {
@@ -1190,7 +1330,7 @@
   }
 
   NP.OMR = {
-    version: '4.1', WARP_W, WARP_H, SCALE, ImageVault,
+    version: '5.1', calcMaxScores, WARP_W, WARP_H, SCALE, ImageVault,
     openRearCamera, stopCameraStream, toggleTorch, unlockAudio, playBeep, vibrateFeedback,
     acquireWakeLock, releaseWakeLock, getSensitivityProfile, createCornerStabilizer,
     detectFourCorners, warpSheetToCanonical, readAllFields, matchStudentBySbd,

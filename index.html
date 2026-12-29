@@ -11,9 +11,9 @@
   <meta name="apple-mobile-web-app-title" content="Ngọc Phú Physics" />
 
   <!-- PWA Manifest & Biểu tượng ứng dụng 192/512 -->
- <link rel="manifest" href="./manifest.webmanifest?v=5.0" />
-  <link rel="icon" type="image/png" sizes="512x512" href="./logo.png?v=5.0" />
-  <link rel="apple-touch-icon" sizes="512x512" href="./logo.png?v=5.0" />
+ <link rel="manifest" href="./manifest.webmanifest?v=5.1" />
+  <link rel="icon" type="image/png" sizes="512x512" href="./logo.png?v=5.1" />
+  <link rel="apple-touch-icon" sizes="512x512" href="./logo.png?v=5.1" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -33,8 +33,8 @@
   <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 
-  <link rel="stylesheet" href="styles.css?v=5.0" />
-  <link rel="stylesheet" href="v35-ui.css?v=5.0" />
+  <link rel="stylesheet" href="styles.css?v=5.1" />
+  <link rel="stylesheet" href="v35-ui.css?v=5.1" />
 </head>
 <body>
   <div id="app" class="app-root">
@@ -71,6 +71,7 @@
       try {
         var _lmap = { indigo:'prism', emerald:'sage', dark:'cyber', lab:'teal', ivory:'teal' }; var _rt = localStorage.getItem('np_theme_v3') || 'teal'; var savedTheme = _lmap[_rt] || _rt;
         document.documentElement.setAttribute('data-theme', savedTheme);
+        if (localStorage.getItem('np_large_text_v51') === '1') document.documentElement.classList.add('v51-large-text');
       } catch (e) {}
 
       window.__NP_ERRORS__ = [];
@@ -100,7 +101,7 @@
 
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('./sw.js?v=5.0', { scope: './' }).catch(function () {});
+          navigator.serviceWorker.register('./sw.js?v=5.1', { scope: './' }).catch(function () {});
         });
       }
 
@@ -144,17 +145,17 @@
       APP_NAME: 'NGỌC PHÚ PHYSICS',
       APP_BRAND_EN: 'NGỌC PHÚ PHYSICS',
       APP_SYSTEM_TITLE: 'Hệ thống khảo thí trực tuyến',
-      APP_VERSION: 'v5.0',
-      APP_TAGLINE: 'Thi trực tuyến • Đảo đề • Chấm phiếu Camera',
+      APP_VERSION: 'v5.1',
+      APP_TAGLINE: 'Kiểm tra trực tuyến • Đảo đề • Chấm phiếu Camera',
       SCHOOL_NAME: 'TRƯỜNG THPT CHU VĂN AN A',
-      DEPARTMENT_NAME: 'SỞ GD&ĐT TP. ĐỒNG NAI',
+      DEPARTMENT_NAME: 'SỞ GD&ĐT ĐỒNG NAI',
       COPYRIGHT: {
         owner: 'Đặng Ngọc Phú',
         email: 'ngocphuvl89@gmail.com',
         phone: '0979545416',
         phoneDisplay: '0979 545 416',
         year: '2026',
-        version: 'v5.0 Pro'
+        version: 'v5.1 Pro'
       },
       SUPABASE_URL: 'https://vjvrjcvqbgjpotonxmme.supabase.co',
       SUPABASE_KEY: 'sb_publishable_jkvq7p5aNlCCnulZcTVUag_n5XepalB',
@@ -318,6 +319,39 @@
         }
       };
     };
+    window.NP.normalizeSchoolName = function (raw) {
+      var s = String(raw || '').trim().replace(/\s+/g, ' ');
+      if (!s) return window.NP.CONFIG.SCHOOL_NAME || 'TRƯỜNG THPT CHU VĂN AN A';
+      var norm = window.NP.removeAccents(s).replace(/[^a-z0-9]+/g, ' ').trim();
+      var compact = norm.replace(/\s+/g, '');
+      if (
+        compact === 'cva' || compact === 'cvaa' || compact === 'thptcva' || compact === 'thptcvaa' ||
+        compact === 'truongcva' || compact === 'truongcvaa' || compact === 'truongthptcva' || compact === 'truongthptcvaa' ||
+        norm === 'chu van an' || norm === 'chu van an a' || norm === 'thpt chu van an' || norm === 'thpt chu van an a' ||
+        norm === 'truong chu van an' || norm === 'truong chu van an a' || norm === 'truong thpt chu van an' || norm === 'truong thpt chu van an a' ||
+        (/chu\s*van\s*an/.test(norm) && !/\bb\b/.test(norm))
+      ) {
+        return 'TRƯỜNG THPT CHU VĂN AN A';
+      }
+      var up = s.toUpperCase();
+      if (/^THPT\s+/.test(up) && !up.startsWith('TRƯỜNG ')) up = 'TRƯỜNG ' + up;
+      return up;
+    };
+    window.NP.normalizeDeptName = function (raw) {
+      var s = String(raw || '').trim().replace(/\s+/g, ' ');
+      if (!s) return 'SỞ GD&ĐT ĐỒNG NAI';
+      var norm = window.NP.removeAccents(s);
+      if (norm.includes('dong nai')) return 'SỞ GD&ĐT ĐỒNG NAI';
+      return s.toUpperCase();
+    };
+    window.NP.checkSimplePin = function (pin) {
+      var s = String(pin || '');
+      return {
+        lengthOk: s.length >= 6 && s.length <= 9,
+        noSpaceOrAccent: s.length > 0 && /^[A-Za-z0-9!@#$%^&*_\-+=.?]+$/.test(s),
+        get valid() { return this.lengthOk && this.noSpaceOrAccent; }
+      };
+    };
     window.NP.renderMath = function (el) {
       if (!el || typeof window.renderMathInElement !== 'function') return;
       try {
@@ -440,7 +474,7 @@
     // Biểu tượng Vector SVG + Logo huy hiệu tròn NP sắc nét
 
     window.NP.ICONS = {
-      logo: `<img src="./logo.png?v=5.0" alt="NGỌC PHÚ PHYSICS" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" />`,
+      logo: `<img src="./logo.png?v=5.1" alt="NGỌC PHÚ PHYSICS" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" />`,
       palette: `<svg viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="17.5" cy="10.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="8.5" cy="7.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="6.5" cy="12.5" r="1.2" fill="currentColor" stroke="none"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.75 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"/></svg>`,
       mic: `<svg viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 10.5a7 7 0 0 0 14 0"/><line x1="12" y1="17.5" x2="12" y2="21.5"/><line x1="8.5" y1="21.5" x2="15.5" y2="21.5"/></svg>`,
       copyright: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M14.8 9.2a4 4 0 1 0 0 5.6"/></svg>`,
@@ -490,6 +524,8 @@
       arrowUp: `<svg viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>`,
       arrowRight: `<svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>`,
       arrowLeft: `<svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>`,
+      home: `<svg viewBox="0 0 24 24"><path d="m3 9.5 9-7 9 7V20a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9.5Z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>`,
+      save: `<svg viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>`,
       settings: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`
     };
 
@@ -614,25 +650,24 @@
     window.NP.renderGlobalCopyrightFooter();
   </script>
 
-  <!-- ĐỒNG BỘ MÔ-ĐUN v5.0 Pro (CHẠY NHANH & HỖ TRỢ OFFLINE 100%) -->
-  <script src="app-core.js?v=5.0" onerror="window.__NP_ERRORS__.push('Không tải được app-core.js.')"></script>
-  <script src="roster-hybrid.js?v=5.0" onerror="this.dataset.pending='1'"></script>
-  <script src="docx-parser.js?v=5.0" onerror="this.dataset.pending='1'"></script>
-  <script src="module-exams.js?v=5.0" onerror="this.dataset.pending='1'"></script>
-  <script src="module-take-exam.js?v=5.0" onerror="this.dataset.pending='1'"></script>
-  <script src="module-monitor.js?v=5.0" onerror="this.dataset.pending='1'"></script>
-  <script src="omr-sheet-cv1239.js?v=5.0" onerror="this.dataset.pending='1'"></script>
-  <script src="module-shuffler.js?v=5.0" onerror="this.dataset.pending='1'"></script>
-  <script src="omr-engine.js?v=5.0" onerror="this.dataset.pending='1'"></script>
-  <script src="omr-cam-export.js?v=5.0" onerror="this.dataset.pending='1'"></script>
-  <script src="module-omr.js?v=5.0" onerror="this.dataset.pending='1'"></script>
-
-  <script src="v35-ui.js?v=5.0"></script>
-  <script src="voice-assistant.js?v=5.0" onerror="this.dataset.pending='1'"></script>
-  <script src="v35-exam-patch.js?v=5.0"></script>
-  <script src="v35-export-work.js?v=5.0"></script>
-  <script src="v35-docx-exam.js?v=5.0"></script>
-  <script src="v35-docx-key.js?v=5.0"></script>
-  <script src="v35-excel-analytics.js?v=5.0"></script>
+  <!-- ĐỒNG BỘ MÔ-ĐUN v5.1 Pro (NẠP NHANH DEFER + CACHE-FIRST OFFLINE 100%) -->
+  <script defer src="app-core.js?v=5.1" onerror="window.__NP_ERRORS__.push('Không tải được app-core.js.')"></script>
+  <script defer src="v35-ui.js?v=5.1"></script>
+  <script defer src="roster-hybrid.js?v=5.1" onerror="this.dataset.pending='1'"></script>
+  <script defer src="docx-parser.js?v=5.1" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-exams.js?v=5.1" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-take-exam.js?v=5.1" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-monitor.js?v=5.1" onerror="this.dataset.pending='1'"></script>
+  <script defer src="omr-sheet-cv1239.js?v=5.1" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-shuffler.js?v=5.1" onerror="this.dataset.pending='1'"></script>
+  <script defer src="omr-engine.js?v=5.1" onerror="this.dataset.pending='1'"></script>
+  <script defer src="omr-cam-export.js?v=5.1" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-omr.js?v=5.1" onerror="this.dataset.pending='1'"></script>
+  <script defer src="voice-assistant.js?v=5.1" onerror="this.dataset.pending='1'"></script>
+  <script defer src="v35-exam-patch.js?v=5.1"></script>
+  <script defer src="v35-export-work.js?v=5.1"></script>
+  <script defer src="v35-docx-exam.js?v=5.1"></script>
+  <script defer src="v35-docx-key.js?v=5.1"></script>
+  <script defer src="v35-excel-analytics.js?v=5.1"></script>
 </body>
 </html>

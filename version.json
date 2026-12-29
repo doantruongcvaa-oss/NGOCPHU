@@ -1,6 +1,6 @@
 {
-  "version": "v5.0",
-  "build": 500,
+  "version": "v5.1",
+  "build": 510,
   "released_at": "2026-12-29",
-  "notes": "Khung tải dữ liệu tự động xoay ngược chiều kim đồng hồ chuẩn 6 giao diện"
+  "notes": "Quét OMR siêu tốc chống nhảy điểm, Thang điểm /7 & /10, Excel biểu đồ từng lớp, 4 nút ảo & Bottom Dock mọi màn hình"
 }

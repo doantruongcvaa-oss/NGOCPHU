@@ -13,6 +13,7 @@
 
   const THEME_PICKED_KEY = 'np_theme_picked_v45';
   const CAM_CFG_KEY = 'np_omr_cam_cfg_v4';
+  const LARGE_TEXT_KEY = 'np_large_text_v51';
 
   const THEMES = [
     { id: 'teal', name: '1. Ngọc Lam Khoa Học', tag: 'Chuẩn NP • Sắc nét', desc: 'Sắc xanh ngọc tiệp huy hiệu NP, rõ nét ngoài phòng thi.', orb: 'conic-gradient(from 140deg, #083A54, #07A4B5, #22D3EE, #F5C860, #083A54)' },
@@ -44,6 +45,8 @@
     download: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`,
     sidebar: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><line x1="9" y1="4" x2="9" y2="20"/></svg>`,
     back: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>`,
+    home: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9.5 9-7 9 7V20a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9.5Z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>`,
+    save: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>`,
     arrowUp: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>`,
     logout: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>`
   };
@@ -186,7 +189,7 @@
     UPD_STATE.lastCheckAt = now;
 
     try {
-      const localVerStr = window.NP?.CONFIG?.APP_VERSION || 'v5.0';
+      const localVerStr = window.NP?.CONFIG?.APP_VERSION || 'v5.1';
       const localNum = normVerNum(localVerStr);
 
       // Cách 1: Kiểm tra tệp version.json trực tiếp từ máy chủ (không qua cache)
@@ -556,7 +559,7 @@
             <strong>1. Chấm phiếu Camera 1 chạm</strong><br/>Bấm nút <strong>Camera tròn ở giữa</strong> thanh dưới để mở thẳng ống kính kỳ chấm gần nhất → canh 4 góc → giữ yên 1 giây tự chấm &amp; lưu (chấm được cả khi mất mạng).
           </div>
           <div style="padding:9px 11px; border-radius:10px; background:var(--bg-main); border-left:3px solid #6366F1;">
-            <strong>2. Thi trực tuyến &amp; Chiếu TV lớp</strong><br/>Vào <strong>Thi Online</strong> → Tạo đề từ Word → Bấm <strong>Link &amp; QR</strong> → chọn <strong>Chiếu TV phòng thi</strong> để học sinh quét vào phòng thi ngay.
+            <strong>2. Kiểm tra trực tuyến &amp; Chiếu TV lớp</strong><br/>Vào <strong>Kiểm tra TT</strong> → Tạo đề từ Word → Bấm <strong>Link &amp; QR</strong> → chọn <strong>Chiếu TV phòng thi</strong> để học sinh quét vào phòng thi ngay.
           </div>
           <div style="padding:9px 11px; border-radius:10px; background:var(--bg-main); border-left:3px solid #10B981;">
             <strong>3. Chia sẻ PDF Zalo &amp; Phân tích điểm</strong><br/>Nhấn giữ 1 phiếu đã chấm để chọn nhiều bài → gửi 1 file PDF lên Zalo. Trong Phổ điểm, chạm cột điểm bất kỳ để lọc nhanh danh sách học sinh.
@@ -600,14 +603,15 @@
               </div>
             </div>` : ''}
           ${isTch && bioSup ? `<button type="button" class="v45-set-row" id="v45-s-bio"><span class="v45-set-ico">${SVG.bio}</span><span class="v45-set-txt"><strong>${bioOn ? 'Quản lý Vân tay / Khuôn mặt' : 'Bật Vân tay / Khuôn mặt'}</strong><span>${bioOn ? 'Đang bật mở khóa nhanh' : 'Mở khóa 1 chạm, không lưu mật khẩu'}</span></span><span class="v45-set-arr">›</span></button>` : ''}
-          <button type="button" class="v45-set-row" id="v45-s-pw"><span class="v45-set-ico">${SVG.key}</span><span class="v45-set-txt"><strong>Đổi mật khẩu</strong><span>Bảo mật 8–12 ký tự</span></span><span class="v45-set-arr">›</span></button>
+          <button type="button" class="v45-set-row" id="v45-s-largetxt"><span class="v45-set-ico"><strong style="font-size:13px;font-weight:900;">Aa+</strong></span><span class="v45-set-txt"><strong>Cỡ chữ Lớn (+12% cho người lão thị)</strong><span id="v51-lt-lbl">${document.documentElement.classList.contains('v51-large-text') ? 'Đang bật — Chữ to, dễ đọc' : 'Đang tắt — Cỡ chữ tiêu chuẩn'}</span></span><span class="v45-set-arr">›</span></button>
+          <button type="button" class="v45-set-row" id="v45-s-pw"><span class="v45-set-ico">${SVG.key}</span><span class="v45-set-txt"><strong>Đổi Mã PIN / Mật khẩu</strong><span>${isTch ? 'Đơn giản 6–9 ký tự' : 'Bảo mật 8–12 ký tự'}</span></span><span class="v45-set-arr">›</span></button>
           ${isTch ? `
             <button type="button" class="v45-set-row" id="v45-s-shuf"><span class="v45-set-ico">${SVG.fileText}</span><span class="v45-set-txt"><strong>Đảo đề Word trực tuyến</strong><span>Tạo 4–48 mã đề &amp; đồng bộ sang OMR</span></span><span class="v45-set-arr">›</span></button>
             ${isAdmin ? `<button type="button" class="v45-set-row" id="v45-s-admin"><span class="v45-set-ico">${SVG.users}</span><span class="v45-set-txt"><strong>Quản lý &amp; Phê duyệt Giáo viên</strong><span>Duyệt tài khoản GV mới đăng ký</span></span><span class="v45-set-arr">›</span></button>` : ''}
             <button type="button" class="v45-set-row" id="v45-s-prof"><span class="v45-set-ico">${SVG.settings}</span><span class="v45-set-txt"><strong>Hồ sơ, Google Drive &amp; Sheets</strong><span>Thông tin đầu đề &amp; đồng bộ điểm</span></span><span class="v45-set-arr">›</span></button>
             <button type="button" class="v45-set-row" id="v45-s-clean"><span class="v45-set-ico">${SVG.trash}</span><span class="v45-set-txt"><strong>Dọn dữ liệu &amp; Bộ nhớ tạm</strong><span>Giải phóng dung lượng máy</span></span><span class="v45-set-arr">›</span></button>` : ''}
           <button type="button" class="v45-set-row" id="v45-s-guide"><span class="v45-set-ico">${SVG.book}</span><span class="v45-set-txt"><strong>Hướng dẫn nhanh &amp; In phiếu</strong><span>Tóm tắt 3 bước thao tác</span></span><span class="v45-set-arr">›</span></button>
-          <button type="button" class="v45-set-row" id="v45-s-update" style="${UPD_STATE.available ? 'background:rgba(249,115,22,0.10);' : ''}"><span class="v45-set-ico" style="${UPD_STATE.available ? 'background:#F97316;color:#fff;' : ''}">${SVG.refresh}</span><span class="v45-set-txt"><strong>${UPD_STATE.available ? `Cập nhật ngay (${window.NP ? window.NP.esc(UPD_STATE.remoteVer) : 'Mới'})` : 'Kiểm tra cập nhật &amp; Cài App (v5.0)'}</strong><span>${UPD_STATE.available ? (window.NP ? window.NP.esc(UPD_STATE.notes) : 'Chạm để nâng cấp ngay trong 2 giây') : 'Kiểm tra bản mới / Thêm ra màn hình chính'}</span></span>${UPD_STATE.available ? '<span class="v48-set-upd-pill">Mới</span>' : ''}<span class="v45-set-arr">›</span></button>
+          <button type="button" class="v45-set-row" id="v45-s-update" style="${UPD_STATE.available ? 'background:rgba(249,115,22,0.10);' : ''}"><span class="v45-set-ico" style="${UPD_STATE.available ? 'background:#F97316;color:#fff;' : ''}">${SVG.refresh}</span><span class="v45-set-txt"><strong>${UPD_STATE.available ? `Cập nhật ngay (${window.NP ? window.NP.esc(UPD_STATE.remoteVer) : 'Mới'})` : 'Kiểm tra cập nhật &amp; Cài App (v5.1)'}</strong><span>${UPD_STATE.available ? (window.NP ? window.NP.esc(UPD_STATE.notes) : 'Chạm để nâng cấp ngay trong 2 giây') : 'Kiểm tra bản mới / Thêm ra màn hình chính'}</span></span>${UPD_STATE.available ? '<span class="v48-set-upd-pill">Mới</span>' : ''}<span class="v45-set-arr">›</span></button>
           <button type="button" class="v45-set-row" id="v45-s-info"><span class="v45-set-ico">${SVG.info}</span><span class="v45-set-txt"><strong>Thông tin Hệ thống &amp; Bản quyền</strong><span>Đặng Ngọc Phú • THPT Chu Văn An A</span></span><span class="v45-set-arr">›</span></button>
           <button type="button" class="v45-set-logout" id="v45-s-out">${SVG.logout}<span>Đăng xuất khỏi thiết bị</span></button>
         </div>
@@ -633,6 +637,14 @@
         else { await window.NP.Biometric.register(sess); window.NP.toast('Đã bật Vân tay / Khuôn mặt!', 'success'); openSettingsModal(); }
       } catch (err) { window.NP?.toast?.(err.message, 'error'); }
     };
+    const ltB = bd.querySelector('#v45-s-largetxt');
+    if (ltB) ltB.onclick = () => {
+      const on = document.documentElement.classList.toggle('v51-large-text');
+      try { localStorage.setItem(LARGE_TEXT_KEY, on ? '1' : '0'); } catch (e) {}
+      const lbl = bd.querySelector('#v51-lt-lbl');
+      if (lbl) lbl.textContent = on ? 'Đang bật — Chữ to, dễ đọc' : 'Đang tắt — Cỡ chữ tiêu chuẩn';
+      window.NP?.toast?.(on ? 'Đã bật Cỡ chữ Lớn (+12%)!' : 'Đã về cỡ chữ tiêu chuẩn.', 'info');
+    };
     bd.querySelector('#v45-s-pw').onclick = () => { close(); window.NP?.openChangePasswordModal?.(false); };
     const shufB = bd.querySelector('#v45-s-shuf'); if (shufB) shufB.onclick = () => { close(); window.NP.state.teacherTab = 'shuffler'; window.NP.renderTeacherShell(); };
     const admB = bd.querySelector('#v45-s-admin'); if (admB) admB.onclick = () => { close(); window.NP.state.teacherTab = 'admin'; window.NP.renderTeacherShell(); };
@@ -647,7 +659,7 @@
       const found = await checkForAppUpdate(true);
       if (found) applyAppUpdateNow();
       else {
-        window.NP?.toast?.('Bạn đang dùng phiên bản mới nhất (v5.0). Đang làm mới bộ đệm...', 'success');
+        window.NP?.toast?.('Bạn đang dùng phiên bản mới nhất (v5.1). Đang làm mới bộ đệm...', 'success');
         applyAppUpdateNow();
       }
     };
@@ -673,7 +685,7 @@
       dock.className = 'v45-bottom-dock no-print';
       dock.innerHTML = `
         <button type="button" class="v45-dock-btn" data-dtab="students">${SVG.users}<span>Lớp học</span></button>
-        <button type="button" class="v45-dock-btn" data-dtab="exams">${SVG.fileText}<span>Thi Online</span></button>
+        <button type="button" class="v45-dock-btn" data-dtab="exams">${SVG.fileText}<span>Kiểm tra TT</span></button>
         <div class="v45-dock-cam-wrap">
           <button type="button" class="v45-dock-cam" id="v45-dock-scan" title="Quét phiếu 1 chạm (Kỳ đang ghim)">${SVG.scanCam}</button>
         </div>
@@ -711,7 +723,7 @@
   // 5. RÚT GỌN CÂU TỪ THỪA, TOPBAR, SIDEBAR, QUAY VỀ CỨNG/ẢO & IN SẠCH
   // ===================================================================
   const SHORT_TITLES = [
-    [/Kho đề\s*&\s*Soạn đề\s*chuẩn\s*CV\s*7991/i, 'Kho đề & Thi Online'],
+    [/Kho đề\s*&\s*Soạn đề\s*chuẩn\s*CV\s*7991/i, 'Kho đề & Kiểm tra TT'],
     [/Đảo\s*Đề\s*Word\s*Giữ\s*Nguyên\s*Công\s*Thức\s*\(CV\s*7991\)/i, 'Đảo đề Word'],
     [/Giám thị Pro,\s*Phổ điểm\s*&\s*Xuất Báo cáo/i, 'Giám thị & Bảng điểm'],
     [/Quản trị\s*&\s*Phê duyệt Giáo viên/i, 'Quản lý giáo viên'],
@@ -866,47 +878,70 @@
     }
   }
 
+  function findActiveSaveButton() {
+    for (const id of ['btn-save-keys', 'oc-save', 'btn-save-prof', 'btn-save-drive', 'btn-publish-exam', 'btn-save-draft', 'btn-run-shuffle']) {
+      const el = document.getElementById(id);
+      if (el && !el.disabled && el.offsetParent !== null) return el;
+    }
+    return null;
+  }
+  function goHomeSmart() {
+    if (window.NP?.state?.session?.role === 'teacher' && typeof window.NP.renderTeacherShell === 'function') {
+      if (window.NP.state.teacherTab === 'omr' && window.NP.Modules?.omr?.openOmrCommandCenter) {
+        window.NP.Modules.omr.openOmrCommandCenter('hub'); return;
+      }
+      window.NP.state.teacherTab = 'students'; window.NP.state.mobileSidebarOpen = false; window.NP.renderTeacherShell();
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  function showFloatDockNow(forceShow = false) {
+    const dock = document.getElementById('v51-float-dock'); if (!dock) return;
+    if (document.body.classList.contains('v4-modal-open') || document.body.classList.contains('v35-omr-fullscreen') || document.querySelector('#modal-root .modal-backdrop, .login-page, #exam-room-paper')) {
+      dock.classList.remove('is-visible'); return;
+    }
+    const saveBtn = findActiveSaveButton();
+    const docH = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
+    if (!forceShow && docH <= window.innerHeight + 120 && !saveBtn) return;
+    dock.innerHTML = `
+      <button type="button" class="v51-fd-btn" id="v51-fd-home" title="Về trang chủ">${SVG.home}<span>Trang chủ</span></button>
+      <button type="button" class="v51-fd-btn" id="v51-fd-top" title="Lên đầu trang">${SVG.arrowUp}<span>Đầu trang</span></button>
+      ${saveBtn ? `<button type="button" class="v51-fd-btn is-save" id="v51-fd-save" title="Lưu dữ liệu trang này">${SVG.save}<span>Lưu</span></button>` : ''}
+      <button type="button" class="v51-fd-btn" id="v51-fd-back" title="Quay lại">${SVG.back}<span>Quay lại</span></button>`;
+    dock.querySelector('#v51-fd-home').onclick = () => { dock.classList.remove('is-visible'); goHomeSmart(); };
+    dock.querySelector('#v51-fd-top').onclick = () => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      document.querySelectorAll('.main-content').forEach((el) => { if (el.scrollTop > 0) el.scrollTo({ top: 0, behavior: 'smooth' }); });
+      scheduleHideDock();
+    };
+    const fSave = dock.querySelector('#v51-fd-save');
+    if (fSave) fSave.onclick = () => { const t = findActiveSaveButton(); if (t) t.click(); scheduleHideDock(); };
+    dock.querySelector('#v51-fd-back').onclick = () => { dock.classList.remove('is-visible'); goBackSmart(); };
+    dock.classList.add('is-visible');
+    scheduleHideDock();
+  }
   function ensureThumbDock() {
-    let dock = document.getElementById('v4-thumb-dock');
-    if (dock) return dock;
-    dock = document.createElement('div');
-    dock.id = 'v4-thumb-dock'; dock.className = 'v4-thumb-dock no-print';
+    let dock = document.getElementById('v51-float-dock'); if (dock) return dock;
+    dock = document.createElement('div'); dock.id = 'v51-float-dock'; dock.className = 'v51-float-dock no-print';
     document.body.appendChild(dock);
     dock.addEventListener('mouseenter', () => { dockHovering = true; clearTimeout(dockHideTimer); });
     dock.addEventListener('mouseleave', () => { dockHovering = false; scheduleHideDock(); });
     dock.addEventListener('touchstart', () => { dockHovering = true; clearTimeout(dockHideTimer); }, { passive: true });
     dock.addEventListener('touchend', () => { dockHovering = false; scheduleHideDock(); }, { passive: true });
-
     let lastTrig = 0;
     const triggerDock = (e) => {
-      const now = Date.now();
-      if (now - lastTrig < 90) return; lastTrig = now;
-      if (document.body.classList.contains('v4-modal-open') || document.body.classList.contains('v35-omr-fullscreen') || document.querySelector('#modal-root .modal-backdrop, .login-page')) return;
-      if (e?.target?.closest?.('.modal-box, .sidebar, .v45-bottom-dock')) return;
-      const mainEl = document.querySelector('.main-content');
-      const scrolled = window.scrollY > 110 || (mainEl && mainEl.scrollTop > 110);
-      dock.innerHTML = '';
-      if (scrolled) {
-        const topB = document.createElement('button');
-        topB.type = 'button'; topB.className = 'v4-thumb-btn'; topB.title = 'Lên đầu trang'; topB.innerHTML = SVG.arrowUp;
-        topB.onclick = () => { window.scrollTo({ top: 0, behavior: 'smooth' }); document.querySelectorAll('.main-content').forEach((el) => { if (el.scrollTop > 0) el.scrollTo({ top: 0, behavior: 'smooth' }); }); scheduleHideDock(); };
-        dock.appendChild(topB);
-      }
-      const backB = document.createElement('button');
-      backB.type = 'button'; backB.className = 'v4-thumb-btn is-back'; backB.title = 'Quay về'; backB.innerHTML = SVG.back;
-      backB.onclick = () => { dock.classList.remove('is-visible'); goBackSmart(); };
-      dock.appendChild(backB);
-      dock.classList.add('is-visible'); scheduleHideDock();
+      const now = Date.now(); if (now - lastTrig < 120) return; lastTrig = now;
+      if (e?.target?.closest?.('.modal-box, .sidebar, .v45-bottom-dock, #v51-float-dock')) return;
+      showFloatDockNow(false);
     };
     document.addEventListener('scroll', triggerDock, { passive: true, capture: true });
     window.addEventListener('wheel', triggerDock, { passive: true });
     window.addEventListener('touchmove', triggerDock, { passive: true });
+    window.addEventListener('np:dirty-changed', (ev) => { if (ev?.detail?.dirty) showFloatDockNow(true); });
     return dock;
   }
-
   function scheduleHideDock() {
     clearTimeout(dockHideTimer);
-    dockHideTimer = setTimeout(() => { if (!dockHovering) { const d = document.getElementById('v4-thumb-dock'); if (d) d.classList.remove('is-visible'); } }, 2000);
+    dockHideTimer = setTimeout(() => { if (!dockHovering) { const d = document.getElementById('v51-float-dock'); if (d) d.classList.remove('is-visible'); } }, 2400);
   }
 
   function optimizeMobileLogin() {
@@ -949,7 +984,7 @@
       ft.id = 'v47-inline-copyright';
       ft.className = 'v47-inline-copyright no-print';
       const c = window.NP?.CONFIG?.COPYRIGHT || { owner: 'Đặng Ngọc Phú', year: '2026' };
-      const ver = window.NP?.CONFIG?.APP_VERSION || 'v5.0';
+      const ver = window.NP?.CONFIG?.APP_VERSION || 'v5.1';
       const sch = window.NP?.CONFIG?.SCHOOL_NAME || 'THPT Chu Văn An A';
       ft.innerHTML = `${ver} Ngọc Phú Physics Pro • Hệ thống Khảo thí &amp; Chấm phiếu OMR ${window.NP ? window.NP.esc(sch) : sch} • © ${c.year} Thiết kế bởi <strong>${window.NP ? window.NP.esc(c.owner) : c.owner}</strong>`;
       ft.onclick = () => window.NP?.openCopyrightModal?.();
@@ -1001,14 +1036,14 @@
     const obs = new MutationObserver((mutations) => {
       for (const m of mutations) {
         const t = m.target;
-        if (t?.closest?.('#v4-thumb-dock, #v45-bottom-dock, #v46-quick-strip, #v47-inline-copyright, #v48-upd-banner, #v50-global-loader, #v45-set-backdrop, #v45-theme-overlay, #v35-print-iframe, #global-copyright-footer, .toast-container')) return;
+        if (t?.closest?.('#v4-thumb-dock, #v51-float-dock, #v45-bottom-dock, #v46-quick-strip, #v47-inline-copyright, #v48-upd-banner, #v50-global-loader, #v45-set-backdrop, #v45-theme-overlay, #v35-print-iframe, #global-copyright-footer, .toast-container')) return;
       }
       scheduleApply();
     });
     obs.observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
   }
 
-  window.NP_V35 = { __loaded: true, version: '5.0', applyAll, goBackSmart, openSettingsModal, openThemePickerOverlay, printHtmlClean, syncThemeUi: applyTheme, syncCustomDockHtml() {} };
+  window.NP_V35 = { __loaded: true, version: '5.1', applyAll, goBackSmart, openSettingsModal, openThemePickerOverlay, printHtmlClean, syncThemeUi: applyTheme, syncCustomDockHtml() {} };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();

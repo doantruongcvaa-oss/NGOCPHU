@@ -2,7 +2,7 @@
   "id": "./",
   "name": "NGỌC PHÚ PHYSICS — Khảo thí Thông minh",
   "short_name": "Ngọc Phú Physics",
-  "description": "Thi trực tuyến, đảo đề Word & chấm phiếu Camera OMR",
+  "description": "Kiểm tra trực tuyến, đảo đề Word & chấm phiếu Camera OMR",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
@@ -12,13 +12,13 @@
   "lang": "vi",
   "icons": [
     {
-      "src": "./logo.png?v=5.0",
+      "src": "./logo.png?v=5.1",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./logo.png?v=5.0",
+      "src": "./logo.png?v=5.1",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

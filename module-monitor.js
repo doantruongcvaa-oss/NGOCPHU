@@ -659,6 +659,7 @@
   }
 
   function exportResultsExcel(exam, rows) {
+    if (window.NP_V35_EXCEL?.exportOnlineAnalyticsExcel) return window.NP_V35_EXCEL.exportOnlineAnalyticsExcel(exam, rows);
     if (typeof window.XLSX === 'undefined') return NP.toast('Thư viện Excel đang tải.', 'warn');
     if (!rows.length) return NP.toast('Không có dữ liệu để xuất.', 'warn');
 

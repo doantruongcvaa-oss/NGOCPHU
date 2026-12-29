@@ -1,30 +1,30 @@
-// NGỌC PHÚ PHYSICS — v5.0 Pro: sw.js (PWA Offline-First + Cập nhật 1 chạm)
-const CACHE_NAME = 'np-physics-v50';
+// NGỌC PHÚ PHYSICS — v5.1 Pro: sw.js (Cache-First Siêu Tốc + Tự Báo Cập Nhật)
+const CACHE_NAME = 'np-physics-v51';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=5.0',
-  './v35-ui.css?v=5.0',
-  './logo.png?v=5.0',
-  './manifest.webmanifest?v=5.0',
-  './app-core.js?v=5.0',
-  './roster-hybrid.js?v=5.0',
-  './docx-parser.js?v=5.0',
-  './module-exams.js?v=5.0',
-  './module-take-exam.js?v=5.0',
-  './module-monitor.js?v=5.0',
-  './omr-sheet-cv1239.js?v=5.0',
-  './module-shuffler.js?v=5.0',
-  './omr-engine.js?v=5.0',
-  './omr-cam-export.js?v=5.0',
-  './module-omr.js?v=5.0',
-  './v35-ui.js?v=5.0',
-  './voice-assistant.js?v=5.0',
-  './v35-exam-patch.js?v=5.0',
-  './v35-export-work.js?v=5.0',
-  './v35-docx-exam.js?v=5.0',
-  './v35-docx-key.js?v=5.0',
-  './v35-excel-analytics.js?v=5.0'
+  './styles.css?v=5.1',
+  './v35-ui.css?v=5.1',
+  './logo.png?v=5.1',
+  './manifest.webmanifest?v=5.1',
+  './app-core.js?v=5.1',
+  './v35-ui.js?v=5.1',
+  './roster-hybrid.js?v=5.1',
+  './docx-parser.js?v=5.1',
+  './module-exams.js?v=5.1',
+  './module-take-exam.js?v=5.1',
+  './module-monitor.js?v=5.1',
+  './omr-sheet-cv1239.js?v=5.1',
+  './module-shuffler.js?v=5.1',
+  './omr-engine.js?v=5.1',
+  './omr-cam-export.js?v=5.1',
+  './module-omr.js?v=5.1',
+  './voice-assistant.js?v=5.1',
+  './v35-exam-patch.js?v=5.1',
+  './v35-export-work.js?v=5.1',
+  './v35-docx-exam.js?v=5.1',
+  './v35-docx-key.js?v=5.1',
+  './v35-excel-analytics.js?v=5.1'
 ];
 
 self.addEventListener('install', (event) => {
@@ -45,9 +45,7 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
-    self.skipWaiting();
-  }
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('fetch', (event) => {
@@ -56,9 +54,26 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.hostname.includes('supabase.co') || url.hostname.includes('script.google.com')) return;
   if (url.origin !== self.location.origin) return;
-  // Tuyệt đối không cache version.json để luôn phát hiện bản cập nhật tức thì
+
   if (url.pathname.endsWith('/version.json') || url.pathname === '/version.json') {
     event.respondWith(fetch(req, { cache: 'no-store' }));
+    return;
+  }
+
+  const isVersionedAsset = url.search.includes('v=5.1') || /\.(js|css|png|svg|webmanifest)$/i.test(url.pathname);
+  if (isVersionedAsset) {
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        if (cached) return cached;
+        return fetch(req).then((resp) => {
+          if (resp && resp.status === 200 && resp.type === 'basic') {
+            const clone = resp.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(req, clone)).catch(() => {});
+          }
+          return resp;
+        }).catch(() => caches.match(req, { ignoreSearch: true }));
+      })
+    );
     return;
   }
 
@@ -71,8 +86,6 @@ self.addEventListener('fetch', (event) => {
         }
         return resp;
       })
-      .catch(() =>
-        caches.match(req, { ignoreSearch: true }).then((cached) => cached || caches.match('./index.html'))
-      )
+      .catch(() => caches.match(req, { ignoreSearch: true }).then((c) => c || caches.match('./index.html')))
   );
 });

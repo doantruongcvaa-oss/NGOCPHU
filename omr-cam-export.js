@@ -244,7 +244,7 @@
       await NP.OMR.ImageVault.put(savedId, sheetUrl, cropUrl);
       saveOfflineResultRecord(offlineRec);
       const results = await ctx.reloadResults();
-      return { savedRec: offlineRec, graded, sheetUrl, cropUrl, totalCount: results.length, savedOffline: true };
+      return { savedRec: offlineRec, graded, sheetUrl, cropUrl, totalCount: results.length, savedOffline: true, faintAlerts: out.scanned?.faintAlerts || [] };
     }
 
     await NP.OMR.ImageVault.put(savedId, sheetUrl, cropUrl);
@@ -265,7 +265,7 @@
       exam_sbd: matched?.exam_sbd || '', sbd_scanned: out.scanned.sbd,
       exam_code_scanned: graded.examCodeUsed
     };
-    return { savedRec, graded, sheetUrl, cropUrl, totalCount: results.length, savedOffline: false };
+    return { savedRec, graded, sheetUrl, cropUrl, totalCount: results.length, savedOffline: false, faintAlerts: out.scanned?.faintAlerts || [] };
   }
 
   // ===================================================================
@@ -276,7 +276,7 @@
     NP.OMR.unlockAudio();
     FS.open = true; FS.paused = false; FS.processing = false;
     FS.lastSig = ''; FS.sawBlank = true;
-    FS.stabilizer = NP.OMR.createCornerStabilizer(3, 14);
+    FS.stabilizer = NP.OMR.createCornerStabilizer(2, 16);
     document.body.classList.add('v35-omr-fullscreen');
 
     const s = ctx.session, st = ctx.struct, camCfg = ctx.camCfg;
@@ -327,7 +327,7 @@
       if (waitRemoveOld) FS.sawBlank = false;
     };
 
-    const showScoreHoldCard = ({ savedRec, graded, cropUrl, totalCount, savedOffline }) => {
+    const showScoreHoldCard = ({ savedRec, graded, cropUrl, totalCount, savedOffline, faintAlerts = [] }) => {
       FS.paused = true;
       ov.querySelector('#fs-cnt').textContent = totalCount;
       const sec = Number(camCfg.holdSec);
@@ -343,7 +343,7 @@
               <span class="badge ${savedOffline ? 'badge-warm' : 'badge-success'}">${savedOffline ? '✓ Lưu Offline' : '✓ Đã lưu bài'}</span>
               <span class="badge badge-teal code-mono">Mã đề: ${NP.esc(graded.examCodeUsed)}</span>
             </div>
-            <div class="omr-hold-score">${Number(graded.total_score).toFixed(2)}</div>
+            <div class="omr-hold-score">${Number(graded.total_score).toFixed(2)}<span style="font-size:20px; color:#64748B; font-weight:800;"> / ${String(NP.OMR.calcMaxScores ? (NP.OMR.calcMaxScores(st).hasEssay ? NP.OMR.calcMaxScores(st).maxTN : NP.OMR.calcMaxScores(st).maxAll) : 10).replace(/\.00$/, '')}</span></div>
             <div style="font-size:12.5px; font-weight:700; color:#475569;">
               P1: ${graded.p1Correct}/${graded.p1Count} (${graded.score_p1}đ) • P2: ${graded.p2SummaryText || '0'} (${graded.score_p2}đ) • P3: ${graded.p3Correct}/${graded.p3Count} (${graded.score_p3}đ)
             </div>
@@ -352,6 +352,7 @@
               ${NP.esc(idStr)}${savedRec.vnedu_code ? ` • vnEdu: ${NP.esc(savedRec.vnedu_code)}` : ''}
             </div>
             ${graded.multiCount > 0 ? `<div style="margin-top:6px; font-size:12px; font-weight:800; color:#DC2626;">⚠ ${graded.multiCount} vị trí tô đúp (0 điểm)</div>` : ''}
+            ${faintAlerts && faintAlerts.length ? `<div style="margin-top:5px; font-size:12px; font-weight:800; color:#D97706;">⚠ Tô mờ cần kiểm tra: ${NP.esc(faintAlerts.slice(0, 6).join(', '))}</div>` : ''}
             ${cropUrl ? `<img src="${cropUrl}" style="height:44px; max-width:100%; object-fit:contain; border:1px solid #CBD5E1; border-radius:6px; margin-top:8px;" />` : ''}
             <div class="omr-hold-prog"><div class="omr-hold-fill" id="omr-hold-bar"></div></div>
             <div style="display:flex; gap:8px;">
@@ -384,26 +385,45 @@
       holdSlot.innerHTML = `
         <div class="omr-hold-card">
           <div class="omr-hold-box" style="text-align:left;">
-            <div style="font-size:15px; font-weight:900; color:#DC2626; margin-bottom:6px;">⚠ Mã đề "${NP.esc(out.examCodeScanned)}" chưa có đáp án</div>
-            <div style="font-size:12.5px; color:#475569; margin-bottom:10px;">Chọn đúng mã đề cho tờ phiếu này hoặc quét lại:</div>
-            <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px;">
-              ${validCodes.map((cd) => `<button type="button" class="btn btn-soft btn-sm" data-pick-cd="${NP.esc(cd)}">Mã ${NP.esc(cd)}</button>`).join('')}
+            <div style="font-size:15.5px; font-weight:900; color:#DC2626; margin-bottom:6px;">⚠ Mã đề "${NP.esc(out.examCodeScanned)}" chưa có đáp án</div>
+            ${out.codeCropDataUrl ? `<div style="display:flex; align-items:center; gap:10px; margin-bottom:10px; padding:6px 8px; border-radius:9px; background:#F8FAFC; border:1px solid #CBD5E1;"><img src="${out.codeCropDataUrl}" style="height:46px; border-radius:5px; border:1px solid #CBD5E1;" /><span style="font-size:12.5px; color:#334155;">Đối chiếu ô <strong>8. Mã đề thi</strong> rồi chạm đúng mã đề bên dưới:</span></div>` : `<div style="font-size:12.5px; color:#475569; margin-bottom:10px;">Chọn đúng mã đề cho tờ phiếu này hoặc quét lại:</div>`}
+            <div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; margin-bottom:12px;">
+              ${validCodes.map((cd) => `<button type="button" class="btn btn-primary" style="min-height:48px; font-size:15px; font-weight:900;" data-pick-cd="${NP.esc(cd)}">Mã ${NP.esc(cd)}</button>`).join('')}
             </div>
-            <button type="button" class="btn btn-outline btn-block btn-sm" id="btn-inv-retry">Quét lại</button>
+            <button type="button" class="btn btn-outline btn-block btn-sm" style="min-height:40px;" id="btn-inv-retry">Quét lại tờ này</button>
           </div>
         </div>`;
       holdSlot.querySelectorAll('[data-pick-cd]').forEach((b) => {
-        b.onclick = async () => {
-          const saved = await saveGradedOutcome(ctx, out, null, b.dataset.pickCd);
-          FS.lastSig = out.scanned.signature;
-          if (camCfg.beep) NP.OMR.playBeep('success');
-          showScoreHoldCard(saved);
+        b.onclick = async (ev) => {
+          ev.preventDefault(); ev.stopPropagation();
+          const pickedCode = b.dataset.pickCd;
+          holdSlot.querySelectorAll('[data-pick-cd]').forEach((x) => { x.disabled = true; });
+          b.innerHTML = `<span class="spinner-sm"></span> Đang chấm...`;
+          try {
+            const reGraded = NP.OMR.gradeScannedSheet(out.scanned, s.answer_keys || {}, st, pickedCode);
+            out.graded = reGraded;
+            out.forcedCodePicked = pickedCode;
+            if (camCfg.requireSbdMatch && !out.studentMatch?.matched) {
+              showConfirmSbdPause(out, pickedCode);
+              return;
+            }
+            const saved = await saveGradedOutcome(ctx, out, null, pickedCode);
+            FS.lastSig = out.scanned.signature;
+            if (camCfg.beep) NP.OMR.playBeep('success');
+            if (camCfg.vibrate) NP.OMR.vibrateFeedback('success');
+            showScoreHoldCard(saved);
+          } catch (err) {
+            NP.toast('Lỗi chấm lại mã đề: ' + err.message, 'error');
+            holdSlot.querySelectorAll('[data-pick-cd]').forEach((x) => { x.disabled = false; });
+            b.textContent = 'Mã ' + pickedCode;
+          }
         };
       });
-      document.getElementById('btn-inv-retry').onclick = () => resumeScan(false);
+      const rBtn = holdSlot.querySelector('#btn-inv-retry');
+      if (rBtn) rBtn.onclick = () => resumeScan(false);
     };
 
-    const showConfirmSbdPause = (out) => {
+    const showConfirmSbdPause = (out, forcedCode = '') => {
       FS.paused = true;
       if (camCfg.beep) NP.OMR.playBeep('warn');
       if (camCfg.vibrate) NP.OMR.vibrateFeedback('warn');
@@ -436,7 +456,7 @@
         </div>`;
 
       const pickAndSave = async (stuObj) => {
-        const saved = await saveGradedOutcome(ctx, out, stuObj, '');
+        const saved = await saveGradedOutcome(ctx, out, stuObj, forcedCode || out.forcedCodePicked || '');
         FS.lastSig = out.scanned.signature;
         if (camCfg.beep) NP.OMR.playBeep('success');
         showScoreHoldCard(saved);
@@ -500,18 +520,28 @@
 
       const stab = FS.stabilizer.push(det);
       cPill.className = 'omr-fs-pill ok';
-      cPill.textContent = stab.ready ? '✓ Đang xác thực mẫu phiếu...' : `✓ Khớp 4 góc — Giữ yên (${stab.streak}/3)`;
+      cPill.textContent = stab.ready ? '✓ Đang xác thực mẫu phiếu...' : `✓ Khớp 4 góc — Giữ yên (${stab.streak}/2)`;
       if (!manual && !stab.ready) return;
 
       FS.processing = true;
       try {
+        const extraCanvases = [];
+        if (!manual && videoEl.videoWidth) {
+          await new Promise((r) => setTimeout(r, 105));
+          if (FS.open && !FS.paused && videoEl.videoWidth) {
+            const c2 = document.createElement('canvas');
+            c2.width = videoEl.videoWidth; c2.height = videoEl.videoHeight;
+            c2.getContext('2d').drawImage(videoEl, 0, 0, c2.width, c2.height);
+            extraCanvases.push(c2);
+          }
+        }
         const out = NP.OMR.processCanvas(workCanvas, {
           structure: st, answerKeys: s.answer_keys || {},
           forcedExamCode: ctx.forcedExamCode || '',
           sensitivity: camCfg.sensitivity || 'normal',
           idMode: st.id_mode || 'auto',
           preferredClassIds: (NP.state.classes || []).map((c) => c.code),
-          rois, requireValidExamCode: true
+          rois, requireValidExamCode: true, extraCanvases
         });
         if (!out.ok) {
           if (out.reason === 'invalid_exam_code') {
@@ -571,7 +601,7 @@
     try {
       const cam = await NP.OMR.openRearCamera(videoEl, { width: 1920, height: 1080 });
       FS.stream = cam.stream;
-      FS.timer = setInterval(() => tickFrame(false), 260);
+      FS.timer = setInterval(() => tickFrame(false), 120);
     } catch (err) {
       closeFullscreenCamera();
       NP.toast(err.message, 'error');
@@ -687,6 +717,7 @@
   }
 
   function exportOmrExcelVnEdu(session, results) {
+    if (window.NP_V35_EXCEL && typeof window.NP_V35_EXCEL.exportOmrAnalyticsExcel === 'function') return window.NP_V35_EXCEL.exportOmrAnalyticsExcel();
     if (typeof window.XLSX === 'undefined') return NP.toast('Thư viện Excel đang tải.', 'warn');
     const wb = window.XLSX.utils.book_new();
     const pool = NP.Roster ? NP.Roster.getCombinedStudentsForOmr() : (NP.state.students || []).filter((x) => !x.is_archived);
@@ -751,13 +782,15 @@
   // ===================================================================
   // 6. ĐỒ THỊ CỘT PHỔ ĐIỂM 10 KHOẢNG VECTOR SVG TRỰC QUAN
   // ===================================================================
-  function buildScoreHistogramSvg(scores, avgNum) {
-    const bins = new Array(10).fill(0);
-    scores.forEach((v) => { bins[v >= 10 ? 9 : Math.max(0, Math.min(9, Math.floor(v)))]++; });
+  function buildScoreHistogramSvg(scores, avgNum, maxScale = 10) {
+    const topMax = Math.max(1, Math.ceil(Number(maxScale) || 10));
+    const binCount = topMax;
+    const bins = new Array(binCount).fill(0);
+    scores.forEach((v) => { bins[v >= topMax ? (binCount - 1) : Math.max(0, Math.min(binCount - 1, Math.floor(v)))]++; });
     const maxV = Math.max(1, ...bins);
     const W = 540, H = 220, pL = 34, pR = 12, pT = 26, pB = 34, plotW = W - pL - pR, plotH = H - pT - pB;
-    const labels = ['0-1', '1-2', '2-3', '3-4', '4-5', '5-6', '6-7', '7-8', '8-9', '9-10'];
-    const colW = plotW / 10, barW = colW * 0.64;
+    const labels = Array.from({ length: binCount }, (_, i) => `${i}-${i + 1}`);
+    const colW = plotW / binCount, barW = colW * 0.64;
 
     let bars = '';
     for (let i = 0; i <= 4; i++) {
@@ -767,7 +800,7 @@
     }
     bins.forEach((cnt, idx) => {
       const bh = (cnt / maxV) * plotH, x = pL + idx * colW + (colW - barW) / 2, y = pT + plotH - bh;
-      const fill = idx < 5 ? '#EF4444' : idx === 5 ? '#F59E0B' : idx < 8 ? '#07A4B5' : '#16A34A';
+      const pctMid = (idx + 0.5) / binCount; const fill = pctMid < 0.5 ? '#EF4444' : pctMid < 0.65 ? '#F59E0B' : pctMid < 0.8 ? '#07A4B5' : '#16A34A';
       bars += `<g class="omr-hist-bar" data-bin="${idx}" style="cursor:pointer;"><rect x="${(x - 3).toFixed(1)}" y="${pT}" width="${(barW + 6).toFixed(1)}" height="${plotH}" fill="transparent"/><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(2, bh).toFixed(1)}" rx="5" fill="${fill}"/></g>`;
       if (cnt > 0) bars += `<text x="${(x + barW / 2).toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="800" fill="currentColor">${cnt}</text>`;
       bars += `<text x="${(x + barW / 2).toFixed(1)}" y="${H - 12}" text-anchor="middle" font-size="10" font-weight="700" fill="#475569">${labels[idx]}</text>`;
@@ -775,7 +808,7 @@
 
     let avgLine = '';
     if (!isNaN(avgNum) && scores.length) {
-      const ax = (pL + (Math.min(10, Math.max(0, avgNum)) / 10) * plotW).toFixed(1);
+      const ax = (pL + (Math.min(topMax, Math.max(0, avgNum)) / topMax) * plotW).toFixed(1);
       avgLine = `<line x1="${ax}" y1="${pT - 6}" x2="${ax}" y2="${pT + plotH}" stroke="#0F172A" stroke-width="1.8" stroke-dasharray="4,3"/>` +
         `<text x="${ax}" y="${pT - 10}" text-anchor="middle" font-size="10.5" font-weight="800" fill="#0F172A">TB: ${avgNum.toFixed(2)}</text>`;
     }
@@ -783,7 +816,7 @@
   }
 
   NP.OMR_CAM = {
-    version: '4.6',
+    version: '5.1',
     loadCamCfg,
     saveCamCfg,
     loadOfflineResults,
