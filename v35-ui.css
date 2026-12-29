@@ -107,7 +107,7 @@ html[data-theme="cyber"] .q-content img, html[data-theme="dark"] .q-content img 
 .exam-card-grid.v4-hub-grid .exam-card:nth-child(6) { border-top-color: #0EA5E9 !important; }
 .exam-card-grid.v4-hub-grid .exam-card:active { transform: scale(0.985); }
 
-html, body { overflow-x: hidden !important; max-width: 100vw !important; }
+html, body { overflow-x: clip !important; max-width: 100vw !important; height: auto !important; min-height: 100% !important; }
 .main-content, .content-area, .page-body, .sidebar { padding-bottom: 84px !important; }
 .main-content, .page-body, .content-area, .exam-paper, .card { min-width: 0 !important; max-width: 100% !important; }
 

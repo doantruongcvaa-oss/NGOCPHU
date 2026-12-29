@@ -27,7 +27,7 @@
 
   const ensureSheet = () => loadScriptOnce('omr-sheet-cv1239.js?v=5.1', () => !!NP.CV1239);
   const ensureEngine = () => loadScriptOnce('omr-engine.js?v=5.1', () => !!NP.OMR);
-  const ensureCamExp = () => loadScriptOnce('omr-cam-export.js?v=5.1', () => !!NP.OMR_CAM);
+  const ensureCamExp = () => loadScriptOnce('omr-cam-export.js?v=5.1.2', () => !!NP.OMR_CAM);
 
   const OMR_UI = {
     view: 'list', // 'list' | 'hub' | 'keys' | 'camera' | 'results' | 'stats' | 'config'
@@ -1696,7 +1696,7 @@
         </div>`,
       footerHtml: `<button class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Đóng</button>`
     });
-    document.getElementById('exp-omr-xls-pro').onclick = () => { NP.closeModal(); if (window.NP_V35_EXCEL?.exportOmrAnalyticsExcel) window.NP_V35_EXCEL.exportOmrAnalyticsExcel(); else NP.OMR_CAM.exportOmrExcelVnEdu(s, OMR_UI.results); };
+    document.getElementById('exp-omr-xls-pro').onclick = () => { NP.closeModal(); if (window.NP_V35_EXCEL?.exportOmrAnalyticsExcel) window.NP_V35_EXCEL.exportOmrAnalyticsExcel(s, OMR_UI.results); else NP.OMR_CAM.exportOmrExcelVnEdu(s, OMR_UI.results); };
     document.getElementById('exp-omr-pdf').onclick = () => { NP.closeModal(); NP.OMR_CAM.exportOrSharePdf(s, OMR_UI.results, allIds); };
     document.getElementById('exp-omr-zip').onclick = () => { NP.closeModal(); NP.OMR_CAM.exportOrShareZip(s, OMR_UI.results, allIds); };
     document.getElementById('exp-omr-gsheet').onclick = () => { NP.closeModal(); NP.OMR_CAM.pushOmrGoogleSheet(s, OMR_UI.results); };
@@ -1852,6 +1852,7 @@
     __loaded: true,
     version: '4.0',
     getCurrentSession: () => OMR_UI.curSession || { id: 'omr', title: 'Kỳ chấm CV 1239', subject: 'Vật lí' },
+    getCurrentResults: () => OMR_UI.results || [],
     getScaleInfo: () => getSessionScaleInfo(OMR_UI.curSession, OMR_UI.results),
     getCurrentScans: () => {
       const s = OMR_UI.curSession, st = getStruct(s);
@@ -1914,5 +1915,5 @@
     }
   });
 
-  NP.Modules.omr = { render, openOmrCommandCenter, launchPinnedScanner, syncSessionOfflineNow, getPinnedSession };
+  NP.Modules.omr = { render, openOmrCommandCenter, launchPinnedScanner, syncSessionOfflineNow, getPinnedSession, getCurrentSession: () => OMR_UI.curSession || null, getCurrentResults: () => OMR_UI.results || [], getScaleInfo: () => getSessionScaleInfo(OMR_UI.curSession, OMR_UI.results) };
 })();

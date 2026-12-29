@@ -717,7 +717,7 @@
   }
 
   function exportOmrExcelVnEdu(session, results) {
-    if (window.NP_V35_EXCEL && typeof window.NP_V35_EXCEL.exportOmrAnalyticsExcel === 'function') return window.NP_V35_EXCEL.exportOmrAnalyticsExcel();
+    if (window.NP_V35_EXCEL && typeof window.NP_V35_EXCEL.exportOmrAnalyticsExcel === 'function') return window.NP_V35_EXCEL.exportOmrAnalyticsExcel(session, results);
     if (typeof window.XLSX === 'undefined') return NP.toast('Thư viện Excel đang tải.', 'warn');
     const wb = window.XLSX.utils.book_new();
     const pool = NP.Roster ? NP.Roster.getCombinedStudentsForOmr() : (NP.state.students || []).filter((x) => !x.is_archived);
@@ -782,41 +782,74 @@
   // ===================================================================
   // 6. ĐỒ THỊ CỘT PHỔ ĐIỂM 10 KHOẢNG VECTOR SVG TRỰC QUAN
   // ===================================================================
+  function topRoundedBarPath(x, y, w, h, r) {
+    const cr = Math.max(0, Math.min(r, w / 2, h));
+    const x0 = x.toFixed(1), x1 = (x + cr).toFixed(1), x2 = (x + w - cr).toFixed(1), x3 = (x + w).toFixed(1);
+    const y0 = y.toFixed(1), y1 = (y + cr).toFixed(1), yb = (y + h).toFixed(1);
+    return `M${x0},${yb} V${y1} Q${x0},${y0} ${x1},${y0} H${x2} Q${x3},${y0} ${x3},${y1} V${yb} Z`;
+  }
+
   function buildScoreHistogramSvg(scores, avgNum, maxScale = 10) {
     const topMax = Math.max(1, Math.ceil(Number(maxScale) || 10));
     const binCount = topMax;
     const bins = new Array(binCount).fill(0);
     scores.forEach((v) => { bins[v >= topMax ? (binCount - 1) : Math.max(0, Math.min(binCount - 1, Math.floor(v)))]++; });
-    const maxV = Math.max(1, ...bins);
-    const W = 540, H = 220, pL = 34, pR = 12, pT = 26, pB = 34, plotW = W - pL - pR, plotH = H - pT - pB;
+    const rawMax = Math.max(1, ...bins);
+    const axisMax = Math.max(4, Math.ceil(rawMax / 4) * 4);
+
+    const W = 540, H = 256, pL = 36, pR = 14, pT = 50, pB = 34;
+    const plotW = W - pL - pR, plotH = H - pT - pB, baseY = pT + plotH;
     const labels = Array.from({ length: binCount }, (_, i) => `${i}-${i + 1}`);
-    const colW = plotW / binCount, barW = colW * 0.64;
+    const colW = plotW / binCount, barW = Math.min(58, colW * 0.62);
+
+    let grid = '';
+    for (let i = 0; i <= 4; i++) {
+      const y = (baseY - (i / 4) * plotH).toFixed(1);
+      grid += `<line x1="${pL}" y1="${y}" x2="${W - pR}" y2="${y}" stroke="${i === 0 ? '#94A3B8' : '#E2E8F0'}" stroke-width="${i === 0 ? '1.4' : '1'}"/>` +
+        `<text x="${pL - 6}" y="${(Number(y) + 4).toFixed(1)}" text-anchor="end" font-size="10.5" font-weight="600" fill="#64748B">${Math.round((axisMax * i) / 4)}</text>`;
+    }
 
     let bars = '';
-    for (let i = 0; i <= 4; i++) {
-      const y = (pT + plotH - (i / 4) * plotH).toFixed(1);
-      bars += `<line x1="${pL}" y1="${y}" x2="${W - pR}" y2="${y}" stroke="#E2E8F0" stroke-width="1"/>` +
-        `<text x="${pL - 5}" y="${Number(y) + 4}" text-anchor="end" font-size="10" fill="#64748B">${Math.round((maxV * i) / 4)}</text>`;
-    }
+    let valueLabels = '';
+    let xLabels = '';
     bins.forEach((cnt, idx) => {
-      const bh = (cnt / maxV) * plotH, x = pL + idx * colW + (colW - barW) / 2, y = pT + plotH - bh;
-      const pctMid = (idx + 0.5) / binCount; const fill = pctMid < 0.5 ? '#EF4444' : pctMid < 0.65 ? '#F59E0B' : pctMid < 0.8 ? '#07A4B5' : '#16A34A';
-      bars += `<g class="omr-hist-bar" data-bin="${idx}" style="cursor:pointer;"><rect x="${(x - 3).toFixed(1)}" y="${pT}" width="${(barW + 6).toFixed(1)}" height="${plotH}" fill="transparent"/><rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(2, bh).toFixed(1)}" rx="5" fill="${fill}"/></g>`;
-      if (cnt > 0) bars += `<text x="${(x + barW / 2).toFixed(1)}" y="${(y - 5).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="800" fill="currentColor">${cnt}</text>`;
-      bars += `<text x="${(x + barW / 2).toFixed(1)}" y="${H - 12}" text-anchor="middle" font-size="10" font-weight="700" fill="#475569">${labels[idx]}</text>`;
+      const rawH = (cnt / axisMax) * plotH;
+      // Cột = 0 không vẽ (tuyệt đối không thò xuống dưới 0); cột > 0 luôn có chiều cao tối thiểu 12px nằm trên trục 0
+      const bh = cnt > 0 ? Math.max(12, Math.min(plotH, rawH)) : 0;
+      const x = pL + idx * colW + (colW - barW) / 2;
+      const y = baseY - bh;
+      const cx = (x + barW / 2).toFixed(1);
+      const pctMid = (idx + 0.5) / binCount;
+      const fill = pctMid < 0.5 ? '#EF4444' : pctMid < 0.65 ? '#F59E0B' : pctMid < 0.8 ? '#07A4B5' : '#16A34A';
+
+      bars += `<g class="omr-hist-bar" data-bin="${idx}" style="cursor:pointer;">` +
+        `<rect x="${(x - 4).toFixed(1)}" y="${pT}" width="${(barW + 8).toFixed(1)}" height="${plotH}" fill="transparent"/>` +
+        (cnt > 0 ? `<path d="${topRoundedBarPath(x, y, barW, bh, 4.5)}" fill="${fill}"/>` : '') +
+        `</g>`;
+
+      if (cnt > 0) {
+        valueLabels += `<text x="${cx}" y="${(y - 6).toFixed(1)}" text-anchor="middle" font-size="11.5" font-weight="800" fill="currentColor" style="paint-order:stroke; stroke:var(--surface, #FFFFFF); stroke-width:3px; stroke-linejoin:round;">${cnt}</text>`;
+      }
+      xLabels += `<text x="${cx}" y="${H - 11}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#475569">${labels[idx]}</text>`;
     });
 
     let avgLine = '';
     if (!isNaN(avgNum) && scores.length) {
-      const ax = (pL + (Math.min(topMax, Math.max(0, avgNum)) / topMax) * plotW).toFixed(1);
-      avgLine = `<line x1="${ax}" y1="${pT - 6}" x2="${ax}" y2="${pT + plotH}" stroke="#0F172A" stroke-width="1.8" stroke-dasharray="4,3"/>` +
-        `<text x="${ax}" y="${pT - 10}" text-anchor="middle" font-size="10.5" font-weight="800" fill="#0F172A">TB: ${avgNum.toFixed(2)}</text>`;
+      const axNum = pL + (Math.min(topMax, Math.max(0, avgNum)) / topMax) * plotW;
+      const ax = axNum.toFixed(1);
+      const pillW = 74, pillH = 20, pillY = 4;
+      const pillX = Math.max(pL, Math.min(W - pR - pillW, axNum - pillW / 2));
+      avgLine =
+        `<line x1="${ax}" y1="${pillY + pillH}" x2="${ax}" y2="${baseY}" stroke="#0F172A" stroke-width="1.7" stroke-dasharray="4,3" opacity="0.82"/>` +
+        `<rect x="${pillX.toFixed(1)}" y="${pillY}" width="${pillW}" height="${pillH}" rx="10" fill="#0F172A"/>` +
+        `<text x="${(pillX + pillW / 2).toFixed(1)}" y="${(pillY + 13.8).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="800" fill="#FFFFFF">TB: ${avgNum.toFixed(2)}</text>`;
     }
-    return `<svg viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; display:block; color:var(--text-main);">${bars}<line x1="${pL}" y1="${pT + plotH}" x2="${W - pR}" y2="${pT + plotH}" stroke="#64748B" stroke-width="1.4"/>${avgLine}</svg>`;
+
+    return `<svg viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; display:block; color:var(--text-main);">${grid}${bars}${avgLine}<line x1="${pL}" y1="${baseY}" x2="${W - pR}" y2="${baseY}" stroke="#475569" stroke-width="1.5"/>${valueLabels}${xLabels}</svg>`;
   }
 
   NP.OMR_CAM = {
-    version: '5.1',
+    version: '5.1.2',
     loadCamCfg,
     saveCamCfg,
     loadOfflineResults,

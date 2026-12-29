@@ -1,6 +1,6 @@
 {
-  "version": "v5.1",
-  "build": 510,
+  "version": "v5.1.2",
+  "build": 512,
   "released_at": "2026-12-29",
-  "notes": "Quét OMR siêu tốc chống nhảy điểm, Thang điểm /7 & /10, Excel biểu đồ từng lớp, 4 nút ảo & Bottom Dock mọi màn hình"
+  "notes": "Vá xuất Excel OMR/Online, đồ thị phổ điểm chân phẳng không tràn dưới 0 & không đè chữ TB, sửa nút Đầu trang"
 }

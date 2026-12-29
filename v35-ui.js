@@ -779,7 +779,7 @@
       if (!prev && cur !== 'students') prev = 'students';
       if (prev) { lastRecordedTab = prev; window.NP.state.teacherTab = prev; window.NP.renderTeacherShell(); return; }
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToTopAll();
   }
 
   function enhanceTopbar() {
@@ -885,48 +885,131 @@
     }
     return null;
   }
+  function getActiveScrollTop() {
+    let maxTop = Math.max(
+      window.scrollY || 0,
+      window.pageYOffset || 0,
+      document.documentElement ? document.documentElement.scrollTop : 0,
+      document.body ? document.body.scrollTop : 0
+    );
+    document.querySelectorAll('#app, .app-root, .app-layout, .workspace, .main-content, #teacher-main, #student-main').forEach((el) => {
+      if (el.scrollTop > maxTop) maxTop = el.scrollTop;
+    });
+    return maxTop;
+  }
+
+  function scrollToTopAll() {
+    const startTop = getActiveScrollTop();
+    const targets = new Set();
+    if (document.scrollingElement) targets.add(document.scrollingElement);
+    if (document.documentElement) targets.add(document.documentElement);
+    if (document.body) targets.add(document.body);
+    document.querySelectorAll('#app, .app-root, .app-layout, .workspace, .main-content, #teacher-main, #student-main').forEach((el) => {
+      if (el.scrollTop > 0) targets.add(el);
+    });
+    // Quét bổ sung mọi container đang cuộn (trừ modal/sidebar)
+    const allContainers = document.querySelectorAll('main, section, div');
+    for (let i = 0; i < allContainers.length; i++) {
+      const el = allContainers[i];
+      if (el.scrollTop > 10 && !el.closest('.modal-box, .sidebar, #v45-set-bd')) {
+        targets.add(el);
+      }
+    }
+
+    try { window.scrollTo({ top: 0, left: 0, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
+    targets.forEach((el) => {
+      try {
+        if (typeof el.scrollTo === 'function') el.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+        else el.scrollTop = 0;
+      } catch (e) {
+        el.scrollTop = 0;
+      }
+    });
+
+    // Hậu kiểm sau 130ms: nếu trình duyệt bỏ qua smooth scroll (VD: body có overflow-x:hidden), tự cuộn cứng lên 0 ngay
+    if (startTop > 10) {
+      setTimeout(() => {
+        if (getActiveScrollTop() >= startTop - 2) {
+          window.scrollTo(0, 0);
+          targets.forEach((el) => { try { el.scrollTop = 0; } catch (e) {} });
+        }
+      }, 130);
+    }
+  }
+
   function goHomeSmart() {
     if (window.NP?.state?.session?.role === 'teacher' && typeof window.NP.renderTeacherShell === 'function') {
       if (window.NP.state.teacherTab === 'omr' && window.NP.Modules?.omr?.openOmrCommandCenter) {
-        window.NP.Modules.omr.openOmrCommandCenter('hub'); return;
+        window.NP.Modules.omr.openOmrCommandCenter('hub');
+        scrollToTopAll();
+        return;
       }
-      window.NP.state.teacherTab = 'students'; window.NP.state.mobileSidebarOpen = false; window.NP.renderTeacherShell();
+      window.NP.state.teacherTab = 'students';
+      window.NP.state.mobileSidebarOpen = false;
+      window.NP.renderTeacherShell();
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollToTopAll();
   }
+
   function showFloatDockNow(forceShow = false) {
     const dock = document.getElementById('v51-float-dock'); if (!dock) return;
     if (document.body.classList.contains('v4-modal-open') || document.body.classList.contains('v35-omr-fullscreen') || document.querySelector('#modal-root .modal-backdrop, .login-page, #exam-room-paper')) {
       dock.classList.remove('is-visible'); return;
     }
     const saveBtn = findActiveSaveButton();
-    const docH = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
-    if (!forceShow && docH <= window.innerHeight + 120 && !saveBtn) return;
-    dock.innerHTML = `
-      <button type="button" class="v51-fd-btn" id="v51-fd-home" title="Về trang chủ">${SVG.home}<span>Trang chủ</span></button>
-      <button type="button" class="v51-fd-btn" id="v51-fd-top" title="Lên đầu trang">${SVG.arrowUp}<span>Đầu trang</span></button>
-      ${saveBtn ? `<button type="button" class="v51-fd-btn is-save" id="v51-fd-save" title="Lưu dữ liệu trang này">${SVG.save}<span>Lưu</span></button>` : ''}
-      <button type="button" class="v51-fd-btn" id="v51-fd-back" title="Quay lại">${SVG.back}<span>Quay lại</span></button>`;
-    dock.querySelector('#v51-fd-home').onclick = () => { dock.classList.remove('is-visible'); goHomeSmart(); };
-    dock.querySelector('#v51-fd-top').onclick = () => {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      document.querySelectorAll('.main-content').forEach((el) => { if (el.scrollTop > 0) el.scrollTo({ top: 0, behavior: 'smooth' }); });
-      scheduleHideDock();
-    };
+    const curTop = getActiveScrollTop();
+    const docH = Math.max(
+      document.documentElement ? document.documentElement.scrollHeight : 0,
+      document.body ? document.body.scrollHeight : 0
+    );
+    if (!forceShow && curTop < 60 && docH <= window.innerHeight + 100 && !saveBtn) return;
+
+    // KHÔNG ghi đè dock.innerHTML để tránh nuốt sự kiện click khi đang cuộn!
     const fSave = dock.querySelector('#v51-fd-save');
-    if (fSave) fSave.onclick = () => { const t = findActiveSaveButton(); if (t) t.click(); scheduleHideDock(); };
-    dock.querySelector('#v51-fd-back').onclick = () => { dock.classList.remove('is-visible'); goBackSmart(); };
+    if (fSave) fSave.style.display = saveBtn ? 'inline-flex' : 'none';
     dock.classList.add('is-visible');
     scheduleHideDock();
   }
+
   function ensureThumbDock() {
     let dock = document.getElementById('v51-float-dock'); if (dock) return dock;
-    dock = document.createElement('div'); dock.id = 'v51-float-dock'; dock.className = 'v51-float-dock no-print';
+    dock = document.createElement('div');
+    dock.id = 'v51-float-dock';
+    dock.className = 'v51-float-dock no-print';
+    dock.innerHTML = `
+      <button type="button" class="v51-fd-btn" id="v51-fd-home" title="Về trang chủ">${SVG.home}<span>Trang chủ</span></button>
+      <button type="button" class="v51-fd-btn" id="v51-fd-top" title="Lên đầu trang">${SVG.arrowUp}<span>Đầu trang</span></button>
+      <button type="button" class="v51-fd-btn is-save" id="v51-fd-save" style="display:none;" title="Lưu dữ liệu trang này">${SVG.save}<span>Lưu</span></button>
+      <button type="button" class="v51-fd-btn" id="v51-fd-back" title="Quay lại">${SVG.back}<span>Quay lại</span></button>`;
     document.body.appendChild(dock);
+
+    dock.querySelector('#v51-fd-home').addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      dock.classList.remove('is-visible');
+      goHomeSmart();
+    });
+    dock.querySelector('#v51-fd-top').addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      scrollToTopAll();
+      scheduleHideDock();
+    });
+    dock.querySelector('#v51-fd-save').addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const t = findActiveSaveButton();
+      if (t) t.click();
+      scheduleHideDock();
+    });
+    dock.querySelector('#v51-fd-back').addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      dock.classList.remove('is-visible');
+      goBackSmart();
+    });
+
     dock.addEventListener('mouseenter', () => { dockHovering = true; clearTimeout(dockHideTimer); });
     dock.addEventListener('mouseleave', () => { dockHovering = false; scheduleHideDock(); });
     dock.addEventListener('touchstart', () => { dockHovering = true; clearTimeout(dockHideTimer); }, { passive: true });
     dock.addEventListener('touchend', () => { dockHovering = false; scheduleHideDock(); }, { passive: true });
+
     let lastTrig = 0;
     const triggerDock = (e) => {
       const now = Date.now(); if (now - lastTrig < 120) return; lastTrig = now;
@@ -934,14 +1017,21 @@
       showFloatDockNow(false);
     };
     document.addEventListener('scroll', triggerDock, { passive: true, capture: true });
+    window.addEventListener('scroll', triggerDock, { passive: true });
     window.addEventListener('wheel', triggerDock, { passive: true });
     window.addEventListener('touchmove', triggerDock, { passive: true });
     window.addEventListener('np:dirty-changed', (ev) => { if (ev?.detail?.dirty) showFloatDockNow(true); });
     return dock;
   }
+
   function scheduleHideDock() {
     clearTimeout(dockHideTimer);
-    dockHideTimer = setTimeout(() => { if (!dockHovering) { const d = document.getElementById('v51-float-dock'); if (d) d.classList.remove('is-visible'); } }, 2400);
+    dockHideTimer = setTimeout(() => {
+      if (!dockHovering) {
+        const d = document.getElementById('v51-float-dock');
+        if (d) d.classList.remove('is-visible');
+      }
+    }, 2600);
   }
 
   function optimizeMobileLogin() {
@@ -1043,7 +1133,7 @@
     obs.observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
   }
 
-  window.NP_V35 = { __loaded: true, version: '5.1', applyAll, goBackSmart, openSettingsModal, openThemePickerOverlay, printHtmlClean, syncThemeUi: applyTheme, syncCustomDockHtml() {} };
+  window.NP_V35 = { __loaded: true, version: '5.1.2', applyAll, goBackSmart, openSettingsModal, openThemePickerOverlay, printHtmlClean, syncThemeUi: applyTheme, syncCustomDockHtml() {} };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();
