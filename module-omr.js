@@ -26,8 +26,8 @@
   }
 
   const ensureSheet = () => loadScriptOnce('omr-sheet-cv1239.js?v=5.1', () => !!NP.CV1239);
-  const ensureEngine = () => loadScriptOnce('omr-engine.js?v=5.1.3', () => !!NP.OMR);
-  const ensureCamExp = () => loadScriptOnce('omr-cam-export.js?v=5.1.3', () => !!NP.OMR_CAM);
+  const ensureEngine = () => loadScriptOnce('omr-engine.js?v=5.2', () => !!NP.OMR);
+  const ensureCamExp = () => loadScriptOnce('omr-cam-export.js?v=5.2', () => !!NP.OMR_CAM);
 
   const OMR_UI = {
     view: 'list', // 'list' | 'hub' | 'keys' | 'camera' | 'results' | 'stats' | 'config'
@@ -116,7 +116,11 @@
       .omr-fs-c { position:absolute; width:22%; height:16%; border:3px solid rgba(248,250,252,0.88); border-radius:9px; transition:border-color .14s, background .14s; }
       .omr-fs-c.tl { top:1.5%; left:1.5%; } .omr-fs-c.tr { top:1.5%; right:1.5%; }
       .omr-fs-c.bl { bottom:1.5%; left:1.5%; } .omr-fs-c.br { bottom:1.5%; right:1.5%; }
+      .omr-fs-c::after { content:''; position:absolute; width:10px; height:10px; border-radius:2px; border:1.5px solid rgba(255,255,255,0.75); }
+      .omr-fs-c.tl::after { top:26%; left:20%; } .omr-fs-c.tr::after { top:26%; right:20%; }
+      .omr-fs-c.bl::after { bottom:26%; left:20%; } .omr-fs-c.br::after { bottom:26%; right:20%; }
       .omr-fs-c.hit { border-color:#22C55E; background:rgba(34,197,94,0.22); box-shadow:0 0 12px rgba(34,197,94,0.6); }
+      .omr-fs-c.hit::after { border-color:#22C55E; background:#22C55E; }
       .omr-fs-bar { position:absolute; left:50%; bottom:max(12px, env(safe-area-inset-bottom)); transform:translateX(-50%); width:min(480px, calc(100vw - 20px)); height:60px; border-radius:999px; background:rgba(15,23,42,0.94); border:1px solid rgba(255,255,255,0.18); display:grid; grid-template-columns:1fr 1fr 70px 1fr 1fr; align-items:center; padding:0 8px; z-index:20; }
       .omr-fs-btn { border:none; background:transparent; color:rgba(255,255,255,0.86); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; font-size:10.5px; font-weight:700; cursor:pointer; }
       .omr-fs-btn.on { color:#FDE047; }

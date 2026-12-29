@@ -565,7 +565,7 @@
     }
 
     const vis = new Uint8Array(bw * bh), q = new Int32Array(bw * bh);
-    const minA = Math.max(18, Math.round(w * h * 0.00003)), maxA = Math.max(1600, Math.round(w * h * 0.0055));
+    const minA = Math.max(14, Math.round(w * h * 0.000022)), maxA = Math.max(2200, Math.round(w * h * 0.0068));
     const dirs = [[1,0],[-1,0],[0,1],[0,-1],[0.707,0.707],[-0.707,0.707],[0.707,-0.707],[-0.707,-0.707]];
     const cands = [];
 
@@ -587,7 +587,7 @@
         }
         if (area < minA || area > maxA) continue;
         const bW = mxX - mnX + 1, bH = mxY - mnY + 1;
-        if (bW < 6 || bH < 6 || mnX <= 0 || mnY <= 0 || mxX >= bw - 1 || mxY >= bh - 1) continue;
+        if (bW < 5 || bH < 5 || mnX <= 0 || mnY <= 0 || mxX >= bw - 1 || mxY >= bh - 1) continue;
         const asp = bW / bH, fill = area / (bW * bH);
         if (asp < 0.72 || asp > 1.38 || fill < 0.34) continue;
 
@@ -611,7 +611,7 @@
         if (rawPaperDirs < 6 || rawRingAvg < 105 || (rawRingAvg - rawCenter) < 42) continue;
 
         const isBull = midBright >= 4;
-        const sc = (1 - Math.abs(1 - asp)) * 36 + (isBull ? 26 : (fill >= 0.70 ? 20 : 4)) + Math.min(40, (rawRingAvg - rawCenter) * 0.32) + rawPaperDirs * 3;
+        const sc = (1 - Math.abs(1 - asp)) * 36 + (isBull ? 24 : (fill >= 0.62 ? 24 : 6)) + Math.min(40, (rawRingAvg - rawCenter) * 0.32) + rawPaperDirs * 3;
         cands.push({ x: cx, y: cy, w: bW, h: bH, size: (bW + bH) * 0.5, isBull, score: sc });
       }
     }
@@ -634,7 +634,7 @@
   function findBestQuad(tlL, trL, blL, brL, rawInteg, w, h) {
     if (!tlL.length || !trL.length || !blL.length || !brL.length) return null;
     let best = null;
-    const minW = w * 0.36, minH = h * 0.45;
+    const minW = w * 0.30, minH = h * 0.38;
 
     for (const tl of tlL) {
       for (const tr of trL) {
@@ -649,14 +649,14 @@
             if (br.x - bl.x < minW || br.y - tr.y < minH) continue;
             const botW = Math.hypot(br.x - bl.x, br.y - bl.y), rightH = Math.hypot(br.x - tr.x, br.y - tr.y);
             const rW = Math.min(topW, botW) / Math.max(topW, botW), rH = Math.min(leftH, rightH) / Math.max(leftH, rightH);
-            if (rW < 0.84 || rH < 0.84) continue;
+            if (rW < 0.80 || rH < 0.80) continue;
             const d1 = Math.hypot(br.x - tl.x, br.y - tl.y), d2 = Math.hypot(bl.x - tr.x, bl.y - tr.y);
             const dR = Math.min(d1, d2) / Math.max(1, Math.max(d1, d2));
-            if (dR < 0.88) continue;
+            if (dR < 0.85) continue;
 
             const avgW = (topW + botW) * 0.5, avgH = (leftH + rightH) * 0.5, asp = avgH / Math.max(1, avgW);
             const areaFrac = (avgW * avgH) / (w * h);
-            if (asp < 1.24 || asp > 1.58 || areaFrac < 0.20) continue;
+            if (asp < 1.18 || asp > 1.64 || areaFrac < 0.16) continue;
 
             const mnS = Math.min(tl.size, tr.size, bl.size, br.size), mxS = Math.max(tl.size, tr.size, bl.size, br.size);
             if (mxS / Math.max(1, mnS) > 1.80) continue;
@@ -664,7 +664,7 @@
             if (!verifyQuadInteriorIsBrightPaper(rawInteg, w, h, tl, tr, bl, br)) continue;
 
             const aspFit = Math.max(0, 1 - Math.abs(asp - 1.410) / 0.18);
-            const bull4 = (tl.isBull && tr.isBull && bl.isBull && br.isBull) ? 16 : 0;
+            const bull4 = (tl.isBull && tr.isBull && bl.isBull && br.isBull) ? 6 : 0;
             const tot = aspFit * 58 + (rW + rH + dR) * 20 + Math.min(1, areaFrac / 0.65) * 42 + (mnS / mxS) * 18 + bull4 + (tl.score + tr.score + bl.score + br.score) * 0.08;
             if (!best || tot > best.score) {
               best = { tl, tr, bl, br, score: tot, areaFrac, confidence: Math.min(1, aspFit * 0.45 + dR * 0.30 + (rW + rH) * 0.125) };
@@ -686,7 +686,7 @@
   function detectFourCorners(canvas, customRois = null) {
     const sw = canvas.width, sh = canvas.height;
     if (sw < 100 || sh < 100) return { foundAll: false, corners: { tl: null, tr: null, bl: null, br: null }, foundCount: 0, lighting: 'ok' };
-    const ds = Math.min(1, 640 / Math.max(sw, sh)), dw = Math.round(sw * ds), dh = Math.round(sh * ds);
+    const ds = Math.min(1, 800 / Math.max(sw, sh)), dw = Math.round(sw * ds), dh = Math.round(sh * ds);
     const { ctx } = getCanvas('detC', 'detX', dw, dh, true);
     ctx.drawImage(canvas, 0, 0, dw, dh);
     const { gray, rawGray, integral, rawIntegral, w, h, meanRaw, rawRange, lighting } = buildGrayIntegral(ctx.getImageData(0, 0, dw, dh), 'marker');
@@ -724,22 +724,54 @@
     return { foundAll: false, confidence: 0, lighting, corners: m, foundCount: [m.tl, m.tr, m.bl, m.br].filter(Boolean).length };
   }
 
-  function createCornerStabilizer(req = 2, maxJitter = 16) {
+  function createCornerStabilizer(req = 2, maxJitter = 0.036) {
     let prev = null, streak = 0;
     return {
       reset() { prev = null; streak = 0; },
       push(det) {
-        if (!det || !det.foundAll) { prev = null; streak = 0; return { ready: false, streak: 0 }; }
+        if (!det || !det.foundAll) { prev = null; streak = 0; return { ready: false, streak: 0, jitterFrac: 1 }; }
         const c = det.corners;
-        if (!prev) { prev = c; streak = 1; return { ready: streak >= req, streak }; }
+        if (!prev) { prev = c; streak = 1; return { ready: streak >= req, streak, jitterFrac: 0 }; }
         const mv = Math.max(
           Math.hypot(c.tl.x - prev.tl.x, c.tl.y - prev.tl.y), Math.hypot(c.tr.x - prev.tr.x, c.tr.y - prev.tr.y),
           Math.hypot(c.bl.x - prev.bl.x, c.bl.y - prev.bl.y), Math.hypot(c.br.x - prev.br.x, c.br.y - prev.br.y)
         );
-        prev = c; streak = mv <= maxJitter ? streak + 1 : 1;
-        return { ready: streak >= req, streak };
+        const diag = Math.max(200, Math.hypot(c.br.x - c.tl.x, c.br.y - c.tl.y));
+        const limitPx = maxJitter <= 0.25 ? (diag * maxJitter) : maxJitter;
+        prev = c;
+        streak = mv <= limitPx ? streak + 1 : 1;
+        return { ready: streak >= req, streak, jitterFrac: mv / diag };
       }
     };
+  }
+
+  function measureCanvasSharpness(canvas, corners = null) {
+    try {
+      const sw = canvas.width, sh = canvas.height;
+      if (sw < 80 || sh < 80) return 0;
+      const ds = Math.min(1, 320 / Math.max(sw, sh));
+      const dw = Math.max(40, Math.round(sw * ds)), dh = Math.max(40, Math.round(sh * ds));
+      const tmp = getCanvas('detC', 'detX', dw, dh, true);
+      tmp.ctx.drawImage(canvas, 0, 0, dw, dh);
+      const d = tmp.ctx.getImageData(0, 0, dw, dh).data;
+      const x0 = corners ? Math.max(4, Math.floor(Math.min(corners.tl.x, corners.bl.x) * ds)) : Math.floor(dw * 0.15);
+      const x1 = corners ? Math.min(dw - 4, Math.ceil(Math.max(corners.tr.x, corners.br.x) * ds)) : Math.floor(dw * 0.85);
+      const y0 = corners ? Math.max(4, Math.floor(Math.min(corners.tl.y, corners.tr.y) * ds)) : Math.floor(dh * 0.15);
+      const y1 = corners ? Math.min(dh - 4, Math.ceil(Math.max(corners.bl.y, corners.br.y) * ds)) : Math.floor(dh * 0.85);
+      let sum = 0, cnt = 0;
+      for (let y = y0; y < y1; y += 3) {
+        const row = y * dw;
+        for (let x = x0; x < x1; x += 3) {
+          const i = (row + x) << 2;
+          const g = d[i + 1];
+          const gx = Math.abs(g - d[i + 5]);
+          const gy = Math.abs(g - d[((y + 1) * dw + x) << 2 | 1]);
+          sum += gx + gy;
+          cnt++;
+        }
+      }
+      return cnt ? (sum / cnt) : 0;
+    } catch (e) { return 0; }
   }
 
   // ===================================================================
@@ -805,16 +837,24 @@
     return { absFloor: 0.25, relGap: 0.11, dynBoost: 0.13, tfThr: 0.26 };
   }
 
-  function verifyStrictFiducial(rawInteg, w, h, ptX, ptY) {
+  function verifyStrictFiducial(rawInteg, w, h, ptX, ptY, searchPx = 18) {
     const ex = Math.round((ptX + 3.8) * SCALE), ey = Math.round((ptY + 3.8) * SCALE);
     let bestCore = 255, bDx = 0, bDy = 0;
-    for (let dy = -12; dy <= 12; dy += 2) {
-      for (let dx = -12; dx <= 12; dx += 2) {
+    for (let dy = -searchPx; dy <= searchPx; dy += 2) {
+      for (let dx = -searchPx; dx <= searchPx; dx += 2) {
         const m = boxMean(rawInteg, w, h, ex + dx - 5, ey + dy - 5, ex + dx + 5, ey + dy + 5);
         if (m < bestCore) { bestCore = m; bDx = dx; bDy = dy; }
       }
     }
-    if (bestCore > 132) return { dx: 0, dy: 0, found: false };
+    // Fine 1px refinement around coarse minimum
+    const cDx = bDx, cDy = bDy;
+    for (let dy = cDy - 2; dy <= cDy + 2; dy++) {
+      for (let dx = cDx - 2; dx <= cDx + 2; dx++) {
+        const m = boxMean(rawInteg, w, h, ex + dx - 5, ey + dy - 5, ex + dx + 5, ey + dy + 5);
+        if (m < bestCore) { bestCore = m; bDx = dx; bDy = dy; }
+      }
+    }
+    if (bestCore > 136) return { dx: 0, dy: 0, found: false, core: bestCore };
 
     const cx = ex + bDx, cy = ey + bDy;
     const sTop = boxMean(rawInteg, w, h, cx - 7, cy - 22, cx + 7, cy - 11);
@@ -823,38 +863,107 @@
     const sRgt = boxMean(rawInteg, w, h, cx + 11, cy - 7, cx + 22, cy + 7);
 
     const sides = [sTop, sBot, sLft, sRgt];
-    const brightSides = sides.filter((s) => s >= 102 && (s - bestCore) >= 36).length;
+    const brightSides = sides.filter((s) => s >= 96 && (s - bestCore) >= 34).length;
     const avgSurr = (sTop + sBot + sLft + sRgt) * 0.25;
-    const found = brightSides >= 3 && avgSurr >= 106 && (avgSurr - bestCore) >= 42;
-    return found ? { dx: bDx, dy: bDy, found: true } : { dx: 0, dy: 0, found: false };
+    const found = brightSides >= 3 && avgSurr >= 102 && (avgSurr - bestCore) >= 38;
+    return found ? { dx: bDx, dy: bDy, found: true, core: bestCore } : { dx: 0, dy: 0, found: false, core: bestCore };
+  }
+
+  function lerpPt(a, b, t) {
+    return { dx: a.dx + (b.dx - a.dx) * t, dy: a.dy + (b.dy - a.dy) * t };
+  }
+
+  function bilinearOffset(u, v, oTL, oTR, oBL, oBR) {
+    const cu = Math.max(-0.25, Math.min(1.25, u));
+    const cv = Math.max(-0.25, Math.min(1.25, v));
+    const w00 = (1 - cu) * (1 - cv), w10 = cu * (1 - cv), w01 = (1 - cu) * cv, w11 = cu * cv;
+    return {
+      dx: w00 * oTL.dx + w10 * oTR.dx + w01 * oBL.dx + w11 * oBR.dx,
+      dy: w00 * oTL.dy + w10 * oTR.dy + w01 * oBL.dy + w11 * oBR.dy
+    };
   }
 
   function verifySheetFingerprint(rawGray, rawInteg, w, h) {
-    const ZONES = {
-      top: [[391.3, 93.7], [501.4, 93.7], [391.3, 264.5], [501.4, 264.5]],
-      p1:  [[30.1, 278.2], [161.7, 278.2], [293.4, 278.2], [556.5, 278.2]],
-      p2:  [[30.1, 453.6], [161.7, 453.6], [293.4, 453.6], [556.5, 453.6]],
-      p3:  [[30.1, 564.2], [293.4, 564.2], [556.5, 564.2], [293.4, 788.3]]
+    // Dò đủ toàn bộ hệ 29 mốc (27 ô vuông nội bộ CV 1239 + 2 góc dưới) để khử 100% méo thấu kính góc rộng
+    const ANCHORS = {
+      // Vùng SBD & Mã đề
+      t_l: [391.3, 93.7], t_r: [501.4, 93.7],
+      tb_l: [391.3, 264.5], tb_r: [501.4, 264.5],
+      // Hàng trên Phần I (y = 278.2) — 424.9 nội suy từ 293.4 & 556.5
+      p1t_0: [30.1, 278.2], p1t_1: [161.7, 278.2], p1t_2: [293.4, 278.2], p1t_4: [556.5, 278.2],
+      // Hàng dưới Phần I / trên Phần II (y = 453.6) — đủ cả 5 mốc
+      p2t_0: [30.1, 453.6], p2t_1: [161.7, 453.6], p2t_2: [293.4, 453.6], p2t_3: [424.9, 453.6], p2t_4: [556.5, 453.6],
+      // Hàng dưới Phần II / trên Phần III (y = 564.2) — đủ 9 mốc
+      p3t_0: [30.1, 564.2], p3t_1: [117.8, 564.2], p3t_1b: [161.7, 564.2], p3t_2: [205.5, 564.2],
+      p3t_3: [293.4, 564.2], p3t_4: [381.1, 564.2], p3t_4b: [424.9, 564.2], p3t_5: [468.8, 564.2], p3t_6: [556.5, 564.2],
+      // Hàng dưới Phần III (y = 788.3) — 5 mốc giữa + 2 góc BL/BR
+      p3b_0: [30.1, 788.3], p3b_1: [117.8, 788.3], p3b_2: [205.5, 788.3],
+      p3b_3: [293.4, 788.3], p3b_4: [381.1, 788.3], p3b_5: [468.8, 788.3], p3b_6: [556.5, 788.3]
     };
 
-    const res = { top: [], p1: [], p2: [], p3: [] };
+    const raw = {};
     let totalFound = 0;
-    const zoneHits = {};
-    const avgOffset = (arr) => {
-      const ok = arr.filter((o) => o.found);
+    Object.keys(ANCHORS).forEach((k) => {
+      const [px, py] = ANCHORS[k];
+      const r = verifyStrictFiducial(rawInteg, w, h, px, py, 18);
+      raw[k] = r;
+      if (r.found) totalFound++;
+    });
+
+    const avgFromKeys = (keys) => {
+      const ok = keys.map((k) => raw[k]).filter((o) => o && o.found);
       if (!ok.length) return { dx: 0, dy: 0 };
       return {
-        dx: Math.round(ok.reduce((a, b) => a + b.dx, 0) / ok.length),
-        dy: Math.round(ok.reduce((a, b) => a + b.dy, 0) / ok.length)
+        dx: ok.reduce((a, b) => a + b.dx, 0) / ok.length,
+        dy: ok.reduce((a, b) => a + b.dy, 0) / ok.length
       };
     };
 
-    Object.keys(ZONES).forEach((zk) => {
-      res[zk] = ZONES[zk].map(([x, y]) => verifyStrictFiducial(rawInteg, w, h, x, y));
-      const hCnt = res[zk].filter((o) => o.found).length;
-      zoneHits[zk] = hCnt;
-      totalFound += hCnt;
-    });
+    const zoneHits = {
+      top: ['t_l', 't_r', 'tb_l', 'tb_r'].filter((k) => raw[k].found).length,
+      p1: ['p1t_0', 'p1t_1', 'p1t_2', 'p1t_4'].filter((k) => raw[k].found).length,
+      p2: ['p2t_0', 'p2t_1', 'p2t_2', 'p2t_3', 'p2t_4'].filter((k) => raw[k].found).length,
+      p3: ['p3t_0', 'p3t_1', 'p3t_2', 'p3t_3', 'p3t_4', 'p3t_5', 'p3t_6', 'p3b_1', 'p3b_2', 'p3b_3', 'p3b_4', 'p3b_5'].filter((k) => raw[k].found).length
+    };
+
+    const offTop = avgFromKeys(['t_l', 't_r', 'tb_l', 'tb_r']);
+    const offP1 = avgFromKeys(['p1t_0', 'p1t_1', 'p1t_2', 'p1t_4', 'p2t_0', 'p2t_1', 'p2t_2', 'p2t_3', 'p2t_4']);
+    const offP2 = avgFromKeys(['p2t_0', 'p2t_1', 'p2t_2', 'p2t_3', 'p2t_4', 'p3t_0', 'p3t_1b', 'p3t_3', 'p3t_4b', 'p3t_6']);
+    const offP3 = avgFromKeys(['p3t_0', 'p3t_1', 'p3t_2', 'p3t_3', 'p3t_4', 'p3t_5', 'p3t_6', 'p3b_1', 'p3b_2', 'p3b_3', 'p3b_4', 'p3b_5']);
+
+    // Điền mịn các mốc bị mờ/che bằng nội suy từ hàng xóm kế cận (không bao giờ rơi về 0 giả)
+    const fillRow = (keys, xs, fallback) => {
+      const out = keys.map((k) => (raw[k] && raw[k].found ? { dx: raw[k].dx, dy: raw[k].dy, ok: true } : null));
+      for (let i = 0; i < out.length; i++) {
+        if (out[i]) continue;
+        let li = -1, ri = -1;
+        for (let j = i - 1; j >= 0; j--) if (out[j]?.ok) { li = j; break; }
+        for (let j = i + 1; j < out.length; j++) if (out[j]?.ok) { ri = j; break; }
+        if (li >= 0 && ri >= 0) {
+          const t = (xs[i] - xs[li]) / Math.max(1, xs[ri] - xs[li]);
+          out[i] = lerpPt(out[li], out[ri], t);
+        } else if (li >= 0) out[i] = { dx: out[li].dx, dy: out[li].dy };
+        else if (ri >= 0) out[i] = { dx: out[ri].dx, dy: out[ri].dy };
+        else out[i] = { dx: fallback.dx, dy: fallback.dy };
+      }
+      return out;
+    };
+
+    const gTop = fillRow(['t_l', 't_r'], [395.1, 505.2], offTop);
+    const gTopB = fillRow(['tb_l', 'tb_r'], [395.1, 505.2], offTop);
+    const p1TopRaw = fillRow(['p1t_0', 'p1t_1', 'p1t_2', 'p1t_4'], [33.9, 165.5, 297.2, 560.3], offP1);
+    const p1Top5 = [p1TopRaw[0], p1TopRaw[1], p1TopRaw[2], lerpPt(p1TopRaw[2], p1TopRaw[3], 0.5), p1TopRaw[3]];
+    const p2Top5 = fillRow(['p2t_0', 'p2t_1', 'p2t_2', 'p2t_3', 'p2t_4'], [33.9, 165.5, 297.2, 428.7, 560.3], offP2);
+    const p2Bot5 = fillRow(['p3t_0', 'p3t_1b', 'p3t_3', 'p3t_4b', 'p3t_6'], [33.9, 165.5, 297.2, 428.7, 560.3], offP2);
+    const p3Top7 = fillRow(['p3t_0', 'p3t_1', 'p3t_2', 'p3t_3', 'p3t_4', 'p3t_5', 'p3t_6'], [33.9, 121.6, 209.3, 297.2, 384.9, 472.6, 560.3], offP3);
+    const p3Bot7 = fillRow(['p3b_0', 'p3b_1', 'p3b_2', 'p3b_3', 'p3b_4', 'p3b_5', 'p3b_6'], [33.9, 121.6, 209.3, 297.2, 384.9, 472.6, 560.3], offP3);
+
+    const localGrid = {
+      top: { tl: gTop[0], tr: gTop[1], bl: gTopB[0], br: gTopB[1], p1r: p1Top5[4] },
+      p1X: [33.9, 165.5, 297.2, 428.7, 560.3], p1Top5, p2Top5,
+      p2Bot5,
+      p3X: [33.9, 121.6, 209.3, 297.2, 384.9, 472.6, 560.3], p3Top7, p3Bot7
+    };
 
     const WHITE_PATCHES = [
       [56, 130, 124, 166], [56, 206, 124, 244], [55, 270, 350, 276],
@@ -864,7 +973,7 @@
     let whitePass = 0;
     for (const [x1, y1, x2, y2] of WHITE_PATCHES) {
       const lum = boxMean(rawInteg, w, h, x1 * SCALE, y1 * SCALE, x2 * SCALE, y2 * SCALE);
-      if (lum >= 106) whitePass++;
+      if (lum >= 102) whitePass++;
     }
 
     let darkPx = 0, totalSamp = 0;
@@ -876,31 +985,71 @@
       }
     }
     const inkRatio = darkPx / Math.max(1, totalSamp);
-    const inkOk = inkRatio >= 0.025 && inkRatio <= 0.38;
+    const inkOk = inkRatio >= 0.022 && inkRatio <= 0.40;
 
-    const allZonesOk = zoneHits.top >= 2 && zoneHits.p1 >= 2 && zoneHits.p2 >= 2 && zoneHits.p3 >= 2;
-    const isAuthenticSheet = totalFound >= 11 && allZonesOk && whitePass >= 6 && inkOk;
+    const allZonesOk = zoneHits.top >= 2 && zoneHits.p1 >= 2 && zoneHits.p2 >= 2 && zoneHits.p3 >= 4;
+    const isAuthenticSheet = totalFound >= 15 && allZonesOk && whitePass >= 6 && inkOk;
 
     return {
       isAuthenticSheet,
       verifiedAnchors: totalFound,
-      totalAnchorsChecked: 16,
+      totalAnchorsChecked: 29,
       zoneHits,
       whitePass,
       inkRatio,
+      localGrid,
       offsets: {
-        offTop: avgOffset(res.top),
-        offP1: avgOffset(res.p1),
-        offP2: avgOffset(res.p2),
-        offP3: avgOffset(res.p3)
+        offTop: { dx: Math.round(offTop.dx), dy: Math.round(offTop.dy) },
+        offP1: { dx: Math.round(offP1.dx), dy: Math.round(offP1.dy) },
+        offP2: { dx: Math.round(offP2.dx), dy: Math.round(offP2.dy) },
+        offP3: { dx: Math.round(offP3.dx), dy: Math.round(offP3.dy) }
       }
     };
   }
 
+  function getLocalOffset(fp, zone, subIdx, xPt, yPt) {
+    const g = fp && fp.localGrid;
+    if (!g) {
+      const off = fp?.offsets || {};
+      if (zone === 'top' || zone === 'sbd' || zone === 'code') return off.offTop || { dx: 0, dy: 0 };
+      if (zone === 'p1') return off.offP1 || { dx: 0, dy: 0 };
+      if (zone === 'p2') return off.offP2 || { dx: 0, dy: 0 };
+      return off.offP3 || { dx: 0, dy: 0 };
+    }
+    if (zone === 'sbd') {
+      const u = (xPt - 395.1) / (505.2 - 395.1);
+      const v = (yPt - 97.5) / (268.3 - 97.5);
+      return bilinearOffset(u, v, g.top.tl, g.top.tr, g.top.bl, g.top.br);
+    }
+    if (zone === 'code') {
+      const u = (xPt - 505.2) / (560.3 - 505.2);
+      const v = (yPt - 97.5) / (268.3 - 97.5);
+      const rTop = { dx: g.top.tr.dx + (g.top.p1r.dx - g.top.br.dx) * 0.65, dy: g.top.tr.dy };
+      return bilinearOffset(u, v, g.top.tr, rTop, g.top.br, g.top.p1r);
+    }
+    if (zone === 'p1') {
+      const b = Math.max(0, Math.min(3, subIdx | 0));
+      const u = (xPt - g.p1X[b]) / (g.p1X[b + 1] - g.p1X[b]);
+      const v = (yPt - 282.0) / (457.4 - 282.0);
+      return bilinearOffset(u, v, g.p1Top5[b], g.p1Top5[b + 1], g.p2Top5[b], g.p2Top5[b + 1]);
+    }
+    if (zone === 'p2') {
+      const pair = Math.max(0, Math.min(3, subIdx | 0));
+      const u = (xPt - g.p1X[pair]) / (g.p1X[pair + 1] - g.p1X[pair]);
+      const v = (yPt - 457.4) / (568.0 - 457.4);
+      return bilinearOffset(u, v, g.p2Top5[pair], g.p2Top5[pair + 1], g.p2Bot5[pair], g.p2Bot5[pair + 1]);
+    }
+    // Phần III: mỗi câu 1..6 nằm trọn trong 4 mốc riêng của chính câu đó!
+    const qi = Math.max(0, Math.min(5, subIdx | 0));
+    const u = (xPt - g.p3X[qi]) / (g.p3X[qi + 1] - g.p3X[qi]);
+    const v = (yPt - 568.0) / (792.1 - 568.0);
+    return bilinearOffset(u, v, g.p3Top7[qi], g.p3Top7[qi + 1], g.p3Bot7[qi], g.p3Bot7[qi + 1]);
+  }
+
   function sampleBubble(gray, integ, w, h, cxPt, cyPt, rPt, dx = 0, dy = 0) {
-    const cx = cxPt * SCALE + dx, cy = cyPt * SCALE + dy, rIn = Math.max(3, rPt * SCALE * 0.72), rSq = rIn * rIn;
+    const cx = cxPt * SCALE + dx, cy = cyPt * SCALE + dy, rIn = Math.max(3.4, rPt * SCALE * 0.76), rSq = rIn * rIn;
     const bg = boxMean(integ, w, h, cx - rPt * SCALE * 3.2, cy - rPt * SCALE * 3.2, cx + rPt * SCALE * 3.2, cy + rPt * SCALE * 3.2);
-    const thr = Math.max(45, bg * 0.77);
+    const thr = Math.max(46, bg * 0.78);
     let tot = 0, dk = 0, sumD = 0;
     const x0 = Math.max(0, Math.floor(cx - rIn)), x1 = Math.min(w - 1, Math.ceil(cx + rIn));
     const y0 = Math.max(0, Math.floor(cy - rIn)), y1 = Math.min(h - 1, Math.ceil(cy + rIn));
@@ -914,7 +1063,7 @@
         }
       }
     }
-    return tot ? (dk / tot) * 0.65 + Math.min(1, (sumD / tot) / 115) * 0.35 : 0;
+    return tot ? (dk / tot) * 0.65 + Math.min(1, (sumD / tot) / 112) * 0.35 : 0;
   }
 
   function pickShaded(scores, absFloor = 0.25, relGap = 0.11, dynBoost = 0.13) {
@@ -925,15 +1074,16 @@
     let lowSum = 0, lowCnt = 0;
     for (let i = lowStart; i < rk.length; i++) { lowSum += rk[i].s; lowCnt++; }
     const base = lowCnt > 0 ? (lowSum / lowCnt) : 0;
-    const thr = Math.max(absFloor * 0.92, base + dynBoost);
+    const thr = Math.max(absFloor * 0.90, base + dynBoost);
     const second = rk[1] ? rk[1].s : 0;
     const margin = top.s - base;
     if (top.s < thr) {
-      const isFaintBlank = (margin >= dynBoost * 0.62 && top.s >= absFloor * 0.68 && (top.s - second) >= relGap * 0.65);
+      const isFaintBlank = (margin >= dynBoost * 0.62 && top.s >= absFloor * 0.66 && (top.s - second) >= relGap * 0.65);
       return { idx: -1, multi: false, shaded: [], top: top.s, faint: isFaintBlank };
     }
-    const shaded = rk.filter((r) => r.s >= thr && (r.idx === top.idx || (r.s >= top.s * 0.74 && (top.s - r.s) < relGap * 1.42))).map((r) => r.idx);
-    const isBorderline = (shaded.length === 1 && top.s < thr + 0.06 && (top.s - second) < relGap * 1.15);
+    // Giữ trọn ưu thế phân biệt tô đậm vs vết tẩy mờ: chỉ coi là tô đúp khi ô thứ 2 cũng thật sự đậm (>= 76% ô đậm nhất)
+    const shaded = rk.filter((r) => r.s >= thr && (r.idx === top.idx || (r.s >= top.s * 0.76 && (top.s - r.s) < relGap * 1.32))).map((r) => r.idx);
+    const isBorderline = (shaded.length === 1 && top.s < thr + 0.055 && (top.s - second) < relGap * 1.10);
     return { idx: top.idx, multi: shaded.length > 1, shaded, top: top.s, faint: isBorderline };
   }
 
@@ -976,32 +1126,71 @@
       'bubble'
     );
     const fp = verifySheetFingerprint(rawGray, rawIntegral, w, h);
-    const { offTop, offP1, offP2, offP3 } = fp.offsets;
     const p1Cnt = Math.min(40, Math.max(0, Number(structure.p1_count ?? 12)));
     const p2Cnt = Math.min(8, Math.max(0, Number(structure.p2_count ?? 2)));
     const p3Cnt = Math.min(6, Math.max(0, Number(structure.p3_count ?? 4)));
 
-    const sbdS = L.SBD.colsX.map((cx) => L.SBD.rowsY.map((cy) => sampleBubble(gray, integral, w, h, cx, cy, L.SBD.r, offTop.dx, offTop.dy)));
-    const codeS = L.EXAM_CODE.colsX.map((cx) => L.EXAM_CODE.rowsY.map((cy) => sampleBubble(gray, integral, w, h, cx, cy, L.EXAM_CODE.r, offTop.dx, offTop.dy)));
+    const sbdS = L.SBD.colsX.map((cx) => L.SBD.rowsY.map((cy) => {
+      const o = getLocalOffset(fp, 'sbd', 0, cx, cy);
+      return sampleBubble(gray, integral, w, h, cx, cy, L.SBD.r, o.dx, o.dy);
+    }));
+    const codeS = L.EXAM_CODE.colsX.map((cx) => L.EXAM_CODE.rowsY.map((cy) => {
+      const o = getLocalOffset(fp, 'code', 0, cx, cy);
+      return sampleBubble(gray, integral, w, h, cx, cy, L.EXAM_CODE.r, o.dx, o.dy);
+    }));
     const p1S = [];
     for (let q = 1; q <= p1Cnt; q++) {
-      const cols = L.P1.blocksX[Math.floor((q - 1) / 10)], cy = L.P1.rowsY[(q - 1) % 10];
-      p1S.push(cols.map((cx) => sampleBubble(gray, integral, w, h, cx, cy, L.P1.r, offP1.dx, offP1.dy)));
+      const bIdx = Math.floor((q - 1) / 10), cols = L.P1.blocksX[bIdx], cy = L.P1.rowsY[(q - 1) % 10];
+      p1S.push(cols.map((cx) => {
+        const o = getLocalOffset(fp, 'p1', bIdx, cx, cy);
+        return sampleBubble(gray, integral, w, h, cx, cy, L.P1.r, o.dx, o.dy);
+      }));
     }
     const p2S = [];
     for (let q = 1; q <= p2Cnt; q++) {
-      const [xT, xF] = L.P2.questionsX[q - 1];
-      p2S.push(L.P2.rowsY.map((cy) => [
-        sampleBubble(gray, integral, w, h, xT, cy, L.P2.r, offP2.dx, offP2.dy),
-        sampleBubble(gray, integral, w, h, xF, cy, L.P2.r, offP2.dx, offP2.dy)
-      ]));
+      const pairIdx = Math.floor((q - 1) / 2), [xT, xF] = L.P2.questionsX[q - 1];
+      p2S.push(L.P2.rowsY.map((cy) => {
+        const oT = getLocalOffset(fp, 'p2', pairIdx, xT, cy);
+        const oF = getLocalOffset(fp, 'p2', pairIdx, xF, cy);
+        return [
+          sampleBubble(gray, integral, w, h, xT, cy, L.P2.r, oT.dx, oT.dy),
+          sampleBubble(gray, integral, w, h, xF, cy, L.P2.r, oF.dx, oF.dy)
+        ];
+      }));
     }
     const p3S = [];
     for (let q = 1; q <= p3Cnt; q++) {
       const cols = L.P3.questionsX[q - 1];
-      p3S.push(cols.map((cx, ci) => L.P3.colValidRowIdx[ci].map((ri) => sampleBubble(gray, integral, w, h, cx, L.P3.rowsY[ri], L.P3.r, offP3.dx, offP3.dy))));
+      p3S.push(cols.map((cx, ci) => L.P3.colValidRowIdx[ci].map((ri) => {
+        const cy = L.P3.rowsY[ri];
+        const o = getLocalOffset(fp, 'p3', q - 1, cx, cy);
+        return sampleBubble(gray, integral, w, h, cx, cy, L.P3.r, o.dx, o.dy);
+      })));
     }
     return { fp, sbdS, codeS, p1S, p2S, p3S, p1Cnt, p2Cnt, p3Cnt };
+  }
+
+  function analyzeP3Slots(slots, strict = true) {
+    const filledIdx = [];
+    for (let i = 0; i < slots.length; i++) if (slots[i]) filledIdx.push(i);
+    if (!filledIdx.length) return { val: '', display: '', formatError: '' };
+    const first = filledIdx[0], last = filledIdx[filledIdx.length - 1];
+    let hasGap = false;
+    for (let i = first; i <= last; i++) if (!slots[i]) { hasGap = true; break; }
+    const leadingBlank = first > 0;
+    const rawCompact = filledIdx.map((i) => slots[i]).join('');
+    let display = '';
+    for (let i = 0; i <= last; i++) display += slots[i] ? slots[i] : '_';
+
+    // Kiểm tra cú pháp toán học: nhiều dấu phẩy, dấu phẩy đứng đầu/cuối, dấu trừ không ở vị trí đầu
+    const commaCount = (rawCompact.match(/,/g) || []).length;
+    const badSyntax = commaCount > 1 || rawCompact.startsWith(',') || rawCompact.endsWith(',') || (rawCompact.includes('-') && rawCompact.indexOf('-') !== 0) || rawCompact === '-' || rawCompact === '-,';
+
+    if (strict && (hasGap || leadingBlank || badSyntax)) {
+      const errType = hasGap ? 'gap' : (leadingBlank ? 'offset' : 'syntax');
+      return { val: display, display, formatError: errType };
+    }
+    return { val: rawCompact, display: rawCompact, formatError: '' };
   }
 
   function readAllFields(warpedCanvas, structure = {}, sensitivity = 'normal', extraWarpedCanvases = null) {
@@ -1011,7 +1200,10 @@
     if (Array.isArray(extraWarpedCanvases) && extraWarpedCanvases.length) {
       for (const ew of extraWarpedCanvases) {
         if (!ew) continue;
-        try { const ex = extractRawScores(ew, structure); if (ex.fp.verifiedAnchors >= 9) frames.push(ex); } catch (e) {}
+        try {
+          const ex = extractRawScores(ew, structure);
+          if (ex.fp.isAuthenticSheet && ex.fp.verifiedAnchors >= 15) frames.push(ex);
+        } catch (e) {}
       }
     }
     const nF = frames.length;
@@ -1060,33 +1252,42 @@
         if (sT < prof.tfThr && sF < prof.tfThr) {
           obj[sub] = null;
           if (Math.max(sT, sF) >= prof.tfThr * 0.78 && Math.abs(sT - sF) >= 0.07) faintAlerts.push(`II.C${q}${sub}`);
-        } else if (sT >= prof.tfThr && sF >= prof.tfThr && Math.abs(sT - sF) < 0.14) obj[sub] = 'MULTI';
+        } else if (sT >= prof.tfThr && sF >= prof.tfThr && Math.abs(sT - sF) < 0.13) obj[sub] = 'MULTI';
         else obj[sub] = sT >= sF;
       });
       p2[String(q)] = obj;
     }
 
-    const p3 = {}, p3Cols = {};
+    const strictP3 = structure.p3_strict !== false;
+    const p3 = {}, p3Cols = {}, p3FormatErrors = {};
     for (let q = 1; q <= p3Cnt; q++) {
-      const colInfo = []; let val = '', hasMulti = false, qFaint = false;
+      const colInfo = [], slots = [];
+      let hasMulti = false, qFaint = false;
       for (let ci = 0; ci < L.P3.questionsX[q - 1].length; ci++) {
         const vRows = L.P3.colValidRowIdx[ci];
         const pk = pickShaded(avgArr((fr) => fr.p3S[q - 1][ci]), prof.absFloor + 0.01, prof.relGap, prof.dynBoost);
         colInfo.push({ multi: pk.multi, rows: pk.shaded.map((k) => vRows[k]), row: pk.idx >= 0 ? vRows[pk.idx] : -1 });
-        if (pk.multi) hasMulti = true;
-        else if (pk.idx >= 0) val += L.P3.rowLabels[vRows[pk.idx]];
+        if (pk.multi) { hasMulti = true; slots.push('?'); }
+        else if (pk.idx >= 0) slots.push(L.P3.rowLabels[vRows[pk.idx]]);
+        else slots.push('');
         if (pk.faint) qFaint = true;
       }
       if (qFaint) faintAlerts.push(`III.C${q}`);
       p3Cols[String(q)] = colInfo;
-      p3[String(q)] = hasMulti ? 'MULTI' : val;
+      if (hasMulti) {
+        p3[String(q)] = 'MULTI';
+      } else {
+        const chk = analyzeP3Slots(slots, strictP3);
+        p3[String(q)] = chk.val;
+        if (chk.formatError) p3FormatErrors[String(q)] = chk.formatError;
+      }
     }
 
     const signature = `${examCode}|${sbdPattern}|${Object.values(p1).join('')}|${Object.values(p3).join(',')}`;
     return {
       sbd, sbdPattern, sbdDigits, sbdMulti, sbdCols,
       examCode, codeDigits, codeMulti, codeCols,
-      p1, p1Shaded, p2, p3, p3Cols,
+      p1, p1Shaded, p2, p3, p3Cols, p3FormatErrors,
       faintAlerts, framesVoted: nF,
       isAuthenticSheet: fp.isAuthenticSheet, verifiedAnchors: fp.verifiedAnchors,
       totalAnchorsChecked: fp.totalAnchorsChecked, fingerprint: fp, signature, offsets: fp.offsets
@@ -1169,16 +1370,21 @@
       p2Detail[k] = { subs, rightSub: okSub, earned };
     }
 
-    let s3 = 0, c3 = 0;
+    let s3 = 0, c3 = 0, formatErrorCount = 0;
     const p3Detail = {};
     for (let q = 1; q <= p3Cnt; q++) {
-      const k = String(q), stu = scanned.p3?.[k] || '', ansRaw = String(kP3[k] || '');
-      const acc = ansRaw.split('|').map(normShortAns).filter(Boolean), stuN = normShortAns(stu);
+      const k = String(q), stu = String(scanned.p3?.[k] || ''), ansRaw = String(kP3[k] || '');
+      const fmtErr = scanned.p3FormatErrors?.[k] || (stu.includes('_') ? 'gap' : '');
+      const acc = ansRaw.split('|').map(normShortAns).filter(Boolean);
       let st = 'blank';
       if (stu === 'MULTI') { st = 'multi'; multiCount++; }
-      else if (stuN) st = acc.includes(stuN) ? 'correct' : 'wrong';
+      else if (fmtErr) { st = 'format_error'; formatErrorCount++; }
+      else {
+        const stuN = normShortAns(stu);
+        if (stuN) st = acc.includes(stuN) ? 'correct' : 'wrong';
+      }
       if (st === 'correct') { c3++; s3 += p3Pts; }
-      p3Detail[k] = { stu, ans: ansRaw, status: st, cols: scanned.p3Cols?.[k] || [] };
+      p3Detail[k] = { stu, ans: ansRaw, status: st, formatError: fmtErr, cols: scanned.p3Cols?.[k] || [] };
     }
 
     const r2 = (n) => Math.round(n * 100) / 100;
@@ -1186,29 +1392,36 @@
     return {
       examCodeUsed: codeUsed, keyFound: !!keyObj,
       score_p1: s1, score_p2: s2, score_p3: s3, total_score: r2(s1 + s2 + s3),
-      p1Correct: c1, p1Count: p1Cnt, p2Count: p2Cnt, p2SummaryText: p2Sum.join('; '),
-      p3Correct: c3, p3Count: p3Cnt, multiCount, p1Detail, p2Detail, p3Detail
+      p1Correct: c1, p1Count: p1Cnt, p2Count: p2Cnt, p2SummaryText: p2Sum.join(' - '),
+      p3Correct: c3, p3Count: p3Cnt, multiCount, formatErrorCount, p1Detail, p2Detail, p3Detail
     };
   }
 
   // ===================================================================
   // 8. VẼ TỜ BÀI CHẤM SẮC NÉT & BẢN TÁI DỰNG DỰ PHÒNG
   // ===================================================================
+  function fmtVnNum(n) {
+    const v = Math.round((Number(n) || 0) * 100) / 100;
+    return String(v).replace('.', ',');
+  }
+
   function renderAnnotatedSheet(warpedCanvas, scanned, graded, structure = {}, matchedStu = null, scoreP4 = 0) {
     const L = NP.CV1239.LAYOUT;
     const { canvas: c, ctx } = getCanvas('annC', 'annX', WARP_W, WARP_H, false);
     ctx.clearRect(0, 0, WARP_W, WARP_H);
     ctx.drawImage(warpedCanvas, 0, 0);
 
-    const off = scanned.offsets || { offTop: { dx: 0, dy: 0 }, offP1: { dx: 0, dy: 0 }, offP2: { dx: 0, dy: 0 }, offP3: { dx: 0, dy: 0 } };
-    const ring = (xPt, yPt, rPt, dx, dy, color, alpha = 0.08, lw = 4.4) => {
-      const cx = xPt * SCALE + dx, cy = yPt * SCALE + dy, r = rPt * SCALE + 2.2;
+    const fp = scanned.fingerprint || { offsets: scanned.offsets || {} };
+    const ringAt = (zone, subIdx, xPt, yPt, rPt, color, alpha = 0.09, lw = 4.4) => {
+      const o = getLocalOffset(fp, zone, subIdx, xPt, yPt);
+      const cx = xPt * SCALE + o.dx, cy = yPt * SCALE + o.dy, r = rPt * SCALE + 2.2;
       ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
       if (alpha > 0) { ctx.fillStyle = color; ctx.globalAlpha = alpha; ctx.fill(); ctx.globalAlpha = 1; }
       ctx.lineWidth = lw; ctx.strokeStyle = color; ctx.stroke(); ctx.restore();
     };
-    const cross = (xPt, yPt, rPt, dx, dy, color = '#DC2626') => {
-      const cx = xPt * SCALE + dx, cy = yPt * SCALE + dy, d = rPt * SCALE * 0.72;
+    const crossAt = (zone, subIdx, xPt, yPt, rPt, color = '#DC2626') => {
+      const o = getLocalOffset(fp, zone, subIdx, xPt, yPt);
+      const cx = xPt * SCALE + o.dx, cy = yPt * SCALE + o.dy, d = rPt * SCALE * 0.72;
       ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = 3.6; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(cx - d, cy - d); ctx.lineTo(cx + d, cy + d); ctx.moveTo(cx + d, cy - d); ctx.lineTo(cx - d, cy + d); ctx.stroke(); ctx.restore();
     };
@@ -1216,152 +1429,290 @@
     const G = '#16A34A', R = '#DC2626', Y = '#F59E0B', B = '#0284C7';
 
     (scanned.sbdCols || []).forEach((dg, ci) => {
-      if (dg >= 0 && L.SBD.colsX[ci] !== undefined) ring(L.SBD.colsX[ci], L.SBD.rowsY[dg], L.SBD.r, off.offTop.dx, off.offTop.dy, B, 0.12, 3.6);
+      if (dg >= 0 && L.SBD.colsX[ci] !== undefined) ringAt('sbd', 0, L.SBD.colsX[ci], L.SBD.rowsY[dg], L.SBD.r, B, 0.12, 3.6);
     });
     (scanned.codeCols || []).forEach((dg, ci) => {
-      if (dg >= 0 && L.EXAM_CODE.colsX[ci] !== undefined) ring(L.EXAM_CODE.colsX[ci], L.EXAM_CODE.rowsY[dg], L.EXAM_CODE.r, off.offTop.dx, off.offTop.dy, graded.keyFound ? G : R, 0.12, 3.8);
+      if (dg >= 0 && L.EXAM_CODE.colsX[ci] !== undefined) ringAt('code', 0, L.EXAM_CODE.colsX[ci], L.EXAM_CODE.rowsY[dg], L.EXAM_CODE.r, graded.keyFound ? G : R, 0.12, 3.8);
     });
 
     const lets = ['A', 'B', 'C', 'D'];
     Object.keys(graded.p1Detail).forEach((qs) => {
-      const q = Number(qs), d = graded.p1Detail[qs], cols = L.P1.blocksX[Math.floor((q - 1) / 10)], cy = L.P1.rowsY[(q - 1) % 10];
+      const q = Number(qs), bIdx = Math.floor((q - 1) / 10), d = graded.p1Detail[qs];
+      const cols = L.P1.blocksX[bIdx], cy = L.P1.rowsY[(q - 1) % 10];
       const sI = lets.indexOf(d.stu), aI = lets.indexOf(d.ans);
-      if (d.status === 'correct' && sI >= 0) ring(cols[sI], cy, L.P1.r, off.offP1.dx, off.offP1.dy, G);
+      if (d.status === 'correct' && sI >= 0) ringAt('p1', bIdx, cols[sI], cy, L.P1.r, G);
       else if (d.status === 'multi') {
-        (d.shadedIndices || []).forEach((mi) => { ring(cols[mi], cy, L.P1.r, off.offP1.dx, off.offP1.dy, R, 0.12, 4.2); cross(cols[mi], cy, L.P1.r, off.offP1.dx, off.offP1.dy, R); });
-        if (aI >= 0) ring(cols[aI], cy, L.P1.r, off.offP1.dx, off.offP1.dy, Y, 0.14);
+        (d.shadedIndices || []).forEach((mi) => { ringAt('p1', bIdx, cols[mi], cy, L.P1.r, R, 0.12, 4.2); crossAt('p1', bIdx, cols[mi], cy, L.P1.r, R); });
+        if (aI >= 0) ringAt('p1', bIdx, cols[aI], cy, L.P1.r, Y, 0.14);
       } else {
-        if (sI >= 0) ring(cols[sI], cy, L.P1.r, off.offP1.dx, off.offP1.dy, R, 0.10);
-        if (aI >= 0) ring(cols[aI], cy, L.P1.r, off.offP1.dx, off.offP1.dy, Y, 0.14);
+        if (sI >= 0) ringAt('p1', bIdx, cols[sI], cy, L.P1.r, R, 0.10);
+        if (aI >= 0) ringAt('p1', bIdx, cols[aI], cy, L.P1.r, Y, 0.14);
       }
     });
 
     const subL = ['a', 'b', 'c', 'd'];
     Object.keys(graded.p2Detail).forEach((qs) => {
-      const q = Number(qs), d = graded.p2Detail[qs], [xT, xF] = L.P2.questionsX[q - 1];
+      const q = Number(qs), pairIdx = Math.floor((q - 1) / 2), d = graded.p2Detail[qs], [xT, xF] = L.P2.questionsX[q - 1];
       subL.forEach((sub, ri) => {
         const sd = d.subs[sub], cy = L.P2.rowsY[ri];
-        if (sd.status === 'correct') ring(sd.stu ? xT : xF, cy, L.P2.r, off.offP2.dx, off.offP2.dy, G);
+        if (sd.status === 'correct') ringAt('p2', pairIdx, sd.stu ? xT : xF, cy, L.P2.r, G);
         else if (sd.status === 'multi') {
-          ring(xT, cy, L.P2.r, off.offP2.dx, off.offP2.dy, R, 0.12); cross(xT, cy, L.P2.r, off.offP2.dx, off.offP2.dy, R);
-          ring(xF, cy, L.P2.r, off.offP2.dx, off.offP2.dy, R, 0.12); cross(xF, cy, L.P2.r, off.offP2.dx, off.offP2.dy, R);
-          if (sd.ans === true || sd.ans === false) ring(sd.ans ? xT : xF, cy, L.P2.r, off.offP2.dx, off.offP2.dy, Y, 0.15);
+          ringAt('p2', pairIdx, xT, cy, L.P2.r, R, 0.12); crossAt('p2', pairIdx, xT, cy, L.P2.r, R);
+          ringAt('p2', pairIdx, xF, cy, L.P2.r, R, 0.12); crossAt('p2', pairIdx, xF, cy, L.P2.r, R);
+          if (sd.ans === true || sd.ans === false) ringAt('p2', pairIdx, sd.ans ? xT : xF, cy, L.P2.r, Y, 0.15);
         } else {
-          if (sd.stu === true || sd.stu === false) ring(sd.stu ? xT : xF, cy, L.P2.r, off.offP2.dx, off.offP2.dy, R, 0.10);
-          if (sd.ans === true || sd.ans === false) ring(sd.ans ? xT : xF, cy, L.P2.r, off.offP2.dx, off.offP2.dy, Y, 0.14);
+          if (sd.stu === true || sd.stu === false) ringAt('p2', pairIdx, sd.stu ? xT : xF, cy, L.P2.r, R, 0.10);
+          if (sd.ans === true || sd.ans === false) ringAt('p2', pairIdx, sd.ans ? xT : xF, cy, L.P2.r, Y, 0.14);
         }
       });
     });
 
     const p3BoxX = [38.7, 124.6, 210.7, 296.6, 384.3, 472.1];
     Object.keys(graded.p3Detail).forEach((qs) => {
-      const q = Number(qs), d = graded.p3Detail[qs], colsX = L.P3.questionsX[q - 1];
+      const q = Number(qs), qi = q - 1, d = graded.p3Detail[qs], colsX = L.P3.questionsX[qi];
       const ans1 = String(d.ans || '').split('|')[0].trim().replace(/\./g, ',').slice(0, 4);
       if (colsX && Array.isArray(d.cols)) {
         colsX.forEach((cx, ci) => {
           const ciObj = d.cols[ci] || { multi: false, rows: [], row: -1 };
           const expR = ans1[ci] ? L.P3.rowLabels.indexOf(ans1[ci]) : -1;
           if (ciObj.multi) {
-            (ciObj.rows || []).forEach((ri) => { if (L.P3.rowsY[ri] !== undefined) { ring(cx, L.P3.rowsY[ri], L.P3.r, off.offP3.dx, off.offP3.dy, R, 0.12, 4.0); cross(cx, L.P3.rowsY[ri], L.P3.r, off.offP3.dx, off.offP3.dy, R); } });
-            if (expR >= 0) ring(cx, L.P3.rowsY[expR], L.P3.r, off.offP3.dx, off.offP3.dy, Y, 0.14, 4.0);
+            (ciObj.rows || []).forEach((ri) => {
+              if (L.P3.rowsY[ri] !== undefined) { ringAt('p3', qi, cx, L.P3.rowsY[ri], L.P3.r, R, 0.12, 4.0); crossAt('p3', qi, cx, L.P3.rowsY[ri], L.P3.r, R); }
+            });
+            if (expR >= 0) ringAt('p3', qi, cx, L.P3.rowsY[expR], L.P3.r, Y, 0.14, 4.0);
+          } else if (d.status === 'format_error') {
+            // Lỗi tô nhảy cột / lệch cột Phần III: khoanh vàng-đỏ rõ ràng giống chuẩn QM2025
+            if (ciObj.row >= 0) {
+              const matchExp = (expR >= 0 && ciObj.row === expR);
+              ringAt('p3', qi, cx, L.P3.rowsY[ciObj.row], L.P3.r, matchExp ? G : Y, 0.18, 4.6);
+              if (!matchExp) ringAt('p3', qi, cx, L.P3.rowsY[ciObj.row], L.P3.r - 1.1, R, 0, 2.2);
+            }
+            if (expR >= 0 && ciObj.row !== expR) {
+              ringAt('p3', qi, cx, L.P3.rowsY[expR], L.P3.r, Y, 0.16, 4.4);
+            }
           } else if (ciObj.row >= 0) {
             const ok = d.status === 'correct' || (expR >= 0 && ciObj.row === expR);
-            ring(cx, L.P3.rowsY[ciObj.row], L.P3.r, off.offP3.dx, off.offP3.dy, ok ? G : R, 0.09, 4.2);
-            if (!ok && expR >= 0) ring(cx, L.P3.rowsY[expR], L.P3.r, off.offP3.dx, off.offP3.dy, Y, 0.14, 4.0);
+            ringAt('p3', qi, cx, L.P3.rowsY[ciObj.row], L.P3.r, ok ? G : R, 0.09, 4.2);
+            if (!ok && expR >= 0) ringAt('p3', qi, cx, L.P3.rowsY[expR], L.P3.r, Y, 0.14, 4.0);
           } else if (d.status !== 'correct' && expR >= 0) {
-            ring(cx, L.P3.rowsY[expR], L.P3.r, off.offP3.dx, off.offP3.dy, Y, 0.14, 4.0);
+            ringAt('p3', qi, cx, L.P3.rowsY[expR], L.P3.r, Y, 0.14, 4.0);
           }
         });
       }
-      const bx = p3BoxX[q - 1] * SCALE + off.offP3.dx, by = 602 * SCALE + off.offP3.dy;
-      ctx.save(); ctx.lineWidth = 3.0; ctx.strokeStyle = d.status === 'correct' ? G : d.status === 'blank' ? Y : R;
-      ctx.fillStyle = 'rgba(255,255,255,0.90)'; ctx.fillRect(bx + 6, by, 158, 28); ctx.strokeRect(bx + 6, by, 158, 28);
-      ctx.font = 'bold 17px Arial, sans-serif'; ctx.fillStyle = d.status === 'correct' ? '#15803D' : '#18223A';
-      ctx.fillText(d.status === 'correct' ? `✓ ${d.stu}` : d.status === 'multi' ? `Tô đúp → ${ans1 || '?'}` : `${d.stu || 'Trống'} → ${ans1 || '?'}`, bx + 11, by + 20);
+      // Đặt nhãn kết quả Phần III vào dải trắng sạch y = 605.5pt..618pt (không che chữ "Câu 1..6" và không che ô '-')
+      const oPill = getLocalOffset(fp, 'p3', qi, p3BoxX[qi] + 43, 610);
+      const bx = p3BoxX[qi] * SCALE + oPill.dx + 6, by = 605.5 * SCALE + oPill.dy;
+      const pillW = 158, pillH = 25;
+      ctx.save();
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = d.status === 'correct' ? G : (d.status === 'blank' ? Y : R);
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') ctx.roundRect(bx, by, pillW, pillH, 5); else ctx.rect(bx, by, pillW, pillH);
+      ctx.fill(); ctx.stroke();
+      ctx.font = 'bold 16px Arial, sans-serif';
+      ctx.fillStyle = d.status === 'correct' ? '#15803D' : (d.status === 'format_error' ? '#B91C1C' : '#18223A');
+      const p3Txt = d.status === 'correct'
+        ? `✓ ${d.stu}`
+        : d.status === 'multi'
+          ? `Tô đúp → ${ans1 || '?'}`
+          : d.status === 'format_error'
+            ? `Lệch cột: ${d.stu} → ${ans1 || '?'}`
+            : `${d.stu || 'Trống'} → ${ans1 || '?'}`;
+      // Co chữ tự động nếu nhãn dài
+      let fsz = 16;
+      while (fsz > 12 && ctx.measureText(p3Txt).width > pillW - 10) { fsz -= 1; ctx.font = `bold ${fsz}px Arial, sans-serif`; }
+      ctx.fillText(p3Txt, bx + 6, by + 18);
       ctx.restore();
     });
 
+    // ===================================================================
+    // KHUNG ĐIỂM BÁN TRONG SUỐT GÓC TRÊN-TRÁI V5.2 (9 MỤC CHUYÊN NGHIỆP)
+    // ===================================================================
     const maxInfo = calcMaxScores(structure);
     const p4 = Math.max(0, Number(scoreP4) || 0);
     const grand = Math.round((graded.total_score + p4) * 100) / 100;
     const denom = (maxInfo.hasEssay && p4 <= 0) ? maxInfo.maxTN : maxInfo.maxAll;
-    const denomStr = String(denom).replace(/\.00$/, '');
+    const titleStr = (maxInfo.hasEssay && p4 <= 0) ? 'Phần trắc nghiệm' : 'Tổng điểm bài làm';
     const nm = matchedStu ? (matchedStu.full_name || matchedStu.student_full_name || '') : '';
     const cls = matchedStu ? (matchedStu.class_code || '') : '';
     const sbdShow = (matchedStu && matchedStu.exam_sbd) || scanned.sbd || 'Trống';
     const faintCnt = Array.isArray(scanned.faintAlerts) ? scanned.faintAlerts.length : 0;
 
-    // Khung trắng to, rõ cho người lão thị, đẩy sát trái (x=32, w=304) gọn trong ô Giám thị 1&2, không che tên viết tay
-    const bx = 32, by = 148, bw = 304, padX = 16;
-    const wrapLines = (text, maxW, font) => {
-      if (!text) return [];
-      ctx.font = font;
-      const words = text.split(/\s+/), lines = [];
-      let cur = '';
-      for (const wd of words) {
-        const test = cur ? (cur + ' ' + wd) : wd;
-        if (ctx.measureText(test).width > maxW && cur) { lines.push(cur); cur = wd; }
-        else cur = test;
+    const scoreTxt = `${fmtVnNum(grand)}/${fmtVnNum(denom)}`;
+    const codeTxt = `Mã đề: ${graded.examCodeUsed}`;
+    const p1Txt = `Phần I: ${graded.p1Correct}/${graded.p1Count} (${fmtVnNum(graded.score_p1)} điểm)`;
+    const p2Summary = String(graded.p2SummaryText || '0').replace(/;\s*/g, ' - ');
+    const p2Txt = `Phần II: ${p2Summary} (${fmtVnNum(graded.score_p2)} điểm)`;
+    const p3TxtLine = `Phần III: ${graded.p3Correct}/${graded.p3Count} (${fmtVnNum(graded.score_p3)} điểm)`;
+    const p4TxtLine = p4 > 0 ? `Tự luận: ${fmtVnNum(p4)} điểm` : '';
+
+    let warnLine = '';
+    if (graded.multiCount > 0) warnLine = `⚠ ${graded.multiCount} ô tô đúp (0đ)`;
+    else if (graded.formatErrorCount > 0) warnLine = `⚠ ${graded.formatErrorCount} câu Phần III tô lệch cột (0đ)`;
+    else if (faintCnt > 0) warnLine = `⚠ Tô mờ: ${scanned.faintAlerts.slice(0, 3).join(', ')}`;
+
+    const bx = 14, by = 14, bw = 386, padX = 16, indentX = 16;
+    const innerW = bw - padX * 2;
+    const subInnerW = innerW - indentX;
+
+    const fitFont = (text, maxW, startSize, minSize, weight = 'bold') => {
+      let sz = startSize;
+      ctx.font = `${weight} ${sz}px Arial, sans-serif`;
+      while (sz > minSize && ctx.measureText(text).width > maxW) {
+        sz -= 1;
+        ctx.font = `${weight} ${sz}px Arial, sans-serif`;
       }
-      if (cur) lines.push(cur);
-      return lines.slice(0, 2);
+      return sz;
     };
-    const nameFull = nm ? `${nm}${cls ? ` (${cls})` : ''}` : 'Chưa khớp SBD';
-    const nameLines = wrapLines(nameFull, bw - padX * 2, 'bold 22px Arial, sans-serif');
-    const warnLine = graded.multiCount > 0
-      ? `⚠ ${graded.multiCount} ô tô đúp (0đ)`
-      : (faintCnt > 0 ? `⚠ ${faintCnt} câu tô mờ: ${scanned.faintAlerts.slice(0, 3).join(', ')}` : '');
-    const boxH = 74 + (nameLines.length * 28) + 60 + 62 + (warnLine ? 26 : 0) + 14;
+
+    const subLines = [];
+    if (graded.p1Count > 0) subLines.push(p1Txt);
+    if (graded.p2Count > 0) subLines.push(p2Txt);
+    if (graded.p3Count > 0) subLines.push(p3TxtLine);
+    if (p4TxtLine) subLines.push(p4TxtLine);
+
+    const boxH = 18 + 30 + 42 + 33 + 33 + 26 + 52 + (subLines.length * 33) + (warnLine ? 30 : 0) + 16;
 
     ctx.save();
-    ctx.shadowColor = 'rgba(15, 23, 42, 0.22)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 4;
-    ctx.fillStyle = 'rgba(255,255,255,0.97)'; ctx.strokeStyle = '#07A4B5'; ctx.lineWidth = 4.5;
+    // Nền trắng mờ bán trong suốt (84% đục / 16% trong suốt) nhìn lờ mờ khuôn phiếu dưới mà chữ vẫn tương phản AAA
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.20)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 4;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.84)';
+    ctx.strokeStyle = '#0E7490';
+    ctx.lineWidth = 3.2;
     ctx.beginPath();
     if (typeof ctx.roundRect === 'function') ctx.roundRect(bx, by, bw, boxH, 16); else ctx.rect(bx, by, bw, boxH);
-    ctx.fill(); ctx.shadowColor = 'transparent'; ctx.stroke();
-
-    let cy = by + 48;
-    ctx.fillStyle = '#DC2626'; ctx.font = 'bold 42px Arial, sans-serif';
-    ctx.fillText(`${grand.toFixed(2)} / ${denomStr}`, bx + padX, cy);
-    if (maxInfo.hasEssay && p4 <= 0) {
-      ctx.fillStyle = '#0369A1'; ctx.font = 'bold 14px Arial, sans-serif';
-      ctx.fillText('Điểm Trắc nghiệm', bx + padX, cy + 18); cy += 24;
-    } else cy += 10;
-
-    ctx.strokeStyle = '#CBD5E1'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(bx + padX, cy); ctx.lineTo(bx + bw - padX, cy); ctx.stroke(); cy += 28;
-
-    ctx.fillStyle = nm ? '#0F172A' : '#B45309'; ctx.font = 'bold 22px Arial, sans-serif';
-    nameLines.forEach((ln) => { ctx.fillText(ln, bx + padX, cy); cy += 28; });
-
-    cy += 2;
-    ctx.fillStyle = '#0E7490'; ctx.font = 'bold 19px Arial, sans-serif';
-    ctx.fillText(`SBD: ${sbdShow}`, bx + padX, cy); cy += 28;
-
-    ctx.fillStyle = '#FEF3C7';
-    ctx.beginPath();
-    if (typeof ctx.roundRect === 'function') ctx.roundRect(bx + padX, cy - 20, 152, 27, 7); else ctx.rect(bx + padX, cy - 20, 152, 27);
     ctx.fill();
-    ctx.fillStyle = '#B45309'; ctx.font = 'bold 19px Arial, sans-serif';
-    ctx.fillText(`Mã đề: ${graded.examCodeUsed}`, bx + padX + 8, cy); cy += 26;
+    ctx.shadowColor = 'transparent';
+    ctx.stroke();
 
-    ctx.fillStyle = '#334155'; ctx.font = 'bold 16.5px Arial, sans-serif';
-    ctx.fillText(`P1: ${graded.p1Correct}/${graded.p1Count} (${graded.score_p1}đ)  •  P3: ${graded.p3Correct}/${graded.p3Count} (${graded.score_p3}đ)`, bx + padX, cy); cy += 23;
-    ctx.fillText(`P2: ${graded.p2SummaryText || '0'} (${graded.score_p2}đ)${p4 > 0 ? `  •  TL: ${p4}đ` : ''}`, bx + padX, cy); cy += 23;
+    // Thanh nhấn màu tinh tế dọc mép trên bên trong
+    ctx.fillStyle = 'rgba(14, 116, 144, 0.10)';
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') ctx.roundRect(bx + 2, by + 2, bw - 4, 42, [14, 14, 0, 0]); else ctx.rect(bx + 2, by + 2, bw - 4, 42);
+    ctx.fill();
+
+    // 1. Tiêu đề (Phần trắc nghiệm) — căn trái, 24px
+    let cy = by + 32;
+    ctx.fillStyle = '#0E7490';
+    ctx.font = 'bold 24px Arial, sans-serif';
+    ctx.fillText(titleStr, bx + padX, cy);
+
+    // 2. Họ tên học sinh — in đậm, căn trái, 32px (tự co mịn nếu tên quá dài để 0% rớt dòng)
+    cy += 44;
+    const nameShow = nm || 'Chưa khớp SBD';
+    const nameSz = fitFont(nameShow, innerW, 32, 23, 'bold');
+    ctx.fillStyle = nm ? '#0F172A' : '#B45309';
+    ctx.font = `bold ${nameSz}px Arial, sans-serif`;
+    ctx.fillText(nameShow, bx + padX, cy);
+
+    // 3. Lớp — căn trái, 24px
+    cy += 34;
+    ctx.font = '24px Arial, sans-serif';
+    ctx.fillStyle = '#334155';
+    const lblClsW = ctx.measureText('Lớp: ').width;
+    ctx.fillText('Lớp: ', bx + padX, cy);
+    ctx.font = 'bold 24px Arial, sans-serif';
+    ctx.fillStyle = '#0F172A';
+    ctx.fillText(cls || '—', bx + padX + lblClsW, cy);
+
+    // 4. Số báo danh — căn trái, 24px
+    cy += 33;
+    ctx.font = '24px Arial, sans-serif';
+    ctx.fillStyle = '#334155';
+    const lblSbdW = ctx.measureText('SBD: ').width;
+    ctx.fillText('SBD: ', bx + padX, cy);
+    ctx.font = 'bold 24px Arial, sans-serif';
+    ctx.fillStyle = '#0F172A';
+    ctx.fillText(sbdShow, bx + padX + lblSbdW, cy);
+
+    // Đường kẻ ngang ngăn cách chuyên nghiệp
+    cy += 16;
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.78)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(bx + padX, cy); ctx.lineTo(bx + bw - padX, cy); ctx.stroke();
+    ctx.strokeStyle = '#07A4B5';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(bx + padX, cy); ctx.lineTo(bx + padX + 76, cy); ctx.stroke();
+
+    // 5 & 6. Số điểm (trái, 46px đậm đỏ thẫm) + Mã đề (phải, 24px, cùng dòng)
+    cy += 50;
+    ctx.font = 'bold 24px Arial, sans-serif';
+    const codeW = ctx.measureText(codeTxt).width;
+    const badgePadX = 10, badgeW = codeW + badgePadX * 2, badgeH = 34;
+    const badgeX = bx + bw - padX - badgeW;
+    const badgeY = cy - 28;
+    ctx.fillStyle = 'rgba(254, 243, 199, 0.92)';
+    ctx.strokeStyle = '#F59E0B';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 8); else ctx.rect(badgeX, badgeY, badgeW, badgeH);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#92400E';
+    ctx.font = 'bold 24px Arial, sans-serif';
+    ctx.fillText(codeTxt, badgeX + badgePadX, cy - 3);
+
+    const maxScoreW = Math.max(120, badgeX - (bx + padX) - 10);
+    const scSz = fitFont(scoreTxt, maxScoreW, 46, 34, 'bold');
+    ctx.fillStyle = '#C81E1E';
+    ctx.font = `bold ${scSz}px Arial, sans-serif`;
+    ctx.fillText(scoreTxt, bx + padX, cy);
+
+    // 7, 8, 9. Các mục con điểm từng phần (thụt vào 16px, vạch dọc nhấn mảnh, 24px, 0% rớt dòng)
+    if (subLines.length) {
+      const barTop = cy + 12;
+      const barBot = cy + 12 + subLines.length * 33 - 6;
+      ctx.fillStyle = '#07A4B5';
+      ctx.fillRect(bx + padX + 4, barTop, 3.5, Math.max(20, barBot - barTop));
+
+      subLines.forEach((rawLine) => {
+        cy += 33;
+        let ln = rawLine;
+        let fz = fitFont(ln, subInnerW, 24, 20, 'bold');
+        if (ctx.measureText(ln).width > subInnerW) {
+          ln = ln.replace(/\s*điểm\)/g, 'đ)');
+          fz = fitFont(ln, subInnerW, 22, 17, 'bold');
+        }
+        const colonIdx = ln.indexOf(':');
+        if (colonIdx > 0) {
+          const prefix = ln.slice(0, colonIdx + 1);
+          const rest = ln.slice(colonIdx + 1);
+          ctx.font = `bold ${fz}px Arial, sans-serif`;
+          ctx.fillStyle = '#0F172A';
+          ctx.fillText(prefix, bx + padX + indentX, cy);
+          const pw = ctx.measureText(prefix).width;
+          ctx.font = `600 ${fz}px Arial, sans-serif`;
+          ctx.fillStyle = '#1E293B';
+          ctx.fillText(rest, bx + padX + indentX + pw, cy);
+        } else {
+          ctx.font = `bold ${fz}px Arial, sans-serif`;
+          ctx.fillStyle = '#1E293B';
+          ctx.fillText(ln, bx + padX + indentX, cy);
+        }
+      });
+    }
 
     if (warnLine) {
-      ctx.fillStyle = graded.multiCount > 0 ? R : '#D97706'; ctx.font = 'bold 15.5px Arial, sans-serif';
+      cy += 30;
+      const wSz = fitFont(warnLine, innerW, 20, 15, 'bold');
+      ctx.fillStyle = (graded.multiCount > 0 || graded.formatErrorCount > 0) ? R : '#B45309';
+      ctx.font = `bold ${wSz}px Arial, sans-serif`;
       ctx.fillText(warnLine, bx + padX, cy);
     }
     ctx.restore();
 
-    const nc = L.NAME_CROP;
-    const { canvas: cropC, ctx: cropX } = getCanvas('cropC', 'cropX', Math.round(nc.w * SCALE), Math.round(nc.h * SCALE), false);
-    cropX.drawImage(warpedCanvas, nc.x * SCALE, nc.y * SCALE, nc.w * SCALE, nc.h * SCALE, 0, 0, cropC.width, cropC.height);
+    // Cắt ảnh vùng tên thí sinh mở rộng lề trên/dưới (y=132..208pt) + bù nhẹ theo mốc đầu trang để 0% cắt cụt tên
+    const offH = fp?.offsets?.offTop || { dx: 0, dy: 0 };
+    const cropX0 = Math.max(0, Math.round(144 * SCALE + Math.max(-16, Math.min(16, offH.dx * 0.5))));
+    const cropY0 = Math.max(0, Math.round(132 * SCALE + Math.max(-16, Math.min(16, offH.dy * 0.6))));
+    const cropW = Math.min(WARP_W - cropX0, Math.round(240 * SCALE));
+    const cropH = Math.min(WARP_H - cropY0, Math.round(76 * SCALE));
+    const { canvas: cropC, ctx: cropX } = getCanvas('cropC', 'cropX', cropW, cropH, false);
+    cropX.drawImage(warpedCanvas, cropX0, cropY0, cropW, cropH, 0, 0, cropW, cropH);
 
     return {
-      sheetDataUrl: c.toDataURL('image/jpeg', 0.74),
-      nameCropDataUrl: cropC.toDataURL('image/jpeg', 0.80)
+      sheetDataUrl: c.toDataURL('image/jpeg', 0.76),
+      nameCropDataUrl: cropC.toDataURL('image/jpeg', 0.82)
     };
   }
 
@@ -1490,7 +1841,7 @@
   }
 
   NP.OMR = {
-    version: '5.1.3', calcMaxScores, WARP_W, WARP_H, SCALE, ImageVault,
+    version: 'V5.2', calcMaxScores, measureCanvasSharpness, WARP_W, WARP_H, SCALE, ImageVault,
     openRearCamera, stopCameraStream, toggleTorch, unlockAudio, playBeep, vibrateFeedback,
     acquireWakeLock, releaseWakeLock, getSensitivityProfile, createCornerStabilizer,
     detectFourCorners, warpSheetToCanonical, readAllFields, matchStudentBySbd,

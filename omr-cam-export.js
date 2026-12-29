@@ -154,7 +154,7 @@
       y: Math.max(0, (t - vR.top + offY) / sc),
       w: Math.min(vw, w / sc), h: Math.min(vh, h / sc)
     });
-    const rw = gR.width * 0.27, rh = gR.height * 0.21;
+    const rw = gR.width * 0.30, rh = gR.height * 0.24;
     return {
       tl: map(gR.left, gR.top, rw, rh),
       tr: map(gR.left + gR.width - rw, gR.top, rw, rh),
@@ -277,7 +277,7 @@
     NP.OMR.unlockAudio();
     FS.open = true; FS.paused = false; FS.processing = false;
     FS.lastSig = ''; FS.sawBlank = true;
-    FS.stabilizer = NP.OMR.createCornerStabilizer(2, 16);
+    FS.stabilizer = NP.OMR.createCornerStabilizer(2, 0.036);
     document.body.classList.add('v35-omr-fullscreen');
 
     const s = ctx.session, st = ctx.struct, camCfg = ctx.camCfg;
@@ -353,6 +353,7 @@
               ${NP.esc(idStr)}${savedRec.vnedu_code ? ` • vnEdu: ${NP.esc(savedRec.vnedu_code)}` : ''}
             </div>
             ${graded.multiCount > 0 ? `<div style="margin-top:6px; font-size:12px; font-weight:800; color:#DC2626;">⚠ ${graded.multiCount} vị trí tô đúp (0 điểm)</div>` : ''}
+            ${graded.formatErrorCount > 0 ? `<div style="margin-top:5px; font-size:12px; font-weight:800; color:#DC2626;">⚠ ${graded.formatErrorCount} câu Phần III tô lệch cột (0 điểm)</div>` : ''}
             ${faintAlerts && faintAlerts.length ? `<div style="margin-top:5px; font-size:12px; font-weight:800; color:#D97706;">⚠ Tô mờ cần kiểm tra: ${NP.esc(faintAlerts.slice(0, 6).join(', '))}</div>` : ''}
             ${cropUrl ? `<img src="${cropUrl}" style="height:44px; max-width:100%; object-fit:contain; border:1px solid #CBD5E1; border-radius:6px; margin-top:8px;" />` : ''}
             <div class="omr-hold-prog"><div class="omr-hold-fill" id="omr-hold-bar"></div></div>
@@ -526,17 +527,25 @@
 
       FS.processing = true;
       try {
+        let primaryCanvas = workCanvas;
         const extraCanvases = [];
         if (!manual && videoEl.videoWidth) {
-          await new Promise((r) => setTimeout(r, 105));
+          const sh1 = NP.OMR.measureCanvasSharpness ? NP.OMR.measureCanvasSharpness(workCanvas, det.corners) : 10;
+          await new Promise((r) => setTimeout(r, 60));
           if (FS.open && !FS.paused && videoEl.videoWidth) {
             const c2 = document.createElement('canvas');
             c2.width = videoEl.videoWidth; c2.height = videoEl.videoHeight;
             c2.getContext('2d').drawImage(videoEl, 0, 0, c2.width, c2.height);
-            extraCanvases.push(c2);
+            const sh2 = NP.OMR.measureCanvasSharpness ? NP.OMR.measureCanvasSharpness(c2, det.corners) : 10;
+            if (sh2 > sh1 * 1.08) {
+              primaryCanvas = c2;
+              if (sh1 >= sh2 * 0.80) extraCanvases.push(workCanvas);
+            } else if (sh2 >= sh1 * 0.80) {
+              extraCanvases.push(c2);
+            }
           }
         }
-        const out = NP.OMR.processCanvas(workCanvas, {
+        const out = NP.OMR.processCanvas(primaryCanvas, {
           structure: st, answerKeys: s.answer_keys || {},
           forcedExamCode: ctx.forcedExamCode || '',
           sensitivity: camCfg.sensitivity || 'normal',
@@ -553,7 +562,7 @@
             FS.stabilizer.reset();
             if (manual) {
               if (camCfg.beep) NP.OMR.playBeep('error');
-              NP.toast(`Không đúng mẫu phiếu (${out.verifiedAnchors || 0}/16 mốc nội bộ).`, 'warn');
+              NP.toast(`Không đúng mẫu phiếu (${out.verifiedAnchors || 0}/29 mốc nội bộ).`, 'warn');
             }
           } else if (manual) {
             if (camCfg.beep) NP.OMR.playBeep('error');
@@ -850,7 +859,7 @@
   }
 
   NP.OMR_CAM = {
-    version: '5.1.3',
+    version: 'V5.2',
     loadCamCfg,
     saveCamCfg,
     loadOfflineResults,

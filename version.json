@@ -1,6 +1,6 @@
 {
-  "version": "v5.1.4",
-  "build": 514,
+  "version": "V5.2",
+  "build": 520,
   "released_at": "2026-12-29",
-  "notes": "Vá chuẩn OOXML biểu đồ Excel (hết lỗi Repair/mất biểu đồ, mở thẳng & lưu đè Cmd+S/Ctrl+S) + mở rộng cột D hết ###"
+  "notes": "Lõi OMR V5.2: Định vị lưới cục bộ 29 mốc chống méo thấu kính & nhảy điểm, bắt góc nhanh chịu rung tay, khóa lệch cột Phần III, khung điểm bán trong suốt 9 mục chuẩn góc trên-trái"
 }
