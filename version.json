@@ -1,6 +1,6 @@
 {
-  "version": "V5.5",
-  "build": 550,
+  "version": "V5.5.1",
+  "build": 551,
   "released_at": "2026-12-30",
-  "notes": "V5.5 Pro: Kho Lưu trữ Vĩnh viễn Google Drive Private 0đ (Vé ký số HMAC-SHA256 5 phút) + Đẩy ảnh 1 chạm & tự dọn Supabase + Góc nhìn GVCN Đa môn cảnh báo tụt >= 2 môn"
+  "notes": "V5.5.1 Pro (Cách 2): Kho Google Drive Chung Toàn Trường 0đ — Admin cài 1 lần duy nhất, mọi giáo viên khác không cần cài đặt Apps Script, tự phân thư mục riêng theo tên giáo viên, giữ bảo mật Private 100% + Vé ký số 5 phút"
 }

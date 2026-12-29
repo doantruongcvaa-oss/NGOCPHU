@@ -167,6 +167,26 @@ function doPost(e){
     return res;
   }
 
+  async function saveSchoolConfig({ enabled = true, vaultUrl, vaultSecret, label, useMyVault = false, regenSecret = false }) {
+    const res = await NP.rpc('rpc_admin_save_school_drive_vault', {
+      p_token: NP.state.session.token,
+      p_enabled: !!enabled,
+      p_vault_url: vaultUrl !== undefined ? vaultUrl : null,
+      p_vault_secret: vaultSecret !== undefined ? vaultSecret : null,
+      p_label: label !== undefined ? label : null,
+      p_use_my_vault: !!useMyVault,
+      p_regen_secret: !!regenSecret
+    }, 10000);
+    DV_STATE.cfg = Object.assign({}, DV_STATE.cfg || {}, res);
+    return res;
+  }
+
+  async function getUploadTarget() {
+    return await NP.rpc('rpc_teacher_get_upload_target', {
+      p_token: NP.state.session.token
+    }, 10000);
+  }
+
   async function pingVault(vaultUrl, vaultSecret) {
     const url = String(vaultUrl || '').trim();
     const sec = String(vaultSecret || '').trim();
@@ -177,7 +197,7 @@ function doPost(e){
     return data;
   }
 
-  // Xin Vé ký số 5 phút từ Supabase -> Tải ảnh bài làm PRIVATE từ Google Drive của GV
+  // Xin Vé ký số 5 phút từ Supabase -> Tải ảnh bài làm PRIVATE từ Google Drive (Kho Chung hoặc Cá nhân)
   async function loadProtectedImage(resultId) {
     if (!resultId || !NP.state?.session?.token) return { ok: false, error: 'Thiếu mã bài làm.' };
     const cached = IMG_RAM_CACHE.get(String(resultId));
@@ -201,26 +221,43 @@ function doPost(e){
     }
   }
 
-  // Hộp thoại Lưu vĩnh viễn toàn bộ ảnh kỳ chấm OMR sang Google Drive Private của GV
+  // Hộp thoại Lưu vĩnh viễn toàn bộ ảnh kỳ chấm OMR sang Google Drive (Tự dùng Kho Chung Trường nếu GV chưa cài riêng!)
   async function openArchiveSessionModal(session, results, onDone) {
     if (!session || !Array.isArray(results) || !results.length) {
       return NP.toast('Chưa có bài chấm nào để lưu sang Google Drive.', 'warn');
     }
-    let cfg = null;
-    try { cfg = await getConfig(true); } catch (e) {
-      return NP.toast(e.message || 'Chưa cài SQL V5.5 trên Supabase — hãy chạy tệp V55_SQL_DriveVault_GVCN.sql trước nhé!', 'error');
+    let target = null;
+    try { target = await getUploadTarget(); } catch (e) {
+      // Dự phòng nếu chưa chạy SQL V5.5.1 thì dùng cấu hình V5.5 cũ
+      try {
+        const oldCfg = await getConfig(true);
+        if (oldCfg && oldCfg.drive_vault_url) {
+          target = {
+            ok: true, mode: 'personal', label: 'Google Drive cá nhân',
+            teacher_name: NP.state?.session?.user?.full_name || 'GiaoVien',
+            vault_url: oldCfg.drive_vault_url, vault_secret: oldCfg.drive_vault_secret
+          };
+        } else {
+          target = { ok: true, mode: 'none', is_admin: !!oldCfg?.is_admin };
+        }
+      } catch (e2) {
+        return NP.toast(e.message || 'Chưa cài SQL V5.5.1 trên Supabase.', 'error');
+      }
     }
-    if (!cfg || !cfg.drive_vault_url) {
+
+    if (!target || target.mode === 'none' || !target.vault_url) {
+      const isAdm = !!target?.is_admin || NP.state?.session?.user?.teacher_role === 'super_admin';
       NP.openModal({
-        title: 'Chưa kết nối Google Drive cá nhân',
+        title: 'Chưa kết nối Kho Google Drive',
         icon: 'drive',
         size: 'md',
         bodyHtml: `
           <div class="info-banner warm" style="margin-bottom:10px;">
             ${NP.icon('drive', 'ico-sm')}
-            <div>Thầy/cô cần dán <strong>Link Web App Google Drive Vault</strong> (15 GB miễn phí, riêng tư 100%) trong mục <strong>Hồ sơ &amp; Google Drive</strong> trước khi lưu ảnh vĩnh viễn.</div>
-          </div>
-          <p style="font-size:12.5px; color:var(--text-sub); line-height:1.5;">Chỉ mất <strong>1 phút</strong> sao chép mã Apps Script có sẵn — từ đó về sau chỉ cần 1 chạm để lưu trọn kỳ chấm sang Drive cá nhân mà không tốn 1 MB Supabase.</p>`,
+            <div>${isAdm
+              ? 'Thầy (Admin) chỉ cần bật <strong>Kho Google Drive Chung toàn trường</strong> 1 lần duy nhất trong mục <strong>Hồ sơ &amp; Google Drive</strong> là toàn bộ giáo viên trong trường dùng ngay không cần cài đặt.'
+              : 'Quản trị viên trường chưa bật <strong>Kho Google Drive Chung</strong>. Thầy/cô có thể báo Quản trị viên bật, hoặc tự dán Link Drive cá nhân trong mục <strong>Hồ sơ &amp; Google Drive</strong>.'}</div>
+          </div>`,
         footerHtml: `
           <button type="button" class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Đóng</button>
           <button type="button" class="btn btn-primary btn-sm" id="btn-dv-go-prof">${NP.icon('settings', 'ico-sm')} Mở cài đặt Google Drive</button>`
@@ -233,6 +270,8 @@ function doPost(e){
       return;
     }
 
+    const isSchoolMode = target.mode === 'school';
+    const tNameClean = String(target.teacher_name || NP.state?.session?.user?.full_name || 'GiaoVien').trim();
     const alreadyArchived = results.filter((r) => !!r.drive_file_id).length;
     const pendingList = results.filter((r) => !r._offline && !r.drive_file_id);
 
@@ -244,8 +283,8 @@ function doPost(e){
         <div class="info-banner teal" style="margin-bottom:10px; font-size:12.5px;">
           ${NP.icon('shield', 'ico-sm')}
           <div>
-            Ảnh phiếu được lưu vào <strong>Google Drive cá nhân ở chế độ PRIVATE 100%</strong> (<code>NGOCPHU_BaiLam / 2026-2027 / Lớp / Kỳ chấm</code>).
-            Học sinh &amp; GVCN chỉ xem được đúng bài của mình qua <strong>Vé ký số 5 phút</strong>.
+            <strong>Đang dùng: ${NP.esc(target.label || (isSchoolMode ? 'Kho Drive Chung Toàn Trường' : 'Google Drive cá nhân'))}</strong> (Chế độ <strong>PRIVATE 100%</strong>).<br/>
+            Thư mục tự tạo: <code>NGOCPHU_BaiLam / 2026-2027${isSchoolMode ? ` / ${NP.esc(tNameClean)}` : ''} / Lớp / ${NP.esc(session.title)}</code>.
           </div>
         </div>
         <div style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px; margin-bottom:12px;">
@@ -281,7 +320,7 @@ function doPost(e){
         for (let i = 0; i < pendingList.length; i++) {
           const r = pendingList[i];
           startBtn.innerHTML = `<span class="spinner-sm"></span> Đang lưu ${i + 1}/${pendingList.length}...`;
-          progEl.innerHTML = `<div class="info-banner teal" style="font-size:12.5px;">Đang tải lên Drive: <strong>${i + 1}/${pendingList.length}</strong> (Thành công: <strong>${okCnt}</strong>${errCnt ? ` • Lỗi: ${errCnt}` : ''})...</div>`;
+          progEl.innerHTML = `<div class="info-banner teal" style="font-size:12.5px;">Đang tải lên ${isSchoolMode ? 'Kho Drive Trường' : 'Drive cá nhân'}: <strong>${i + 1}/${pendingList.length}</strong> (Thành công: <strong>${okCnt}</strong>${errCnt ? ` • Lỗi: ${errCnt}` : ''})...</div>`;
 
           try {
             let dataUrl = '';
@@ -295,16 +334,19 @@ function doPost(e){
             const stt = String(r.order_index || (i + 1)).padStart(2, '0');
             const stuSlug = safeFilePart(r.student_full_name || r.student_name_manual || r.sbd_scanned || r.id.slice(0, 6));
             const fileName = `${stt}_${stuSlug}_${r.exam_code_scanned || '0000'}.jpg`;
+            const folderPath = isSchoolMode
+              ? ['2026-2027', tNameClean, cls, session.title || 'KyChamOMR']
+              : ['2026-2027', cls, session.title || 'KyChamOMR'];
 
-            const resp = await fetch(cfg.drive_vault_url, {
+            const resp = await fetch(target.vault_url, {
               method: 'POST',
               mode: 'cors',
               redirect: 'follow',
               headers: { 'Content-Type': 'text/plain;charset=utf-8' },
               body: JSON.stringify({
                 action: 'upload_omr',
-                secret: cfg.drive_vault_secret,
-                folderPath: ['2026-2027', cls, session.title || 'KyChamOMR'],
+                secret: target.vault_secret,
+                folderPath,
                 fileName,
                 base64Jpeg: dataUrl
               })
@@ -316,7 +358,8 @@ function doPost(e){
               p_token: NP.state.session.token,
               p_result_id: r.id,
               p_drive_file_id: json.fileId,
-              p_clear_supabase_url: clearSb
+              p_clear_supabase_url: clearSb,
+              p_vault_scope: target.mode
             }, 9000);
 
             r.drive_file_id = json.fileId;
@@ -650,9 +693,11 @@ function doPost(e){
   }
 
   NP.DriveVault = {
-    version: 'V5.5',
+    version: 'V5.5.1',
     getConfig,
     saveConfig,
+    saveSchoolConfig,
+    getUploadTarget,
     pingVault,
     generateAppsScriptCode,
     loadProtectedImage,
