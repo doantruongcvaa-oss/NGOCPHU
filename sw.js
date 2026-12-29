@@ -1,5 +1,5 @@
 // NGỌC PHÚ PHYSICS — v5.1 Pro: sw.js (Cache-First Siêu Tốc + Tự Báo Cập Nhật)
-const CACHE_NAME = 'np-physics-v513';
+const CACHE_NAME = 'np-physics-v514';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -24,7 +24,7 @@ const CORE_ASSETS = [
   './v35-export-work.js?v=5.1',
   './v35-docx-exam.js?v=5.1',
   './v35-docx-key.js?v=5.1',
-  './v35-excel-analytics.js?v=5.1.3'
+  './v35-excel-analytics.js?v=5.1.4'
 ];
 
 self.addEventListener('install', (event) => {

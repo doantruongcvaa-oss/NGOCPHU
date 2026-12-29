@@ -1,16 +1,17 @@
 // =====================================================================
-// NGỌC PHÚ PHYSICS — v5.1.2 Pro: v35-excel-analytics.js
-// Báo cáo Excel Chuyên nghiệp (.xlsx):
-// - Đọc trực tiếp dữ liệu từ tham số hoặc NP.Modules.omr / NP_V35_OMR_PRO
-// - Gom lớp thông minh kể cả khi chưa nạp danh bạ trường vào bộ nhớ
-// - Thống kê toàn khối + Biểu đồ Phổ điểm + Biểu đồ Xếp loại (TT 22)
-// - Tách riêng từng sheet lớp đúng STT vnEdu + Biểu đồ phổ điểm riêng từng lớp
+// NGỌC PHÚ PHYSICS — v5.1.4 Pro: v35-excel-analytics.js
+// Báo cáo Excel Chuyên nghiệp (.xlsx) — Chuẩn ECMA-376 OOXML 100%:
+// - Mở thẳng trong Microsoft Excel (macOS / Windows / Mobile) & Google Sheets
+//   KHÔNG BAO GIỜ báo lỗi Repair, sửa xong bấm Ctrl+S / Cmd+S lưu đè ngay!
+// - Biểu đồ cột Native Excel sắc nét (kèm strCache/numCache hiển thị tức thì):
+//   + Biểu đồ Phổ điểm toàn khối & Biểu đồ Phân loại học lực (TT 22)
+//   + Biểu đồ Phổ điểm riêng ngay trên từng sheet lớp
+// - Cột tự căn rộng chuẩn (không bị ### ở cột Thấp nhất / Cao nhất)
 // - Đóng băng tiêu đề, AutoFilter, tự tính đúng ngưỡng theo thang /7 hoặc /10
-// - Tương thích 100% Microsoft Excel Desktop/Mobile, Google Sheets & LibreOffice
 // =====================================================================
 
 (function () {
-  if (window.NP_V35_EXCEL && window.NP_V35_EXCEL.__loaded && window.NP_V35_EXCEL.version === '5.1.2') return;
+  if (window.NP_V35_EXCEL && window.NP_V35_EXCEL.__loaded && window.NP_V35_EXCEL.version === '5.1.4') return;
 
   function escXml(s) {
     return String(s == null ? '' : s)
@@ -58,29 +59,29 @@
     <numFmt numFmtId="165" formatCode="0.0%"/>
   </numFmts>
   <fonts count="10">
-    <font><sz val="11"/><name val="Times New Roman"/><color rgb="FF0F172A"/></font>
-    <font><b/><sz val="14"/><name val="Times New Roman"/><color rgb="FFFFFFFF"/></font>
-    <font><i/><sz val="11"/><name val="Times New Roman"/><color rgb="FF334155"/></font>
-    <font><b/><sz val="11"/><name val="Times New Roman"/><color rgb="FFFFFFFF"/></font>
-    <font><b/><sz val="11"/><name val="Times New Roman"/><color rgb="FF0F172A"/></font>
-    <font><b/><sz val="11"/><name val="Times New Roman"/><color rgb="FF166534"/></font>
-    <font><b/><sz val="11"/><name val="Times New Roman"/><color rgb="FF075985"/></font>
-    <font><b/><sz val="11"/><name val="Times New Roman"/><color rgb="FF92400E"/></font>
-    <font><b/><sz val="11"/><name val="Times New Roman"/><color rgb="FF991B1B"/></font>
-    <font><b/><sz val="12"/><name val="Times New Roman"/><color rgb="FF0F4C5C"/></font>
+    <font><sz val="11"/><color rgb="FF0F172A"/><name val="Times New Roman"/></font>
+    <font><b/><sz val="14"/><color rgb="FFFFFFFF"/><name val="Times New Roman"/></font>
+    <font><i/><sz val="11"/><color rgb="FF334155"/><name val="Times New Roman"/></font>
+    <font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Times New Roman"/></font>
+    <font><b/><sz val="11"/><color rgb="FF0F172A"/><name val="Times New Roman"/></font>
+    <font><b/><sz val="11"/><color rgb="FF166534"/><name val="Times New Roman"/></font>
+    <font><b/><sz val="11"/><color rgb="FF075985"/><name val="Times New Roman"/></font>
+    <font><b/><sz val="11"/><color rgb="FF92400E"/><name val="Times New Roman"/></font>
+    <font><b/><sz val="11"/><color rgb="FF991B1B"/><name val="Times New Roman"/></font>
+    <font><b/><sz val="12"/><color rgb="FF0F4C5C"/><name val="Times New Roman"/></font>
   </fonts>
   <fills count="11">
     <fill><patternFill patternType="none"/></fill>
     <fill><patternFill patternType="gray125"/></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FF0F4C5C"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FF07A4B5"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FFF1F5F9"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FFE0F2FE"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FFDCFCE7"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FFE0F7FA"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FFFEF3C7"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FFFEE2E2"/></patternFill></fill>
-    <fill><patternFill patternType="solid"><fgColor rgb="FFF8FAFC"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF0F4C5C"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF07A4B5"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF1F5F9"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFE0F2FE"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFDCFCE7"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFE0F7FA"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFEF3C7"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFEE2E2"/><bgColor indexed="64"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF8FAFC"/><bgColor indexed="64"/></patternFill></fill>
   </fills>
   <borders count="2">
     <border><left/><right/><top/><bottom/><diagonal/></border>
@@ -110,33 +111,77 @@
     <xf numFmtId="0" fontId="9" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
     <xf numFmtId="164" fontId="4" fillId="5" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
   </cellXfs>
+  <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`;
   }
 
-  function buildBarChartXml(title, sheetName, catRange, valRange, barColorHex = '07A4B5') {
+  function buildBarChartXml(ch, sheetName) {
     const safeSh = `'${String(sheetName).replace(/'/g, "''")}'`;
+    const cats = Array.isArray(ch.cats) ? ch.cats : [];
+    const vals = Array.isArray(ch.vals) ? ch.vals : [];
+    const strCacheXml = cats.length
+      ? `<c:strCache><c:ptCount val="${cats.length}"/>${cats.map((lb, i) => `<c:pt idx="${i}"><c:v>${escXml(lb)}</c:v></c:pt>`).join('')}</c:strCache>` : '';
+    const numCacheXml = vals.length
+      ? `<c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="${vals.length}"/>${vals.map((v, i) => `<c:pt idx="${i}"><c:v>${Number(v) || 0}</c:v></c:pt>`).join('')}</c:numCache>` : '';
+    const dPtXml = Array.isArray(ch.pointColors) && ch.pointColors.length
+      ? ch.pointColors.map((hex, i) => `<c:dPt><c:idx val="${i}"/><c:invertIfNegative val="0"/><c:spPr><a:solidFill><a:srgbClr val="${hex}"/></a:solidFill></c:spPr></c:dPt>`).join('') : '';
+
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <c:lang val="vi-VN"/>
   <c:roundedCorners val="0"/>
   <c:chart>
-    <c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1150" b="1"><a:solidFill><a:srgbClr val="0F4C5C"/></a:solidFill></a:defRPr></a:pPr><a:r><a:rPr lang="vi-VN" sz="1150" b="1"/><a:t>${escXml(title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>
+    <c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1150" b="1"><a:solidFill><a:srgbClr val="0F4C5C"/></a:solidFill></a:defRPr></a:pPr><a:r><a:rPr lang="vi-VN" sz="1150" b="1"/><a:t>${escXml(ch.title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>
     <c:autoTitleDeleted val="0"/>
     <c:plotArea>
       <c:layout/>
       <c:barChart>
-        <c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>
+        <c:barDir val="col"/>
+        <c:grouping val="clustered"/>
+        <c:varyColors val="0"/>
         <c:ser>
-          <c:idx val="0"/><c:order val="0"/>
-          <c:spPr><a:solidFill><a:srgbClr val="${barColorHex}"/></a:solidFill></c:spPr>
+          <c:idx val="0"/>
+          <c:order val="0"/>
+          <c:tx><c:v>Số HS</c:v></c:tx>
+          <c:spPr><a:solidFill><a:srgbClr val="${ch.color || '07A4B5'}"/></a:solidFill></c:spPr>
+          <c:invertIfNegative val="0"/>
+          ${dPtXml}
           <c:dLbls><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>
-          <c:cat><c:strRef><c:f>${safeSh}!${catRange}</c:f></c:strRef></c:cat>
-          <c:val><c:numRef><c:f>${safeSh}!${valRange}</c:f></c:numRef></c:val>
+          <c:cat><c:strRef><c:f>${safeSh}!${ch.catRange}</c:f>${strCacheXml}</c:strRef></c:cat>
+          <c:val><c:numRef><c:f>${safeSh}!${ch.valRange}</c:f>${numCacheXml}</c:numRef></c:val>
         </c:ser>
-        <c:gapWidth val="80"/>
-        <c:axId val="111111"/><c:axId val="222222"/>
+        <c:gapWidth val="75"/>
+        <c:axId val="111111"/>
+        <c:axId val="222222"/>
       </c:barChart>
-      <c:catAx><c:axId val="111111"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:tickLblPos val="nextTo"/><c:crossAx val="222222"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/></c:catAx>
-      <c:valAx><c:axId val="222222"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines/><c:tickLblPos val="nextTo"/><c:crossAx val="111111"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>
+      <c:catAx>
+        <c:axId val="111111"/>
+        <c:scaling><c:orientation val="minMax"/></c:scaling>
+        <c:delete val="0"/>
+        <c:axPos val="b"/>
+        <c:majorTickMark val="none"/>
+        <c:minorTickMark val="none"/>
+        <c:tickLblPos val="nextTo"/>
+        <c:crossAx val="222222"/>
+        <c:crosses val="autoZero"/>
+        <c:auto val="1"/>
+        <c:lblAlgn val="ctr"/>
+        <c:lblOffset val="100"/>
+      </c:catAx>
+      <c:valAx>
+        <c:axId val="222222"/>
+        <c:scaling><c:orientation val="minMax"/></c:scaling>
+        <c:delete val="0"/>
+        <c:axPos val="l"/>
+        <c:majorGridlines/>
+        <c:numFmt formatCode="General" sourceLinked="1"/>
+        <c:majorTickMark val="none"/>
+        <c:minorTickMark val="none"/>
+        <c:tickLblPos val="nextTo"/>
+        <c:crossAx val="111111"/>
+        <c:crosses val="autoZero"/>
+        <c:crossBetween val="between"/>
+      </c:valAx>
     </c:plotArea>
     <c:plotVisOnly val="1"/>
     <c:dispBlanksAs val="gap"/>
@@ -145,25 +190,29 @@
   }
 
   function buildDrawingXml(anchors) {
+    // Chuẩn ECMA-376: graphicFrame bắt buộc dùng thẻ a:graphic
     const body = anchors.map((a, idx) => `
-      <xdr:twoCellAnchor>
-        <xdr:from><xdr:col>${a.c1}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${a.r1}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>
-        <xdr:to><xdr:col>${a.c2}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${a.r2}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>
-        <xdr:graphicFrame macro="">
-          <xdr:nvGraphicFramePr><xdr:cNvPr id="${idx + 2}" name="Chart ${idx + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>
-          <xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>
-          <xdr:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">
-            <c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId${idx + 1}"/>
-          </a:graphicData></xdr:graphic>
-        </xdr:graphicFrame>
-        <xdr:clientData/>
-      </xdr:twoCellAnchor>`).join('');
-    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${body}</xdr:wsDr>`;
+  <xdr:twoCellAnchor>
+    <xdr:from><xdr:col>${a.c1}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${a.r1}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>
+    <xdr:to><xdr:col>${a.c2}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${a.r2}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>
+    <xdr:graphicFrame macro="">
+      <xdr:nvGraphicFramePr><xdr:cNvPr id="${idx + 2}" name="Chart ${idx + 1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>
+      <xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>
+      <a:graphic>
+        <a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">
+          <c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId${idx + 1}"/>
+        </a:graphicData>
+      </a:graphic>
+    </xdr:graphicFrame>
+    <xdr:clientData/>
+  </xdr:twoCellAnchor>`).join('');
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">${body}
+</xdr:wsDr>`;
   }
 
   function buildSheetXml(spec, hasDrawing) {
-    const colsXml = spec.cols && spec.cols.length
-      ? `<cols>${spec.cols.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` : '';
+    let maxCol = (spec.cols || []).length || 1;
     const rowsXml = spec.rows.map((row, rIdx) => {
       const rNum = rIdx + 1;
       const ht = row.ht ? ` ht="${row.ht}" customHeight="1"` : '';
@@ -171,6 +220,9 @@
         .map((cell, cIdx) => (cell ? Object.assign({ _col: cell.c || (cIdx + 1) }, cell) : null))
         .filter(Boolean)
         .sort((a, b) => a._col - b._col);
+      if (cellsList.length && cellsList[cellsList.length - 1]._col > maxCol) {
+        maxCol = cellsList[cellsList.length - 1]._col;
+      }
       const cellsXml = cellsList.map((cell) => {
         const ref = cellRef(rNum, cell._col);
         const sAttr = cell.s !== undefined ? ` s="${cell.s}"` : '';
@@ -186,6 +238,9 @@
       return `<row r="${rNum}"${ht}>${cellsXml}</row>`;
     }).join('');
 
+    const colsXml = spec.cols && spec.cols.length
+      ? `<cols>${spec.cols.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` : '';
+    const dimRef = `A1:${colLetter(maxCol)}${Math.max(1, spec.rows.length)}`;
     const freezeXml = spec.freezeRow
       ? `<sheetViews><sheetView workbookViewId="0"><pane ySplit="${spec.freezeRow}" topLeftCell="A${spec.freezeRow + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`
       : `<sheetViews><sheetView workbookViewId="0"/></sheetViews>`;
@@ -196,12 +251,13 @@
 
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <dimension ref="${dimRef}"/>
   ${freezeXml}
   <sheetFormatPr defaultRowHeight="20"/>
   ${colsXml}
   <sheetData>${rowsXml}</sheetData>
   ${afXml}${mergesXml}
-  <pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>
+  <pageMargins left="0.45" right="0.45" top="0.55" bottom="0.55" header="0.3" footer="0.3"/>
   <pageSetup orientation="landscape" paperSize="9"/>
   ${drwXml}
 </worksheet>`;
@@ -253,7 +309,7 @@
           chartCounter++;
           const cid = chartCounter;
           chartOverrides.push(`<Override PartName="/xl/charts/chart${cid}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`);
-          zip.file(`xl/charts/chart${cid}.xml`, buildBarChartXml(ch.title, safeTitle, ch.catRange, ch.valRange, ch.color || '07A4B5'));
+          zip.file(`xl/charts/chart${cid}.xml`, buildBarChartXml(ch, safeTitle));
           dRels.push(`<Relationship Id="rId${cIdx + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart${cid}.xml"/>`);
           anchors.push(ch.anchor);
         });
@@ -262,11 +318,14 @@
       }
     });
 
+    const nowIso = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+    zip.file('docProps/core.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:creator>NGOC PHU PHYSICS</dc:creator><cp:lastModifiedBy>NGOC PHU PHYSICS</cp:lastModifiedBy><dcterms:created xsi:type="dcterms:W3CDTF">${nowIso}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${nowIso}</dcterms:modified></cp:coreProperties>`);
+    zip.file('docProps/app.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Microsoft Excel</Application></Properties>`);
     zip.file('xl/styles.xml', buildStylesXml());
-    zip.file('xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${wbSheetsXml.join('')}</sheets><calcPr calcId="124519" fullCalcOnLoad="1"/></workbook>`);
+    zip.file('xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView xWindow="0" yWindow="0" windowWidth="24000" windowHeight="14000"/></bookViews><sheets>${wbSheetsXml.join('')}</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`);
     zip.file('xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${wbRelsXml.join('')}</Relationships>`);
-    zip.file('_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`);
-    zip.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheetOverrides.join('')}${drawingOverrides.join('')}${chartOverrides.join('')}</Types>`);
+    zip.file('_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>`);
+    zip.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheetOverrides.join('')}${drawingOverrides.join('')}${chartOverrides.join('')}</Types>`);
 
     const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     const url = URL.createObjectURL(blob);
@@ -284,6 +343,13 @@
       bins[idx].cnt++;
     });
     return bins;
+  }
+
+  function binPointColors(binCount) {
+    return Array.from({ length: binCount }, (_, i) => {
+      const pct = (i + 0.5) / binCount;
+      return pct < 0.5 ? 'EF4444' : pct < 0.65 ? 'F59E0B' : pct < 0.8 ? '07A4B5' : '16A34A';
+    });
   }
 
   function buildOverviewSheet(meta, allScores, byClassStats, maxScale) {
@@ -304,7 +370,7 @@
       { ht: 20, cells: [{ v: `${meta.title} • Môn: ${meta.subject} • Thang điểm: ${thr.max} • Xuất ngày ${new Date().toLocaleDateString('vi-VN')}`, s: 2 }] },
       { ht: 10, cells: [] },
       { ht: 22, cells: [{ v: '1. CHỈ SỐ TỔNG HỢP TOÀN KHỐI', s: 13 }] },
-      { ht: 24, cells: [{ v: 'Tổng số bài', s: 3 }, { v: 'Điểm TB', s: 3 }, { v: 'Cao nhất', s: 3 }, { v: 'Thấp nhất', s: 3 }, { v: `Tốt (≥${thr.tot})`, s: 3 }, { v: `Khá (≥${thr.kha})`, s: 3 }, { v: `Đạt (≥${thr.dat})`, s: 3 }, { v: `Chưa đạt (<${thr.dat})`, s: 3 }] },
+      { ht: 25, cells: [{ v: 'Tổng số bài', s: 3 }, { v: 'Điểm TB', s: 3 }, { v: 'Cao nhất', s: 3 }, { v: 'Thấp nhất', s: 3 }, { v: `Tốt (≥${thr.tot})`, s: 3 }, { v: `Khá (≥${thr.kha})`, s: 3 }, { v: `Đạt (≥${thr.dat})`, s: 3 }, { v: `Chưa đạt (<${thr.dat})`, s: 3 }] },
       { ht: 22, cells: [{ v: n, s: 8 }, { v: avg, s: 14 }, { v: hi, s: 14 }, { v: lo, s: 14 }, { v: rTot, s: 9 }, { v: rKha, s: 10 }, { v: rDat, s: 11 }, { v: rYeu, s: 12 }] },
       { ht: 10, cells: [] },
       { ht: 22, cells: [{ v: '2. BẢNG PHỔ ĐIỂM TOÀN KHỐI', s: 13 }, null, null, null, { v: '3. PHÂN LOẠI HỌC LỰC (TT 22)', s: 13 }] },
@@ -342,7 +408,7 @@
       rows.push({ ht: 12, cells: [] });
       const clsTitleRow = rows.length + 1;
       rows.push({ ht: 22, cells: [{ v: '4. SO SÁNH KẾT QUẢ GIỮA CÁC LỚP', s: 13 }] });
-      rows.push({ ht: 24, cells: [{ v: 'Lớp', s: 3 }, { v: 'Số bài', s: 3 }, { v: 'Điểm TB', s: 3 }, { v: 'Cao nhất', s: 3 }, { v: 'Thấp nhất', s: 3 }, { v: 'Tốt', s: 3 }, { v: 'Khá', s: 3 }, { v: 'Đạt / Chưa đạt', s: 3 }] });
+      rows.push({ ht: 25, cells: [{ v: 'Lớp', s: 3 }, { v: 'Số bài', s: 3 }, { v: 'Điểm TB', s: 3 }, { v: 'Cao nhất', s: 3 }, { v: 'Thấp nhất', s: 3 }, { v: 'Tốt', s: 3 }, { v: 'Khá', s: 3 }, { v: 'Đạt / Chưa đạt', s: 3 }] });
       byClassStats.forEach((cs) => {
         rows.push({
           ht: 20,
@@ -357,19 +423,37 @@
 
     return {
       name: 'TongQuan_BieuDo',
-      cols: [15, 11, 11, 4, 22, 11, 11, 15],
+      cols: [16, 12, 12, 13, 22, 12, 12, 17],
       merges,
       rows,
-      charts: [
-        { title: `Biểu đồ Phổ điểm toàn khối (Thang ${thr.max})`, catRange: `$A$${binStartRow}:$A$${binEndRow}`, valRange: `$B$${binStartRow}:$B$${binEndRow}`, color: '07A4B5', anchor: { c1: 8, r1: 3, c2: 15, r2: 16 } },
-        { title: 'Biểu đồ Phân loại học lực (TT 22)', catRange: `$E$${rankStartRow}:$E$${rankEndRow}`, valRange: `$F$${rankStartRow}:$F$${rankEndRow}`, color: '0F4C5C', anchor: { c1: 8, r1: 17, c2: 15, r2: 29 } }
-      ]
+      charts: n > 0 ? [
+        {
+          title: `Biểu đồ Phổ điểm toàn khối (Thang ${thr.max})`,
+          catRange: `$A$${binStartRow}:$A$${binEndRow}`,
+          valRange: `$B$${binStartRow}:$B$${binEndRow}`,
+          cats: bins.map((b) => b.label),
+          vals: bins.map((b) => b.cnt),
+          color: '07A4B5',
+          pointColors: binPointColors(bins.length),
+          anchor: { c1: 8, r1: 3, c2: 15, r2: 16 }
+        },
+        {
+          title: 'Biểu đồ Phân loại học lực (TT 22)',
+          catRange: `$E$${rankStartRow}:$E$${rankEndRow}`,
+          valRange: `$F$${rankStartRow}:$F$${rankEndRow}`,
+          cats: ranks.map((r) => r.label),
+          vals: ranks.map((r) => r.cnt),
+          color: '0F4C5C',
+          pointColors: ['16A34A', '07A4B5', 'F59E0B', 'EF4444'],
+          anchor: { c1: 8, r1: 17, c2: 15, r2: 29 }
+        }
+      ] : []
     };
   }
 
   function buildClassSheetWithChart(clsName, title, records, maxScale, isOmr) {
     const thr = calcRankThresholds(maxScale);
-    const cols = isOmr ? [6, 15, 13, 24, 9, 11, 9, 9, 9, 9, 12] : [6, 15, 24, 11, 12, 14, 12];
+    const cols = isOmr ? [6, 15, 13, 25, 9, 12, 9, 9, 9, 9, 13] : [6, 15, 25, 12, 13, 14, 12];
     const headers = isOmr
       ? ['STT', 'Mã vnEdu', 'SBD', 'Họ và tên', 'Mã đề', `Điểm (/${thr.max})`, 'Phần I', 'Phần II', 'Phần III', 'Tự luận', 'Xếp loại']
       : ['STT', 'Mã vnEdu', 'Họ và tên', `Điểm (/${thr.max})`, 'Xếp loại', 'Trạng thái', 'Vi phạm'];
@@ -425,7 +509,6 @@
       ]
     });
 
-    // Bảng phổ điểm nhỏ đặt bên phải bảng điểm để vẽ biểu đồ riêng từng lớp
     const bins = buildHistogramBins(scores, maxScale);
     const statCol1 = headers.length + 2;
     const statCol2 = statCol1 + 1;
@@ -450,7 +533,10 @@
         title: `Phổ điểm lớp ${clsName} (N=${scores.length})`,
         catRange: `$${sc1L}$4:$${sc1L}$${3 + bins.length}`,
         valRange: `$${sc2L}$4:$${sc2L}$${3 + bins.length}`,
-        color: '0EA5E9',
+        cats: bins.map((b) => b.label),
+        vals: bins.map((b) => b.cnt),
+        color: '07A4B5',
+        pointColors: binPointColors(bins.length),
         anchor: { c1: statCol1 - 1, r1: 4 + bins.length, c2: statCol1 + 5, r2: 18 + bins.length }
       }] : []
     };
@@ -541,7 +627,6 @@
         classSheets.push(buildClassSheetWithChart(clsCode, session.title, recs, maxScale, true));
       });
 
-      // Gom các phiếu còn lại theo chính class_code (khi danh bạ lớp chưa tải cục bộ) hoặc ChuaGanTen
       const leftoverByCls = new Map();
       results.forEach((r) => {
         if (used.has(r.id)) return;
@@ -630,7 +715,7 @@
 
   window.NP_V35_EXCEL = {
     __loaded: true,
-    version: '5.1.2',
+    version: '5.1.4',
     exportOmrAnalyticsExcel,
     exportOnlineAnalyticsExcel
   };

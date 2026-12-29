@@ -1,6 +1,6 @@
 {
-  "version": "v5.1.3",
-  "build": 513,
+  "version": "v5.1.4",
+  "build": 514,
   "released_at": "2026-12-29",
-  "notes": "Tự xóa ảnh đám mây sau 7 ngày, thông báo nhắc lưu PDF, chế độ Dọn ảnh đám mây (nút vector SVG) + gộp sẵn bản vá v5.1.2"
+  "notes": "Vá chuẩn OOXML biểu đồ Excel (hết lỗi Repair/mất biểu đồ, mở thẳng & lưu đè Cmd+S/Ctrl+S) + mở rộng cột D hết ###"
 }
