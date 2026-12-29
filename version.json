@@ -1,6 +1,6 @@
 {
-  "version": "v5.1.2",
-  "build": 512,
+  "version": "v5.1.3",
+  "build": 513,
   "released_at": "2026-12-29",
-  "notes": "Vá xuất Excel OMR/Online, đồ thị phổ điểm chân phẳng không tràn dưới 0 & không đè chữ TB, sửa nút Đầu trang"
+  "notes": "Tự xóa ảnh đám mây sau 7 ngày, thông báo nhắc lưu PDF, chế độ Dọn ảnh đám mây (nút vector SVG) + gộp sẵn bản vá v5.1.2"
 }

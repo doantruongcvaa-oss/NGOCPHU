@@ -26,8 +26,8 @@
   }
 
   const ensureSheet = () => loadScriptOnce('omr-sheet-cv1239.js?v=5.1', () => !!NP.CV1239);
-  const ensureEngine = () => loadScriptOnce('omr-engine.js?v=5.1', () => !!NP.OMR);
-  const ensureCamExp = () => loadScriptOnce('omr-cam-export.js?v=5.1.2', () => !!NP.OMR_CAM);
+  const ensureEngine = () => loadScriptOnce('omr-engine.js?v=5.1.3', () => !!NP.OMR);
+  const ensureCamExp = () => loadScriptOnce('omr-cam-export.js?v=5.1.3', () => !!NP.OMR_CAM);
 
   const OMR_UI = {
     view: 'list', // 'list' | 'hub' | 'keys' | 'camera' | 'results' | 'stats' | 'config'
@@ -169,6 +169,15 @@
       .omr-p3-qk:active { background:var(--bg-soft); }
       .omr-code-dot { display:inline-block; width:7px; height:7px; border-radius:50%; margin-left:4px; vertical-align:middle; }
       .omr-code-dot.ok { background:#22C55E; } .omr-code-dot.miss { background:#F59E0B; }
+      .omr-cloud-bar { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:10px 12px; margin-bottom:10px; border-radius:12px; border:1px solid var(--border-strong); background:var(--bg-soft-light); }
+      .omr-cloud-bar.is-warn { border-color:#F59E0B; background:#FFFBEB; }
+      .omr-cloud-info { display:flex; align-items:flex-start; gap:9px; flex:1; min-width:220px; }
+      .omr-cloud-ico { width:34px; height:34px; border-radius:10px; display:flex; align-items:center; justify-content:center; flex-shrink:0; background:var(--surface); color:var(--primary-hover); border:1px solid var(--border); }
+      .omr-cloud-bar.is-warn .omr-cloud-ico { color:#B45309; border-color:#FCD34D; }
+      .omr-cloud-title { font-size:13px; font-weight:800; color:var(--text-main); line-height:1.3; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+      .omr-cloud-sub { font-size:12px; color:var(--text-sub); line-height:1.4; margin-top:2px; }
+      .omr-cloud-acts { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+      @media (max-width: 560px) { .omr-cloud-acts { width:100%; } .omr-cloud-acts .btn { flex:1; justify-content:center; } }
     `;
     document.head.appendChild(st);
   }
@@ -243,6 +252,9 @@
     const offList = NP.OMR_CAM?.loadOfflineResults ? NP.OMR_CAM.loadOfflineResults(sessionId) : [];
     const seen = new Set(cloudList.map((x) => x.id));
     OMR_UI.results = [...offList.filter((x) => !seen.has(x.id)), ...cloudList];
+    if (NP.OMR?.ImageVault?.pruneExpiredCloudImages && OMR_UI.results.length) {
+      NP.OMR.ImageVault.pruneExpiredCloudImages(sessionId, OMR_UI.results, 7).catch(() => {});
+    }
     return OMR_UI.results;
   }
 
@@ -839,6 +851,7 @@
         e.stopPropagation();
         if (!confirm('Xóa vĩnh viễn kỳ chấm phiếu này cùng toàn bộ điểm đã quét?')) return;
         try {
+          if (NP.OMR?.ImageVault?.cleanSessionCloudImages) await NP.OMR.ImageVault.cleanSessionCloudImages(b.dataset.delSess, []).catch(() => {});
           await NP.rpc('rpc_teacher_cleanup_data', { p_token: NP.state.session.token, p_action: 'clean_omr_session', p_target_id: b.dataset.delSess });
           NP.toast('Đã xóa kỳ chấm phiếu.', 'success');
           await loadSessions(); renderSessionList(container);
@@ -1366,6 +1379,7 @@
             <label class="switch-row"><span><strong>Tự ghi đè</strong> khi quét lại cùng 1 học sinh</span><input type="checkbox" id="cc-over" ${c.overwriteDuplicate ? 'checked' : ''} /></label>
             <label class="switch-row"><span><strong>Tiếng bíp xác nhận</strong> (3 âm phân biệt)</span><input type="checkbox" id="cc-beep" ${c.beep ? 'checked' : ''} /></label>
             <label class="switch-row"><span><strong>Rung phản hồi</strong> trên điện thoại</span><input type="checkbox" id="cc-vib" ${c.vibrate ? 'checked' : ''} /></label>
+            <label class="switch-row" style="grid-column:1 / -1;"><span><strong>Đồng bộ ảnh lên máy tính (đám mây)</strong> — Tự xóa mây sau 7 ngày; ảnh trên điện thoại chấm vẫn giữ nguyên</span><input type="checkbox" id="cc-cloud" ${c.syncCloudImages !== false ? 'checked' : ''} /></label>
           </div>
         </div>
       </div>`;
@@ -1387,9 +1401,10 @@
       OMR_UI.camCfg.overwriteDuplicate = document.getElementById('cc-over').checked;
       OMR_UI.camCfg.beep = document.getElementById('cc-beep').checked;
       OMR_UI.camCfg.vibrate = document.getElementById('cc-vib').checked;
+      const ccEl = document.getElementById('cc-cloud'); if (ccEl) OMR_UI.camCfg.syncCloudImages = ccEl.checked;
       NP.OMR_CAM.saveCamCfg(OMR_UI.camCfg);
     };
-    ['cc-code', 'cc-hold', 'cc-sens', 'cc-req-sbd', 'cc-over', 'cc-beep', 'cc-vib'].forEach((id) => {
+    ['cc-code', 'cc-hold', 'cc-sens', 'cc-req-sbd', 'cc-over', 'cc-beep', 'cc-vib', 'cc-cloud'].forEach((id) => {
       const el = document.getElementById(id); if (el) el.onchange = syncCfg;
     });
   }
@@ -1415,9 +1430,28 @@
     }));
 
     const selCnt = OMR_UI.selectedIds.size, scaleInfo = getSessionScaleInfo(s, OMR_UI.results);
+    const cloudSt = NP.OMR?.ImageVault?.getCloudStatus ? NP.OMR.ImageVault.getCloudStatus(OMR_UI.results, 7) : { cloudCount: 0, minDaysLeft: 7, expiringSoon: false };
+    const cloudBadge = cloudSt.cloudCount > 0
+      ? `<span class="badge ${cloudSt.expiringSoon ? 'badge-warm' : 'badge-teal'}">${cloudSt.minDaysLeft <= 1 ? 'Sắp hết hạn' : `Còn ${cloudSt.minDaysLeft} ngày`} • ${cloudSt.cloudCount} ảnh</span>`
+      : `<span class="badge badge-gray">Đám mây đang trống</span>`;
+    const cloudBarHtml = OMR_UI.results.length ? `
+      <div class="omr-cloud-bar ${cloudSt.expiringSoon ? 'is-warn' : ''}">
+        <div class="omr-cloud-info">
+          <div class="omr-cloud-ico">${NP.icon(cloudSt.cloudCount ? 'clock' : 'cloudCheck', 'ico-sm')}</div>
+          <div>
+            <div class="omr-cloud-title"><span>Ảnh trên máy tính tự xóa sau 7 ngày</span>${cloudBadge}</div>
+            <div class="omr-cloud-sub">Lưu PDF/ZIP về máy trước hạn. Bảng điểm &amp; ảnh gốc trên điện thoại chấm vẫn còn nguyên.</div>
+          </div>
+        </div>
+        <div class="omr-cloud-acts">
+          <button type="button" class="btn btn-soft btn-sm" id="btn-cloud-save-pdf" title="Tải PDF gộp tất cả bài về máy">${NP.icon('download', 'ico-sm')} Lưu PDF</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-cloud-clean-open" title="Dọn ảnh trên đám mây cho nhẹ dữ liệu">${NP.icon('cloudOff', 'ico-sm')} Dọn ảnh mây</button>
+        </div>
+      </div>` : '';
     container.innerHTML = `
       ${renderHubHeader(`Bài đã chấm (${OMR_UI.results.length}) — ${s.title}`, true)}
       ${buildOfflineBannerHtml(s.id)}
+      ${cloudBarHtml}
       ${OMR_UI.selectMode ? `
         <div class="omr-sel-bar">
           <div style="display:flex; align-items:center; gap:8px;">
@@ -1477,6 +1511,10 @@
 
     document.getElementById('btn-omr-nav-back').onclick = () => { OMR_UI.selectMode = false; OMR_UI.selectedIds.clear(); OMR_UI.view = 'hub'; renderCurrentView(); };
     const ec = document.getElementById('btn-empty-cam'); if (ec) ec.onclick = () => { OMR_UI.view = 'camera'; renderCurrentView(); };
+    const bSavePdf = document.getElementById('btn-cloud-save-pdf');
+    if (bSavePdf) bSavePdf.onclick = () => NP.OMR_CAM.exportOrSharePdf(s, OMR_UI.results, OMR_UI.results.map((x) => x.id));
+    const bCloudClean = document.getElementById('btn-cloud-clean-open');
+    if (bCloudClean) bCloudClean.onclick = () => openCloudImagesModal(container);
 
     if (OMR_UI.selectMode) {
       document.getElementById('btn-sel-exit').onclick = () => { OMR_UI.selectMode = false; OMR_UI.selectedIds.clear(); renderCurrentView(); };
@@ -1540,6 +1578,7 @@
       for (const id of ids) {
         await NP.rpc('rpc_omr_delete_result', { p_token: NP.state.session.token, p_result_id: id }).catch(() => {});
         await NP.OMR.ImageVault.remove(id);
+        await NP.OMR.ImageVault.removeCloudForResult(OMR_UI.curSession?.id, id).catch(() => {});
         OMR_UI.selectedIds.delete(id);
       }
       OMR_UI.selectMode = false; NP.toast(`Đã xóa ${ids.length} phiếu.`, 'success'); renderCurrentView();
@@ -1576,7 +1615,10 @@
       title: `${rec.student_full_name || rec.student_name_manual || 'Phiếu chấm'} • ${rec.total_score}đ`,
       icon: 'eye', size: 'xl',
       bodyHtml: `<div class="form-grid-2" style="align-items:start;">
-        <div><img src="${previewImg}" style="width:100%; border-radius:10px; border:1px solid var(--border); display:block;" alt="Tờ bài đã chấm" /></div>
+        <div>
+          <img src="${previewImg}" style="width:100%; border-radius:10px; border:1px solid var(--border); display:block;" alt="Tờ bài đã chấm" />
+          ${!bestImgs?.sheetDataUrl ? `<div style="margin-top:7px; padding:7px 10px; border-radius:9px; background:var(--bg-soft-light); border:1px solid var(--border); font-size:12px; color:var(--text-sub); display:flex; align-items:flex-start; gap:6px;">${NP.icon('info', 'ico-sm')}<span>Ảnh chụp gốc đã tự xóa khỏi đám mây (quá 7 ngày hoặc đã dọn) để nhẹ dữ liệu. Ảnh gốc vẫn còn trên điện thoại đã chấm.</span></div>` : ''}
+        </div>
         <div>
           <div class="form-group">
             <label class="form-label">Gắn tên Học sinh (Danh bạ Trường + SBD 8 số)</label>
@@ -1646,6 +1688,7 @@
       if (!confirm('Xóa kết quả tờ phiếu này?')) return;
       await NP.rpc('rpc_omr_delete_result', { p_token: NP.state.session.token, p_result_id: rec.id });
       await NP.OMR.ImageVault.remove(rec.id);
+      await NP.OMR.ImageVault.removeCloudForResult(s.id, rec.id).catch(() => {});
       NP.closeModal(); NP.toast('Đã xóa phiếu.', 'success'); renderCurrentView();
     };
     document.getElementById('er-save').onclick = async () => {
@@ -1682,17 +1725,105 @@
     };
   }
 
+  async function openCloudImagesModal(containerRef) {
+    const s = OMR_UI.curSession;
+    if (!s) return;
+    const stCloud = NP.OMR?.ImageVault?.getCloudStatus ? NP.OMR.ImageVault.getCloudStatus(OMR_UI.results, 7) : { cloudCount: 0, minDaysLeft: 7 };
+    const localMissing = NP.OMR?.ImageVault?.countLocalMissingCloud ? await NP.OMR.ImageVault.countLocalMissingCloud(OMR_UI.results, 7) : 0;
+
+    NP.openModal({
+      title: `Dọn ảnh đám mây — ${s.title}`,
+      icon: 'cloudOff',
+      bodyHtml: `
+        <div class="info-banner teal" style="margin-bottom:10px;">
+          ${NP.icon('info', 'ico-sm')}
+          <div>
+            <strong>Dọn cho nhẹ dữ liệu:</strong> Chỉ xóa ảnh phiếu trên đám mây (tự xóa sau 7 ngày).
+            <strong>Bảng điểm, phổ điểm &amp; ảnh gốc trên điện thoại chấm vẫn giữ nguyên 100%.</strong>
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px; margin-bottom:12px;">
+          <div style="padding:10px 12px; border-radius:10px; border:1px solid var(--border); background:var(--bg-main);">
+            <div style="font-size:11.5px; color:var(--text-sub); font-weight:700;">Ảnh đang trên đám mây</div>
+            <div style="font-size:20px; font-weight:900; color:var(--primary-hover); margin-top:2px;">${stCloud.cloudCount} <span style="font-size:12px; font-weight:700; color:var(--text-sub);">phiếu</span></div>
+          </div>
+          <div style="padding:10px 12px; border-radius:10px; border:1px solid var(--border); background:var(--bg-main);">
+            <div style="font-size:11.5px; color:var(--text-sub); font-weight:700;">Hạn tự xóa đám mây</div>
+            <div style="font-size:20px; font-weight:900; color:${stCloud.expiringSoon ? '#D97706' : 'var(--text-main)'}; margin-top:2px;">${stCloud.cloudCount ? `${stCloud.minDaysLeft} ngày` : 'Đã sạch'}</div>
+          </div>
+        </div>
+        <div id="omr-cloud-prog" style="display:none; margin-bottom:10px;"></div>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <button type="button" class="btn btn-soft btn-block" id="btn-cm-pdf" ${OMR_UI.results.length ? '' : 'disabled'}>${NP.icon('download', 'ico-sm')} Xuất PDF lưu máy trước khi dọn</button>
+          <button type="button" class="btn btn-danger-soft btn-block" id="btn-cm-clean" ${stCloud.cloudCount ? '' : 'disabled'}>${NP.icon('cloudOff', 'ico-sm')} Dọn sạch ${stCloud.cloudCount} ảnh trên đám mây ngay</button>
+          ${localMissing > 0 ? `<button type="button" class="btn btn-outline btn-block" id="btn-cm-push">${NP.icon('cloudUp', 'ico-sm')} Đẩy ${localMissing} ảnh từ máy này lên mây (xem trên máy tính 7 ngày)</button>` : ''}
+        </div>`,
+      footerHtml: `<button type="button" class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Đóng</button>`
+    });
+
+    const progEl = document.getElementById('omr-cloud-prog');
+    document.getElementById('btn-cm-pdf').onclick = () => {
+      NP.closeModal();
+      NP.OMR_CAM.exportOrSharePdf(s, OMR_UI.results, OMR_UI.results.map((x) => x.id));
+    };
+    const bClean = document.getElementById('btn-cm-clean');
+    if (bClean) {
+      bClean.onclick = async () => {
+        if (!confirm(`Dọn sạch ${stCloud.cloudCount} ảnh đám mây của kỳ "${s.title}" cho nhẹ dữ liệu?\n(Bảng điểm & ảnh trên điện thoại chấm vẫn giữ nguyên).`)) return;
+        bClean.disabled = true;
+        bClean.innerHTML = `<span class="spinner-sm"></span> Đang dọn ảnh đám mây...`;
+        progEl.style.display = 'block';
+        progEl.innerHTML = `<div class="info-banner teal">Đang giải phóng ảnh trên đám mây...</div>`;
+        try {
+          const res = await NP.OMR.ImageVault.cleanSessionCloudImages(s.id, OMR_UI.results, {
+            expiredOnly: false,
+            onProgress: (d, t) => { progEl.innerHTML = `<div class="info-banner teal">Đang dọn ảnh đám mây: <strong>${d}/${t}</strong>...</div>`; }
+          });
+          NP.closeModal();
+          NP.toast(`Đã dọn sạch ảnh đám mây (${Math.max(res.clearedRows, Math.round(res.removedFiles / 2))} phiếu). Bảng điểm giữ nguyên!`, 'success');
+          if (containerRef) renderCurrentView();
+        } catch (err) {
+          NP.toast('Lỗi dọn ảnh: ' + err.message, 'error');
+          bClean.disabled = false;
+          bClean.innerHTML = `${NP.icon('cloudOff', 'ico-sm')} Dọn sạch ảnh trên đám mây ngay`;
+        }
+      };
+    }
+    const bPush = document.getElementById('btn-cm-push');
+    if (bPush) {
+      bPush.onclick = async () => {
+        bPush.disabled = true;
+        bPush.innerHTML = `<span class="spinner-sm"></span> Đang đẩy ảnh lên mây...`;
+        progEl.style.display = 'block';
+        progEl.innerHTML = `<div class="info-banner teal">Đang đồng bộ ảnh từ máy này lên đám mây...</div>`;
+        try {
+          const res = await NP.OMR.ImageVault.syncLocalImagesToCloud(s.id, OMR_UI.results, (d, t) => {
+            progEl.innerHTML = `<div class="info-banner teal">Đang đẩy ảnh lên máy tính: <strong>${d}/${t}</strong>...</div>`;
+          });
+          NP.closeModal();
+          NP.toast(`Đã đẩy ${res.uploaded}/${res.total} ảnh lên đám mây (lưu 7 ngày để xem trên máy tính)!`, 'success');
+          if (containerRef) renderCurrentView();
+        } catch (err) {
+          NP.toast('Lỗi đẩy ảnh: ' + err.message, 'error');
+          bPush.disabled = false;
+        }
+      };
+    }
+  }
+
   function openExportHubModal() {
     const s = OMR_UI.curSession, allIds = OMR_UI.results.map((r) => r.id);
     NP.openModal({
       title: `Xuất & Chia sẻ kết quả: ${s.title}`, icon: 'download',
       bodyHtml: `
-        <div class="info-banner teal">${NP.icon('sheet', 'ico-sm')}<div>Tự ánh xạ ngược từ SBD 8 số / vnEdu về đúng <strong>100% STT sổ điểm vnEdu</strong> theo từng lớp. Xuất PDF đóng gói trực tiếp file A4 gửi thẳng Zalo lưu hồ sơ thanh tra.</div></div>
+        <div class="info-banner warm" style="margin-bottom:8px;">${NP.icon('clock', 'ico-sm')}<div><strong>Lưu ý 7 ngày:</strong> Ảnh bài làm trên máy tính (đám mây) tự xóa sau 7 ngày. Hãy lưu PDF/ZIP về máy; điểm số &amp; ảnh trên điện thoại chấm vẫn giữ nguyên.</div></div>
+        <div class="info-banner teal">${NP.icon('sheet', 'ico-sm')}<div>Tự ánh xạ đúng <strong>100% STT sổ điểm vnEdu</strong> theo từng lớp kèm biểu đồ phổ điểm.</div></div>
         <div style="display:flex; flex-direction:column; gap:8px;">
           <button class="btn btn-primary btn-block" id="exp-omr-xls-pro">${NP.icon('chart', 'ico-sm')} Xuất Báo cáo Excel Chuyên nghiệp (Thống kê + Biểu đồ từng lớp + AutoFilter)</button>
           <button class="btn btn-soft btn-block" id="exp-omr-pdf" ${allIds.length ? '' : 'disabled'}>${NP.icon('share', 'ico-sm')} Chia sẻ / Tải PDF gộp tất cả ${allIds.length} bài (→ Zalo)</button>
           <button class="btn btn-outline btn-block" id="exp-omr-zip" ${allIds.length ? '' : 'disabled'}>${NP.icon('download', 'ico-sm')} Tải gói .ZIP tất cả ảnh bài chấm</button>
           <button class="btn btn-outline btn-block" id="exp-omr-gsheet">${NP.icon('sheet', 'ico-sm')} Đẩy bảng điểm sang Google Sheets</button>
+          <button class="btn btn-danger-soft btn-block" id="exp-omr-clean-cloud">${NP.icon('cloudOff', 'ico-sm')} Dọn ảnh đám mây cho nhẹ dữ liệu (Giữ nguyên điểm)</button>
         </div>`,
       footerHtml: `<button class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Đóng</button>`
     });
@@ -1700,6 +1831,8 @@
     document.getElementById('exp-omr-pdf').onclick = () => { NP.closeModal(); NP.OMR_CAM.exportOrSharePdf(s, OMR_UI.results, allIds); };
     document.getElementById('exp-omr-zip').onclick = () => { NP.closeModal(); NP.OMR_CAM.exportOrShareZip(s, OMR_UI.results, allIds); };
     document.getElementById('exp-omr-gsheet').onclick = () => { NP.closeModal(); NP.OMR_CAM.pushOmrGoogleSheet(s, OMR_UI.results); };
+    const bCl = document.getElementById('exp-omr-clean-cloud');
+    if (bCl) bCl.onclick = () => { NP.closeModal(); openCloudImagesModal(OMR_UI.container); };
   }
 
   function renderStatsView(container) {
@@ -1814,12 +1947,24 @@
             ${(NP.state.classes || []).map((c) => `<label class="class-pill ${selCls.has(c.id) ? 'active' : ''}" style="cursor:pointer;"><input type="checkbox" class="oc-cls-chk" value="${c.id}" ${selCls.has(c.id) ? 'checked' : ''} style="display:none;" />Lớp ${NP.esc(c.code)}</label>`).join('')}
           </div>
         </div>
-        <button class="btn btn-primary btn-sm" id="oc-save" style="margin-top:8px;">${NP.icon('check', 'ico-sm')} Lưu cấu hình kỳ chấm</button>
-      </div></div>`;
+        <button class="btn btn-primary btn-sm" id="oc-save" style="margin-top:8px;">${NP.icon('save', 'ico-sm')} Lưu cấu hình kỳ chấm</button>
+      </div></div>
+      <div class="card" style="margin-top:12px;">
+        <div class="card-header"><strong>Lưu trữ ảnh đám mây (Tự xóa sau 7 ngày)</strong><span class="badge badge-teal">Nhẹ dữ liệu</span></div>
+        <div class="card-body">
+          <div style="font-size:12.5px; color:var(--text-sub); margin-bottom:10px; line-height:1.45;">
+            Ảnh bài làm đồng bộ lên máy tính tự động xóa sau <strong>7 ngày</strong>. Hãy lưu PDF/ZIP về máy trước hạn — điểm số &amp; ảnh gốc trên điện thoại chấm vẫn giữ nguyên.
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-danger-soft btn-sm" id="oc-clean-cloud">${NP.icon('cloudOff', 'ico-sm')} Dọn ảnh đám mây kỳ này</button>
+          </div>
+        </div>
+      </div>`;
 
     document.getElementById('btn-omr-nav-back').onclick = () => { OMR_UI.view = 'hub'; renderCurrentView(); };
     bindSubjectOtherPrompt('oc-sub');
     bindHierarchyLiveCalc('oc');
+    const bOcCl = document.getElementById('oc-clean-cloud'); if (bOcCl) bOcCl.onclick = () => openCloudImagesModal(container);
     container.querySelectorAll('.oc-cls-chk').forEach((c) => { c.onchange = () => c.closest('label').classList.toggle('active', c.checked); });
     document.getElementById('oc-save').onclick = async () => {
       const idMode = document.getElementById('oc-idmode').value;

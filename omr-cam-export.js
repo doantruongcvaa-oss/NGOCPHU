@@ -22,7 +22,8 @@
     holdSec: 3, // 2 | 3 | 4 | 0 (0 = dừng tới khi chạm)
     sensitivity: 'normal',
     requireSbdMatch: true,
-    overwriteDuplicate: true
+    overwriteDuplicate: true,
+    syncCloudImages: true
   };
 
   function loadCamCfg() {
@@ -93,7 +94,7 @@
         });
         if (imgs && imgs.sheetDataUrl) {
           await NP.OMR.ImageVault.put(res.id, imgs.sheetDataUrl, imgs.nameCropDataUrl || '');
-          NP.OMR.ImageVault.uploadToCloud(rec.session_id, res.id, imgs.sheetDataUrl, imgs.nameCropDataUrl || '').then((urls) => {
+          if (loadCamCfg().syncCloudImages !== false) NP.OMR.ImageVault.uploadToCloud(rec.session_id, res.id, imgs.sheetDataUrl, imgs.nameCropDataUrl || '').then((urls) => {
             if (urls.image_url) {
               NP.rpc('rpc_omr_save_result', {
                 p_token: NP.state.session.token,
@@ -248,7 +249,7 @@
     }
 
     await NP.OMR.ImageVault.put(savedId, sheetUrl, cropUrl);
-    NP.OMR.ImageVault.uploadToCloud(s.id, savedId, sheetUrl, cropUrl).then((urls) => {
+    if (camCfg.syncCloudImages !== false) NP.OMR.ImageVault.uploadToCloud(s.id, savedId, sheetUrl, cropUrl).then((urls) => {
       if (urls.image_url) {
         NP.rpc('rpc_omr_save_result', {
           p_token: NP.state.session.token,
@@ -849,7 +850,7 @@
   }
 
   NP.OMR_CAM = {
-    version: '5.1.2',
+    version: '5.1.3',
     loadCamCfg,
     saveCamCfg,
     loadOfflineResults,

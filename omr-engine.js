@@ -185,6 +185,166 @@
         }
       }
       return local;
+    },
+    CLOUD_RETENTION_DAYS: 7,
+    getCloudStatus(results = [], maxDays = 7) {
+      const now = Date.now(), maxMs = maxDays * 86400000;
+      let cloudCount = 0, expiredCount = 0, minLeft = maxDays + 1;
+      for (const r of (results || [])) {
+        if (!r || (!r.image_url && !r.name_crop_url)) continue;
+        cloudCount++;
+        const ts = Date.parse(r.scanned_at || r.created_at || '');
+        if (!isNaN(ts)) {
+          const age = Math.max(0, now - ts);
+          if (age >= maxMs) { expiredCount++; minLeft = 0; }
+          else {
+            const left = Math.max(1, Math.ceil((maxMs - age) / 86400000));
+            if (left < minLeft) minLeft = left;
+          }
+        }
+      }
+      return {
+        cloudCount,
+        expiredCount,
+        minDaysLeft: cloudCount ? (minLeft > maxDays ? maxDays : minLeft) : maxDays,
+        expiringSoon: cloudCount > 0 && minLeft <= 2
+      };
+    },
+    async removeCloudForResult(sessionId, resultId) {
+      if (!NP.sb || !sessionId || !resultId) return false;
+      const bucket = NP.CONFIG.STORAGE_BUCKET || 'exam-images';
+      const sSess = String(sessionId).replace(/[^a-zA-Z0-9_-]/g, '');
+      const sId = String(resultId).replace(/[^a-zA-Z0-9_-]/g, '');
+      try {
+        await NP.sb.storage.from(bucket).remove([`omr/${sSess}/${sId}_sheet.jpg`, `omr/${sSess}/${sId}_name.jpg`]);
+        return true;
+      } catch (e) { return false; }
+    },
+    async cleanSessionCloudImages(sessionId, results = [], options = {}) {
+      if (!NP.sb || !sessionId) return { removedFiles: 0, clearedRows: 0 };
+      const bucket = NP.CONFIG.STORAGE_BUCKET || 'exam-images';
+      const sSess = String(sessionId).replace(/[^a-zA-Z0-9_-]/g, '');
+      const folder = `omr/${sSess}`;
+      const expiredOnly = !!options.expiredOnly;
+      const maxDays = Number(options.maxDays || this.CLOUD_RETENTION_DAYS || 7);
+      const cutoff = Date.now() - maxDays * 86400000;
+      const onProgress = typeof options.onProgress === 'function' ? options.onProgress : null;
+      let removedFiles = 0, clearedRows = 0;
+
+      // 1. Quét và xóa các tệp ảnh vật lý trong thư mục omr/{sessionId} trên Supabase Storage
+      try {
+        const toRemove = [];
+        let offset = 0;
+        for (let page = 0; page < 25; page++) {
+          const { data: files, error } = await NP.sb.storage.from(bucket).list(folder, { limit: 100, offset });
+          if (error || !Array.isArray(files) || !files.length) break;
+          for (const f of files) {
+            if (!f || !f.name) continue;
+            if (expiredOnly) {
+              const fTs = Date.parse(f.created_at || f.updated_at || '');
+              if (isNaN(fTs) || fTs >= cutoff) continue;
+            }
+            toRemove.push(`${folder}/${f.name}`);
+          }
+          if (files.length < 100) break;
+          offset += 100;
+        }
+        // Bổ sung đường dẫn suy từ results phòng trường hợp Storage list bị hạn chế
+        for (const r of (results || [])) {
+          if (!r || !r.id || (!r.image_url && !r.name_crop_url)) continue;
+          if (expiredOnly) {
+            const rTs = Date.parse(r.scanned_at || r.created_at || '');
+            if (isNaN(rTs) || rTs >= cutoff) continue;
+          }
+          const sId = String(r.id).replace(/[^a-zA-Z0-9_-]/g, '');
+          const p1 = `${folder}/${sId}_sheet.jpg`, p2 = `${folder}/${sId}_name.jpg`;
+          if (!toRemove.includes(p1)) toRemove.push(p1);
+          if (!toRemove.includes(p2)) toRemove.push(p2);
+        }
+        for (let i = 0; i < toRemove.length; i += 100) {
+          const batch = toRemove.slice(i, i + 100);
+          const { error } = await NP.sb.storage.from(bucket).remove(batch);
+          if (!error) removedFiles += batch.length;
+        }
+      } catch (e) {}
+
+      // 2. Xóa đường dẫn image_url / name_crop_url trong DB (giữ nguyên 100% điểm số & đáp án)
+      const targetRows = (results || []).filter((r) => {
+        if (!r || !r.id || r._offline || (!r.image_url && !r.name_crop_url)) return false;
+        if (!expiredOnly) return true;
+        const rTs = Date.parse(r.scanned_at || r.created_at || '');
+        return !isNaN(rTs) && rTs < cutoff;
+      });
+      const token = NP.state?.session?.token;
+      if (token && targetRows.length) {
+        const CHUNK = 5;
+        for (let i = 0; i < targetRows.length; i += CHUNK) {
+          const part = targetRows.slice(i, i + CHUNK);
+          await Promise.all(part.map((r) =>
+            NP.rpc('rpc_omr_save_result', {
+              p_token: token,
+              p_payload: { id: r.id, session_id: sessionId, image_url: '', name_crop_url: '' }
+            }, 8000).then(() => {
+              r.image_url = ''; r.name_crop_url = ''; clearedRows++;
+            }).catch(() => {})
+          ));
+          if (onProgress) onProgress(Math.min(i + CHUNK, targetRows.length), targetRows.length);
+        }
+      }
+      return { removedFiles, clearedRows };
+    },
+    async pruneExpiredCloudImages(sessionId, results = [], maxDays = 7) {
+      if (!NP.sb || !sessionId || navigator.onLine === false) return { removedFiles: 0, clearedRows: 0 };
+      const st = this.getCloudStatus(results, maxDays);
+      const stampKey = `np_cloud_prune_${sessionId}`;
+      const lastRun = Number(localStorage.getItem(stampKey) || 0);
+      if (st.expiredCount === 0 && (Date.now() - lastRun) < 4 * 3600000) {
+        return { removedFiles: 0, clearedRows: 0 };
+      }
+      try { localStorage.setItem(stampKey, String(Date.now())); } catch (e) {}
+      return await this.cleanSessionCloudImages(sessionId, results, { expiredOnly: true, maxDays });
+    },
+    async countLocalMissingCloud(results = [], maxDays = 7) {
+      const cutoff = Date.now() - maxDays * 86400000;
+      let cnt = 0;
+      for (const r of (results || [])) {
+        if (!r || !r.id || r._offline || r.image_url) continue;
+        const ts = Date.parse(r.scanned_at || r.created_at || '');
+        if (!isNaN(ts) && ts < cutoff) continue;
+        const loc = await this.get(r.id);
+        if (loc && loc.sheetDataUrl) cnt++;
+      }
+      return cnt;
+    },
+    async syncLocalImagesToCloud(sessionId, results = [], onProgress = null) {
+      if (!NP.sb || !sessionId || !NP.state?.session?.token) return { uploaded: 0, total: 0 };
+      const cutoff = Date.now() - this.CLOUD_RETENTION_DAYS * 86400000;
+      const candidates = [];
+      for (const r of (results || [])) {
+        if (!r || !r.id || r._offline || r.image_url) continue;
+        const ts = Date.parse(r.scanned_at || r.created_at || '');
+        if (!isNaN(ts) && ts < cutoff) continue;
+        const loc = await this.get(r.id);
+        if (loc && loc.sheetDataUrl) candidates.push({ rec: r, loc });
+      }
+      let uploaded = 0;
+      for (let i = 0; i < candidates.length; i++) {
+        const { rec, loc } = candidates[i];
+        try {
+          const urls = await this.uploadToCloud(sessionId, rec.id, loc.sheetDataUrl, loc.nameCropDataUrl || '');
+          if (urls.image_url) {
+            await NP.rpc('rpc_omr_save_result', {
+              p_token: NP.state.session.token,
+              p_payload: { id: rec.id, session_id: sessionId, image_url: urls.image_url, name_crop_url: urls.name_crop_url }
+            }, 8000);
+            rec.image_url = urls.image_url;
+            rec.name_crop_url = urls.name_crop_url;
+            uploaded++;
+          }
+        } catch (e) {}
+        if (typeof onProgress === 'function') onProgress(i + 1, candidates.length);
+      }
+      return { uploaded, total: candidates.length };
     }
   };
 
@@ -1330,7 +1490,7 @@
   }
 
   NP.OMR = {
-    version: '5.1', calcMaxScores, WARP_W, WARP_H, SCALE, ImageVault,
+    version: '5.1.3', calcMaxScores, WARP_W, WARP_H, SCALE, ImageVault,
     openRearCamera, stopCameraStream, toggleTorch, unlockAudio, playBeep, vibrateFeedback,
     acquireWakeLock, releaseWakeLock, getSensitivityProfile, createCornerStabilizer,
     detectFourCorners, warpSheetToCanonical, readAllFields, matchStudentBySbd,

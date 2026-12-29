@@ -1268,9 +1268,19 @@
           <div class="card"><div class="card-header"><strong>3. Dọn lịch sử làm bài theo đề</strong></div><div class="card-body">
             <div style="display:flex; gap:8px; flex-wrap:wrap;"><select id="cl-ex" class="form-control" style="flex:1; min-width:170px;">${exams.length ? exams.map((e) => `<option value="${e.id}">${NP.esc(e.title)} (${e.submitted_count} bài)</option>`).join('') : '<option value="">Trống</option>'}</select><button class="btn btn-danger-soft btn-sm" id="btn-cl-att" ${exams.length ? '' : 'disabled'}>Xóa bài làm</button></div>
           </div></div>
-          <div class="card"><div class="card-header"><strong>4. Dọn kỳ OMR &amp; Bộ nhớ ảnh máy</strong></div><div class="card-body">
-            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;"><select id="cl-omr" class="form-control" style="flex:1; min-width:170px;">${omrs.length ? omrs.map((s) => `<option value="${s.id}">${NP.esc(s.title)} (${s.scanned_count} phiếu)</option>`).join('') : '<option value="">Trống</option>'}</select><button class="btn btn-danger-soft btn-sm" id="btn-cl-omr" ${omrs.length ? '' : 'disabled'}>Xóa kỳ OMR</button></div>
-            <button class="btn btn-outline btn-sm" id="btn-cl-local">Dọn ảnh OMR tạm trên máy này (Giữ Danh bạ)</button>
+          <div class="card"><div class="card-header"><strong>4. Dọn kỳ OMR &amp; Ảnh đám mây (7 ngày)</strong></div><div class="card-body">
+            <div style="font-size:12px; color:var(--text-sub); margin-bottom:9px; line-height:1.45;">
+              Ảnh trên máy tính (đám mây) tự xóa sau <strong>7 ngày</strong>. Dọn ảnh mây cho nhẹ dữ liệu — giữ nguyên bảng điểm &amp; ảnh gốc trên điện thoại chấm.
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:9px;">
+              <select id="cl-omr" class="form-control" style="flex:1; min-width:160px;">${omrs.length ? omrs.map((s) => `<option value="${s.id}">${NP.esc(s.title)} (${s.scanned_count} phiếu)</option>`).join('') : '<option value="">Trống</option>'}</select>
+              <button type="button" class="btn btn-soft btn-sm" id="btn-cl-omr-cloud" ${omrs.length ? '' : 'disabled'} title="Chỉ xóa ảnh trên đám mây, giữ nguyên điểm">${NP.icon('cloudOff', 'ico-sm')} Dọn ảnh mây</button>
+              <button type="button" class="btn btn-danger-soft btn-sm" id="btn-cl-omr" ${omrs.length ? '' : 'disabled'} title="Xóa toàn bộ kỳ chấm và ảnh mây">${NP.icon('trash', 'ico-sm')} Xóa kỳ</button>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline btn-sm" id="btn-cl-cloud-7d" ${omrs.length ? '' : 'disabled'}>${NP.icon('clock', 'ico-sm')} Dọn ảnh mây &gt; 7 ngày</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btn-cl-local">${NP.icon('cleanup', 'ico-sm')} Dọn ảnh tạm máy này</button>
+            </div>
           </div></div>
         </div>`;
       document.getElementById('btn-cl-ref').onclick = () => renderCleanupView(container);
@@ -1282,7 +1292,88 @@
       document.getElementById('btn-cl-logs').onclick = () => go('clean_old_logs', null, Number(document.getElementById('cl-days').value), 'Dọn nhật ký giám sát?');
       document.getElementById('btn-cl-drafts').onclick = () => go('clean_draft_exams', null, 0, 'Xóa vĩnh viễn tất cả đề nháp?');
       document.getElementById('btn-cl-att').onclick = () => go('clean_exam_attempts', document.getElementById('cl-ex').value, 0, 'Xóa toàn bộ bài làm của đề này?');
-      document.getElementById('btn-cl-omr').onclick = () => go('clean_omr_session', document.getElementById('cl-omr').value, 0, 'Xóa kỳ chấm phiếu OMR này?');
+      const cleanCloudStorageDirect = async (sessionId, expiredOnly = false) => {
+        if (!NP.sb || !sessionId) return { removedFiles: 0, clearedRows: 0 };
+        let resList = [];
+        try {
+          const r = await NP.rpc('rpc_omr_get_results', { p_token: state.session.token, p_session_id: sessionId }, 9000);
+          resList = r.results || [];
+        } catch (e) {}
+        if (NP.OMR?.ImageVault?.cleanSessionCloudImages) {
+          return await NP.OMR.ImageVault.cleanSessionCloudImages(sessionId, resList, { expiredOnly, maxDays: 7 });
+        }
+        const bucket = NP.CONFIG.STORAGE_BUCKET || 'exam-images';
+        const sSess = String(sessionId).replace(/[^a-zA-Z0-9_-]/g, '');
+        const folder = `omr/${sSess}`;
+        const cutoff = Date.now() - 7 * 86400000;
+        let removedFiles = 0, clearedRows = 0;
+        try {
+          const toRemove = [];
+          const { data: files } = await NP.sb.storage.from(bucket).list(folder, { limit: 500 });
+          for (const f of (files || [])) {
+            if (!f?.name) continue;
+            if (expiredOnly) {
+              const ft = Date.parse(f.created_at || f.updated_at || '');
+              if (isNaN(ft) || ft >= cutoff) continue;
+            }
+            toRemove.push(`${folder}/${f.name}`);
+          }
+          for (let i = 0; i < toRemove.length; i += 100) {
+            const { error } = await NP.sb.storage.from(bucket).remove(toRemove.slice(i, i + 100));
+            if (!error) removedFiles += Math.min(100, toRemove.length - i);
+          }
+        } catch (e) {}
+        const targets = resList.filter((x) => {
+          if (!x.image_url && !x.name_crop_url) return false;
+          if (!expiredOnly) return true;
+          const ts = Date.parse(x.scanned_at || x.created_at || '');
+          return !isNaN(ts) && ts < cutoff;
+        });
+        for (let i = 0; i < targets.length; i += 5) {
+          await Promise.all(targets.slice(i, i + 5).map((x) =>
+            NP.rpc('rpc_omr_save_result', { p_token: state.session.token, p_payload: { id: x.id, session_id: sessionId, image_url: '', name_crop_url: '' } }, 8000)
+              .then(() => { clearedRows++; }).catch(() => {})
+          ));
+        }
+        return { removedFiles, clearedRows };
+      };
+
+      const bClCloud = document.getElementById('btn-cl-omr-cloud');
+      if (bClCloud) bClCloud.onclick = async () => {
+        const sid = document.getElementById('cl-omr').value; if (!sid) return;
+        if (!confirm('Dọn toàn bộ ảnh trên đám mây của kỳ chấm này cho nhẹ dữ liệu?\n(Giữ nguyên 100% bảng điểm & ảnh gốc trên điện thoại chấm).')) return;
+        bClCloud.disabled = true; bClCloud.innerHTML = `<span class="spinner-sm"></span> Đang dọn...`;
+        try {
+          const r = await cleanCloudStorageDirect(sid, false);
+          NP.toast(`Đã dọn ảnh đám mây (${Math.max(r.clearedRows, Math.round(r.removedFiles / 2))} phiếu). Bảng điểm vẫn giữ nguyên!`, 'success');
+        } catch (err) { NP.toast(err.message, 'error'); }
+        finally { bClCloud.disabled = false; bClCloud.innerHTML = `${NP.icon('cloudOff', 'ico-sm')} Dọn ảnh mây`; }
+      };
+
+      const bCl7d = document.getElementById('btn-cl-cloud-7d');
+      if (bCl7d) bCl7d.onclick = async () => {
+        if (!confirm('Quét và dọn toàn bộ ảnh đám mây cũ hơn 7 ngày trên tất cả kỳ chấm? (Giữ nguyên bảng điểm).')) return;
+        bCl7d.disabled = true; bCl7d.innerHTML = `<span class="spinner-sm"></span> Đang quét...`;
+        let totFiles = 0, totRows = 0;
+        try {
+          for (const s of omrs) {
+            const r = await cleanCloudStorageDirect(s.id, true);
+            totFiles += r.removedFiles; totRows += r.clearedRows;
+          }
+          NP.toast(totFiles || totRows ? `Đã dọn ${Math.max(totRows, Math.round(totFiles / 2))} ảnh quá 7 ngày trên đám mây!` : 'Không có ảnh đám mây nào quá 7 ngày.', 'success');
+        } catch (err) { NP.toast(err.message, 'error'); }
+        finally { bCl7d.disabled = false; bCl7d.innerHTML = `${NP.icon('clock', 'ico-sm')} Dọn ảnh mây &gt; 7 ngày`; }
+      };
+
+      document.getElementById('btn-cl-omr').onclick = async () => {
+        const sid = document.getElementById('cl-omr').value; if (!sid) return;
+        if (!confirm('Xóa vĩnh viễn kỳ chấm OMR này cùng toàn bộ điểm & ảnh trên đám mây?')) return;
+        try {
+          await cleanCloudStorageDirect(sid, false).catch(() => {});
+          const r = await NP.rpc('rpc_teacher_cleanup_data', { p_token: state.session.token, p_action: 'clean_omr_session', p_target_id: sid, p_days: 0 });
+          NP.toast(r.message, 'success'); renderCleanupView(container);
+        } catch (err) { NP.toast(err.message, 'error'); }
+      };
       document.getElementById('btn-cl-local').onclick = () => {
         if (!confirm('Xóa bộ nhớ ảnh phiếu tạm trên thiết bị này? (Nên xuất PDF lưu hồ sơ trước).')) return;
         if (window.indexedDB) { try { indexedDB.deleteDatabase('np_omr_images_v3'); } catch (e) {} }
