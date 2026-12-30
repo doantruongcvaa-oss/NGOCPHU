@@ -19,7 +19,7 @@
   const DEFAULT_CAM = {
     beep: true,
     vibrate: true,
-    holdSec: 3, // 2 | 3 | 4 | 0 (0 = dừng tới khi chạm)
+    holdSec: 1.5, // 1 | 1.5 | 2 | 3 | 4 | 0 (0 = dừng tới khi chạm)
     sensitivity: 'normal',
     requireSbdMatch: true,
     overwriteDuplicate: true,
@@ -149,7 +149,7 @@
     const tw = dstW || vw, th = dstH || vh;
     const sx = tw / vw, sy = th / vh;
     const vR = videoEl.getBoundingClientRect(), gR = guideEl.getBoundingClientRect();
-    const sc = Math.max(vR.width / vw, vR.height / vh);
+    const sc = Math.min(vR.width / vw, vR.height / vh);
     const offX = (vw * sc - vR.width) / 2, offY = (vh * sc - vR.height) / 2;
     const map = (l, t, w, h) => {
       const x = Math.max(0, ((l - vR.left + offX) / sc) * sx);
@@ -301,6 +301,7 @@
           <span class="omr-fs-pill" id="fs-corner-pill">Canh 4 góc phiếu: 0/4</span>
           <span class="omr-fs-pill">Đã chấm: <strong id="fs-cnt">${ctx.getCount()}</strong></span>
         </div>
+        <div class="omr-fs-lens-row" id="fs-lens-row"></div>
         <div id="fs-light-pill" class="omr-fs-pill warn" style="display:none; align-self:flex-start;">Thiếu sáng — Bật Đèn Flash</div>
       </div>
       <div class="omr-fs-stage">
@@ -317,7 +318,7 @@
         <button type="button" class="omr-fs-btn" id="fs-flash">${NP.icon('alert')}<span>Flash</span></button>
         <div><button type="button" class="omr-fs-snap" id="fs-snap" title="Chụp &amp; chấm ngay">${NP.icon('camera', 'ico-lg')}</button></div>
         <button type="button" class="omr-fs-btn" id="fs-list">${NP.icon('fileText')}<span>Đã chấm</span></button>
-        <button type="button" class="omr-fs-btn" id="fs-hold-toggle">${NP.icon('clock')}<span id="fs-hold-lbl">${camCfg.holdSec ? camCfg.holdSec + 's' : 'Chạm'}</span></button>
+        <button type="button" class="omr-fs-btn" id="fs-hold-toggle">${NP.icon('clock')}<span id="fs-hold-lbl">${camCfg.holdSec ? String(camCfg.holdSec).replace('.', ',') + 's' : 'Chạm'}</span></button>
       </div>
     `;
     document.body.appendChild(ov);
@@ -353,7 +354,7 @@
       if (!det || !det.corners) return;
 
       const vw = videoEl.videoWidth, vh = videoEl.videoHeight;
-      const sc = Math.max(vR.width / vw, vR.height / vh);
+      const sc = Math.min(vR.width / vw, vR.height / vh);
       const offX = (vw * sc - vR.width) / 2, offY = (vh * sc - vR.height) / 2;
       const toScreen = (pt) => pt ? {
         x: ((pt.x * (vw / tW)) * sc - offX) * dpr,
@@ -430,14 +431,26 @@
       if (waitRemoveOld) FS.sawBlank = false;
     };
 
+    const shouldPauseForSbd = (outObj) => {
+      if (!camCfg.requireSbdMatch) return false;
+      if (outObj?.studentMatch?.matched) return false;
+      const poolNow = NP.Roster ? NP.Roster.getCombinedStudentsForOmr() : (NP.state.students || []);
+      // V5.7 Pro: Nếu máy giáo viên chưa nạp danh bạ lớp (0 HS) -> tự động chấm tự do toàn quốc, không dừng hỏi tên!
+      if (!poolNow || poolNow.length === 0) return false;
+      return true;
+    };
+
     const showScoreHoldCard = ({ savedRec, graded, cropUrl, totalCount, savedOffline, faintAlerts = [] }) => {
       FS.paused = true;
       ov.querySelector('#fs-cnt').textContent = totalCount;
-      const sec = Number(camCfg.holdSec);
-      const stuName = savedRec.student_full_name || savedRec.student_name_manual || 'Chưa gắn tên';
+      const baseSec = Number(camCfg.holdSec);
+      const hasWarn = (graded.multiCount > 0) || (graded.formatErrorCount > 0) || (Array.isArray(faintAlerts) && faintAlerts.length > 0);
+      const sec = baseSec > 0 ? (hasWarn ? baseSec + 1 : baseSec) : 0;
+      const fallbackName = savedRec.sbd_scanned ? `SBD ${savedRec.sbd_scanned}` : `Phiếu #${totalCount} (Chấm tự do)`;
+      const stuName = savedRec.student_full_name || savedRec.student_name_manual || fallbackName;
       const clsStr = savedRec.class_code ? ` — ${savedRec.class_code}` : '';
       const sttStr = savedRec.order_index ? `${savedRec.order_index}. ` : '';
-      const idStr = savedRec.exam_sbd ? `SBD: ${savedRec.exam_sbd}` : `SBD: ${savedRec.sbd_scanned || 'Trống'}`;
+      const idStr = savedRec.exam_sbd ? `SBD: ${savedRec.exam_sbd}` : (savedRec.sbd_scanned ? `SBD quét: ${savedRec.sbd_scanned}` : `Mã đề: ${graded.examCodeUsed}`);
 
       holdSlot.innerHTML = `
         <div class="omr-hold-card">
@@ -507,7 +520,7 @@
             const reGraded = NP.OMR.gradeScannedSheet(out.scanned, s.answer_keys || {}, st, pickedCode);
             out.graded = reGraded;
             out.forcedCodePicked = pickedCode;
-            if (camCfg.requireSbdMatch && !out.studentMatch?.matched) {
+            if (shouldPauseForSbd(out)) {
               showConfirmSbdPause(out, pickedCode);
               return;
             }
@@ -597,10 +610,27 @@
       document.getElementById('btn-sbd-save-anon').onclick = () => pickAndSave(null);
     };
 
+    let lastGuideKey = '';
+    const syncGuideToVideo = (vw, vh) => {
+      if (!vw || !vh || !guideEl) return;
+      const vR = videoEl.getBoundingClientRect();
+      const key = `${vw}x${vh}@${Math.round(vR.width)}x${Math.round(vR.height)}`;
+      if (key === lastGuideKey) return;
+      lastGuideKey = key;
+      const sc = Math.min(vR.width / vw, vR.height / vh);
+      const dispW = vw * sc, dispH = vh * sc;
+      // Khớp khung hướng dẫn A4 (1 : 1.410) nằm trọn 100% bên trong vùng hình thật của cảm biến 4:3!
+      const gH = Math.max(180, Math.min(dispH * 0.90, dispW * 0.92 * 1.410, vR.height - 148));
+      const gW = gH / 1.410;
+      guideEl.style.width = Math.round(gW) + 'px';
+      guideEl.style.height = Math.round(gH) + 'px';
+    };
+
     const tickFrame = async (manual = false) => {
       if (!FS.open || FS.paused || FS.processing || !videoEl.videoWidth) return;
       const vw = videoEl.videoWidth, vh = videoEl.videoHeight;
-      const tScale = Math.min(1, 560 / Math.max(vw, vh));
+      syncGuideToVideo(vw, vh);
+      const tScale = Math.min(1, 720 / Math.max(vw, vh));
       const tw = Math.max(160, Math.round(vw * tScale)), th = Math.max(160, Math.round(vh * tScale));
       if (lastTrackW !== tw || lastTrackH !== th) {
         trackCanvas.width = tw; trackCanvas.height = th;
@@ -710,7 +740,7 @@
           return;
         }
         clearAr();
-        if (camCfg.requireSbdMatch && !out.studentMatch?.matched) {
+        if (shouldPauseForSbd(out)) {
           showConfirmSbdPause(out);
           return;
         }
@@ -720,7 +750,10 @@
         if (camCfg.vibrate) NP.OMR.vibrateFeedback('success');
         showScoreHoldCard(saved);
       } catch (err) {
-        if (manual) NP.toast(err.message, 'error');
+        const msg = String(err?.message || 'Lỗi xử lý ảnh');
+        cPill.className = 'omr-fs-pill warn';
+        cPill.textContent = `Lỗi: ${msg.slice(0, 48)}`;
+        if (manual) NP.toast(msg, 'error');
       } finally {
         FS.processing = false;
       }
@@ -736,17 +769,55 @@
       else e.currentTarget.classList.toggle('on', FS.torchOn);
     };
     ov.querySelector('#fs-hold-toggle').onclick = () => {
-      const cyc = [2, 3, 4, 0];
-      const nxt = cyc[(cyc.indexOf(Number(camCfg.holdSec)) + 1) % cyc.length];
+      const cyc = [1, 1.5, 2, 3, 4, 0];
+      const curIdx = cyc.indexOf(Number(camCfg.holdSec));
+      const nxt = cyc[(curIdx >= 0 ? curIdx + 1 : 1) % cyc.length];
       camCfg.holdSec = nxt; saveCamCfg(camCfg);
-      ov.querySelector('#fs-hold-lbl').textContent = nxt ? `${nxt}s` : 'Chạm';
-      NP.toast(nxt ? `Giữ kết quả ${nxt} giây` : 'Dừng tới khi bấm Tiếp', 'info');
+      const vnTxt = String(nxt).replace('.', ',');
+      ov.querySelector('#fs-hold-lbl').textContent = nxt ? `${vnTxt}s` : 'Chạm';
+      NP.toast(nxt ? `Chuyển phiếu sau ${vnTxt} giây` : 'Dừng hẳn tới khi bấm Tờ tiếp theo', 'info');
+    };
+
+    const lensRow = ov.querySelector('#fs-lens-row');
+    let activeDevId = '';
+    const isInAppWebview = /Zalo|FBAN|FBAV|Instagram|Line/i.test(navigator.userAgent || '');
+    if (isInAppWebview) {
+      NP.toast('Đang mở trong ứng dụng Zalo/FB — hãy mở bằng Safari (iPhone) hoặc Chrome (Android) để camera nét & góc rộng nhất!', 'warn');
+    }
+
+    const startOmrStream = async (devId = '') => {
+      if (FS.timer) { clearInterval(FS.timer); FS.timer = null; }
+      if (FS.stream) { NP.OMR.stopCameraStream(FS.stream, videoEl); FS.stream = null; }
+      FS.torchOn = false;
+      ov.querySelector('#fs-flash')?.classList.remove('on');
+      const cam = await NP.OMR.openRearCamera(videoEl, { width: 1600, height: 1200, deviceId: devId || undefined });
+      FS.stream = cam.stream;
+      activeDevId = cam.deviceId || devId || '';
+      lastGuideKey = '';
+      FS.stabilizer.reset();
+      FS.timer = setInterval(() => tickFrame(false), 110);
+      renderOmrLenses();
+    };
+
+    const renderOmrLenses = async () => {
+      if (!lensRow || !NP.OMR.listRearCameras) return;
+      const cams = await NP.OMR.listRearCameras();
+      if (cams.length <= 1) {
+        lensRow.innerHTML = isInAppWebview ? `<span class="omr-fs-pill warn" style="font-size:10.5px;">Mở bằng Safari/Chrome để nét hơn</span>` : '';
+        return;
+      }
+      const shown = cams.filter((c) => c.kind !== 'macro' && c.kind !== 'tele').slice(0, 4);
+      const list = shown.length >= 2 ? shown : cams.slice(0, 3);
+      lensRow.innerHTML = list.map((c) => `
+        <button type="button" class="omr-fs-lens ${c.deviceId === activeDevId ? 'active' : ''}" data-omr-dev="${NP.esc(c.deviceId)}">${NP.esc(c.shortLabel)}</button>
+      `).join('');
+      lensRow.querySelectorAll('[data-omr-dev]').forEach((b) => {
+        b.onclick = () => startOmrStream(b.dataset.omrDev).catch((err) => NP.toast(err.message, 'warn'));
+      });
     };
 
     try {
-      const cam = await NP.OMR.openRearCamera(videoEl, { width: 1920, height: 1080 });
-      FS.stream = cam.stream;
-      FS.timer = setInterval(() => tickFrame(false), 105);
+      await startOmrStream('');
     } catch (err) {
       closeFullscreenCamera();
       NP.toast(err.message, 'error');

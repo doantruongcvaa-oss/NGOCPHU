@@ -1480,7 +1480,7 @@
     if (navigator.onLine === false) {
       throw new Error('Thiết bị chưa có mạng (Wi-Fi/4G). Hãy bật mạng hoặc lưu vào Hàng đợi chấm sau.');
     }
-    const timeoutMs = Number(opts.timeoutMs) || 75000;
+    const timeoutMs = Number(opts.timeoutMs) || 95000;
     const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
     let timedOut = false;
     let userCancelled = false;
@@ -1539,7 +1539,7 @@
   }
 
   NP.EssayEngine = {
-    version: 'V6.3',
+    version: 'V6.4',
     r2, fmtVn, fmtVn2, roundByStep, scoreToVietnameseWords,
     extractUploadedDocFile,
     processSourceToPageDataUrl,

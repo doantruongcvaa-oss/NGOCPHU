@@ -404,48 +404,96 @@
     try { if (wakeLock) { await wakeLock.release(); wakeLock = null; } } catch (e) {}
   }
 
-  async function pickBestRearDeviceId() {
+  async function listRearCameras() {
     try {
-      if (!navigator.mediaDevices?.enumerateDevices) return null;
+      if (!navigator.mediaDevices?.enumerateDevices) return [];
       const vids = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
-      const scored = vids.map((d) => {
+      const rear = vids.filter((d) => !/front|user|selfie|trước|facetime/i.test(d.label || ''));
+      const list = rear.length ? rear : vids;
+      return list.map((d, idx) => {
         const lb = (d.label || '').toLowerCase();
-        let sc = 0;
+        let sc = 0, shortLabel = `Cam ${idx + 1}`, kind = 'other';
         if (/back|rear|environment|sau/.test(lb)) sc += 60;
-        if (/front|user|selfie|trước|facetime/.test(lb)) sc -= 120;
-        if (/ultra|wide\s*0\.5|0\.5x|macro|tele|depth|tof|infrared/.test(lb)) sc -= 35;
-        if (/main|camera2 0|back camera$|rear camera$|wide(?!.*ultra)/.test(lb)) sc += 25;
-        return { id: d.deviceId, sc };
-      }).sort((a, b) => b.sc - a.sc);
-      return scored[0] && scored[0].sc > 0 ? scored[0].id : null;
-    } catch (e) { return null; }
+        if (/ultra|wide\s*0\.5|0\.5x|0\.6x/.test(lb)) { sc += 5; shortLabel = '0.5x Rộng'; kind = 'ultrawide'; }
+        else if (/tele|2x|3x|5x|periscope/.test(lb)) { sc -= 45; shortLabel = 'Tele'; kind = 'tele'; }
+        else if (/macro|depth|tof|infrared/.test(lb)) { sc -= 55; shortLabel = 'Macro'; kind = 'macro'; }
+        else if (/main|camera2 0|back camera$|rear camera$|wide(?!.*ultra)|triple|dual/.test(lb)) { sc += 30; shortLabel = '1x Chính'; kind = 'main'; }
+        return { deviceId: d.deviceId, label: d.label || shortLabel, shortLabel, kind, score: sc };
+      }).sort((a, b) => b.score - a.score);
+    } catch (e) { return []; }
+  }
+
+  async function pickBestRearDeviceId() {
+    const list = await listRearCameras();
+    const best = list.find((d) => d.score > 0 && d.kind !== 'tele' && d.kind !== 'macro');
+    return best ? best.deviceId : null;
   }
 
   async function openRearCamera(videoEl, opts = {}) {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('Trình duyệt không hỗ trợ Camera (hãy mở bằng Chrome/Safari qua HTTPS).');
-    const w = opts.width || 1920, h = opts.height || 1080, tries = [];
-    if (opts.deviceId) tries.push({ video: { deviceId: { exact: opts.deviceId }, width: { ideal: w }, height: { ideal: h } }, audio: false });
-    else {
-      const best = await pickBestRearDeviceId();
-      if (best) tries.push({ video: { deviceId: { exact: best }, width: { ideal: w }, height: { ideal: h } }, audio: false });
-      tries.push({ video: { facingMode: { exact: 'environment' }, width: { ideal: w }, height: { ideal: h } }, audio: false });
-      tries.push({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
-      tries.push({ video: true, audio: false });
+    // V6.4 Pro: Ưu tiên cảm biến tỉ lệ 4:3 (1600×1200) thay vì 16:9 để KHÔNG bị phần cứng Samsung/iPhone cắt hẹp 25–33% góc nhìn!
+    const w = opts.width || 1600, h = opts.height || 1200;
+    const buildTries = (devId) => {
+      const arr = [];
+      if (devId) {
+        arr.push({ video: { deviceId: { exact: devId }, width: { ideal: w }, height: { ideal: h }, aspectRatio: { ideal: 4 / 3 } }, audio: false });
+        arr.push({ video: { deviceId: { exact: devId }, width: { ideal: w }, height: { ideal: h } }, audio: false });
+        arr.push({ video: { deviceId: { exact: devId } }, audio: false });
+      } else {
+        arr.push({ video: { facingMode: { exact: 'environment' }, width: { ideal: w }, height: { ideal: h }, aspectRatio: { ideal: 4 / 3 } }, audio: false });
+        arr.push({ video: { facingMode: { exact: 'environment' }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false });
+        arr.push({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+        arr.push({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+        arr.push({ video: true, audio: false });
+      }
+      return arr;
+    };
+
+    const tryAcquire = async (tries) => {
+      let st = null, err = null;
+      for (const c of tries) { try { st = await navigator.mediaDevices.getUserMedia(c); if (st) break; } catch (e) { err = e; } }
+      if (!st) throw err || new Error('Không mở được Camera sau.');
+      return st;
+    };
+
+    const initId = opts.deviceId || (await pickBestRearDeviceId()) || '';
+    let stream = await tryAcquire(buildTries(initId));
+    let track = stream.getVideoTracks()[0];
+
+    // V6.4 Hậu kiểm ống kính SAU khi đã cấp quyền (sửa triệt để máy GV mới bị Samsung tự chọn nhầm ống Tele/Macro!)
+    if (!opts.deviceId && track) {
+      try {
+        const curLbl = (track.label || '').toLowerCase();
+        const curId = track.getSettings?.()?.deviceId || '';
+        const isBadLens = /tele|macro|depth|tof|2x|3x|5x/.test(curLbl);
+        const cams = await listRearCameras();
+        const preferred = cams.find((c) => c.kind === 'main') || cams.find((c) => c.kind !== 'tele' && c.kind !== 'macro');
+        if (isBadLens && preferred && preferred.deviceId && preferred.deviceId !== curId) {
+          stream.getTracks().forEach((t) => t.stop());
+          stream = await tryAcquire(buildTries(preferred.deviceId));
+          track = stream.getVideoTracks()[0];
+        }
+      } catch (e) {}
     }
-    let stream = null, lastErr = null;
-    for (const c of tries) { try { stream = await navigator.mediaDevices.getUserMedia(c); if (stream) break; } catch (e) { lastErr = e; } }
-    if (!stream) throw lastErr || new Error('Không mở được Camera sau.');
-    const track = stream.getVideoTracks()[0];
+
     if (track?.getCapabilities) {
-      try { const caps = track.getCapabilities(); if (caps.focusMode?.includes('continuous')) await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) {}
+      try {
+        const caps = track.getCapabilities();
+        const adv = [];
+        if (caps.focusMode?.includes('continuous')) adv.push({ focusMode: 'continuous' });
+        // Ép về góc rộng nhỏ nhất (zoom = min) để giáo viên không phải đưa máy lên quá cao!
+        if (caps.zoom && typeof caps.zoom.min === 'number') adv.push({ zoom: caps.zoom.min });
+        if (adv.length) await track.applyConstraints({ advanced: adv });
+      } catch (e) {}
     }
+
     if (videoEl) {
       videoEl.setAttribute('playsinline', 'true'); videoEl.setAttribute('autoplay', 'true');
       videoEl.muted = true; videoEl.srcObject = stream;
       await videoEl.play().catch(() => {});
     }
     await acquireWakeLock();
-    return { stream, track };
+    return { stream, track, deviceId: track?.getSettings?.()?.deviceId || initId };
   }
 
   function stopCameraStream(stream, videoEl) {
@@ -575,7 +623,7 @@
     }
 
     const vis = new Uint8Array(bw * bh), q = new Int32Array(bw * bh);
-    const minA = Math.max(12, Math.round(w * h * 0.000032)), maxA = Math.max(3200, Math.round(w * h * 0.011));
+    const minA = Math.max(8, Math.round(w * h * 0.000022)), maxA = Math.max(3600, Math.round(w * h * 0.013));
     const inSet = INWARD_DIRS[cornerTag] || INWARD_DIRS.tl;
     const cands = [];
 
@@ -597,7 +645,7 @@
         }
         if (area < minA || area > maxA) continue;
         const bW = mxX - mnX + 1, bH = mxY - mnY + 1;
-        if (bW < 4 || bH < 4 || mnX <= 0 || mnY <= 0 || mxX >= bw - 1 || mxY >= bh - 1) continue;
+        if (bW < 3 || bH < 3 || mnX <= 0 || mnY <= 0 || mxX >= bw - 1 || mxY >= bh - 1) continue;
         const asp = bW / bH, fill = area / (bW * bH);
         if (asp < 0.62 || asp > 1.60 || fill < 0.50) continue;
 
@@ -683,7 +731,7 @@
   }
 
   function findBestQuad(tlL, trL, blL, brL, rawGray, rawInteg, w, h) {
-    const minW = w * 0.28, minH = h * 0.34;
+    const minW = w * 0.24, minH = h * 0.30;
     let best4 = null;
 
     if (tlL.length && trL.length && blL.length && brL.length) {
@@ -707,12 +755,12 @@
 
               const avgW = (topW + botW) * 0.5, avgH = (leftH + rightH) * 0.5, asp = avgH / Math.max(1, avgW);
               const areaFrac = (avgW * avgH) / (w * h);
-              if (asp < 1.12 || asp > 1.70 || areaFrac < 0.12) continue;
+              if (asp < 1.10 || asp > 1.72 || areaFrac < 0.09) continue;
 
               // Bức tường kích thước ô góc ngoài (14.25pt -> ratio 0.0271*avgW) vs mốc nội bộ 8.25pt (0.0157*avgW)
               const mnS = Math.min(tl.size, tr.size, bl.size, br.size), mxS = Math.max(tl.size, tr.size, bl.size, br.size);
               if (mxS / Math.max(1, mnS) > 1.50) continue;
-              if (mnS < avgW * 0.020) continue;
+              if (mnS < avgW * 0.0185) continue;
 
               if (!verifyQuadInteriorIsBrightPaper(rawInteg, w, h, tl, tr, bl, br)) continue;
 
@@ -768,9 +816,9 @@
             if (tr.x - tl.x < minW || bl.y - tl.y < minH) continue;
             const avgW = (Math.hypot(tr.x - tl.x, tr.y - tl.y) + Math.hypot(br.x - bl.x, br.y - bl.y)) * 0.5;
             const avgH = (Math.hypot(bl.x - tl.x, bl.y - tl.y) + Math.hypot(br.x - tr.x, br.y - tr.y)) * 0.5;
-            if (mnS < avgW * 0.020) continue;
+            if (mnS < avgW * 0.0185) continue;
             const asp = avgH / Math.max(1, avgW), areaFrac = (avgW * avgH) / (w * h);
-            if (asp < 1.12 || asp > 1.70 || areaFrac < 0.14) continue;
+            if (asp < 1.10 || asp > 1.72 || areaFrac < 0.10) continue;
             if (!verifyQuadInteriorIsBrightPaper(rawInteg, w, h, tl, tr, bl, br)) continue;
 
             const expS = avgW * (14.25 / 526.25);
@@ -2003,8 +2051,8 @@
   }
 
   NP.OMR = {
-    version: 'V5.6', calcMaxScores, measureCanvasSharpness, WARP_W, WARP_H, SCALE, ImageVault,
-    openRearCamera, stopCameraStream, toggleTorch, unlockAudio, playBeep, vibrateFeedback,
+    version: 'V6.4', calcMaxScores, measureCanvasSharpness, WARP_W, WARP_H, SCALE, ImageVault,
+    listRearCameras, openRearCamera, stopCameraStream, toggleTorch, unlockAudio, playBeep, vibrateFeedback,
     acquireWakeLock, releaseWakeLock, getSensitivityProfile, createCornerStabilizer,
     detectFourCorners, warpSheetToCanonical, readAllFields, matchStudentBySbd,
     gradeScannedSheet, renderAnnotatedSheet, buildFallbackSummarySheetDataUrl, processCanvas

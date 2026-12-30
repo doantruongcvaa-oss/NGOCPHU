@@ -26,8 +26,8 @@
   }
 
   const ensureSheet = () => loadScriptOnce('omr-sheet-cv1239.js?v=5.1', () => !!NP.CV1239);
-  const ensureEngine = () => loadScriptOnce('omr-engine.js?v=5.6', () => !!NP.OMR);
-  const ensureCamExp = () => loadScriptOnce('omr-cam-export.js?v=5.6', () => !!NP.OMR_CAM);
+  const ensureEngine = () => loadScriptOnce('omr-engine.js?v=6.4', () => !!NP.OMR);
+  const ensureCamExp = () => loadScriptOnce('omr-cam-export.js?v=6.4', () => !!NP.OMR_CAM);
 
   const OMR_UI = {
     view: 'list', // 'list' | 'hub' | 'keys' | 'camera' | 'results' | 'stats' | 'config'
@@ -114,7 +114,10 @@
 
       /* Camera toàn màn hình 100dvh & Thẻ giữ kết quả chép điểm */
       .omr-fs-ov { position:fixed; inset:0; z-index:420; background:#030712; display:flex; flex-direction:column; overflow:hidden; user-select:none; -webkit-user-select:none; }
-      .omr-fs-vid { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; background:#000; }
+      .omr-fs-vid { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#000; }
+      .omr-fs-lens-row { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+      .omr-fs-lens { padding:3px 9px; border-radius:999px; border:1px solid rgba(255,255,255,0.34); background:rgba(15,23,42,0.75); color:#E2E8F0; font-size:11px; font-weight:800; cursor:pointer; }
+      .omr-fs-lens.active { background:#FACC15; color:#0F172A; border-color:#FACC15; }
       .omr-fs-hud { position:relative; z-index:10; padding:max(10px, env(safe-area-inset-top)) 12px 8px; background:linear-gradient(180deg, rgba(3,7,18,0.88) 0%, rgba(3,7,18,0) 100%); display:flex; flex-direction:column; gap:6px; }
       .omr-fs-top { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap; }
       .omr-fs-pill { display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:999px; background:rgba(15,23,42,0.82); border:1px solid rgba(255,255,255,0.22); color:#fff; font-size:11.8px; font-weight:800; }
@@ -863,6 +866,8 @@
       bindCommandBar(el);
       const sb = document.getElementById('btn-omr-sync-off');
       if (sb && OMR_UI.curSession) sb.onclick = () => syncSessionOfflineNow(OMR_UI.curSession.id);
+      if (window.NP_V35?.scrollToTopInstant) window.NP_V35.scrollToTopInstant();
+      else { try { window.scrollTo(0, 0); } catch (e) {} }
       if (window.NP_V35?.applyAll) window.NP_V35.applyAll();
     };
     if (!OMR_UI.curSession || OMR_UI.view === 'list') { renderSessionList(el); bindPost(); return; }
@@ -1411,7 +1416,7 @@
           <div class="omr-act-ico c1">${NP.icon('camera', 'ico-lg')}</div>
           <div style="flex:1; min-width:0;">
             <div style="font-size:15px; font-weight:900; color:var(--text-main);">Quét phiếu tự động (Toàn màn hình)</div>
-            <div style="font-size:12px; color:var(--text-sub);">4 khóa chống điểm ảo • Giữ điểm ${c.holdSec ? c.holdSec + ' giây' : 'tới khi chạm'} để chép lên giấy • Đèn Flash</div>
+            <div style="font-size:12px; color:var(--text-sub);">4 khóa chống điểm ảo • Giữ điểm ${c.holdSec ? String(c.holdSec).replace('.', ',') + ' giây' : 'tới khi chạm'} để chép lên giấy • Đèn Flash</div>
           </div>
           <span style="color:var(--primary);">${NP.icon('arrowRight', 'ico-sm')}</span>
         </button>
@@ -1456,10 +1461,12 @@
             <div class="form-group">
               <label class="form-label">Giữ màn hình chép điểm lên giấy</label>
               <select id="cc-hold" class="form-control">
-                <option value="2" ${c.holdSec == 2 ? 'selected' : ''}>2 giây (Chấm nhanh)</option>
-                <option value="3" ${c.holdSec == 3 ? 'selected' : ''}>3 giây (Khuyên dùng)</option>
-                <option value="4" ${c.holdSec == 4 ? 'selected' : ''}>4 giây (Thong thả ghi điểm)</option>
-                <option value="0" ${c.holdSec == 0 ? 'selected' : ''}>Dừng hẳn tới khi bấm Tiếp</option>
+                <option value="1" ${Number(c.holdSec) === 1 ? 'selected' : ''}>1 giây (Siêu tốc)</option>
+                <option value="1.5" ${Number(c.holdSec) === 1.5 ? 'selected' : ''}>1,5 giây (Mặc định • Nhanh &amp; Rõ)</option>
+                <option value="2" ${Number(c.holdSec) === 2 ? 'selected' : ''}>2 giây (Nhịp vừa)</option>
+                <option value="3" ${Number(c.holdSec) === 3 ? 'selected' : ''}>3 giây (Chậm rãi)</option>
+                <option value="4" ${Number(c.holdSec) === 4 ? 'selected' : ''}>4 giây (Thong thả ghi điểm)</option>
+                <option value="0" ${Number(c.holdSec) === 0 ? 'selected' : ''}>Dừng hẳn tới khi bấm Tiếp</option>
               </select>
             </div>
           </div>
@@ -1478,7 +1485,7 @@
             </div>
           </div>
           <div class="form-grid-2">
-            <label class="switch-row"><span><strong>Khóa SBD</strong> (Thiếu SBD dừng hỏi tên 1 chạm)</span><input type="checkbox" id="cc-req-sbd" ${c.requireSbdMatch ? 'checked' : ''} /></label>
+            <label class="switch-row"><span><strong>Khớp danh sách lớp</strong> (Bật: thiếu SBD dừng hỏi tên • Tắt hoặc chưa nạp lớp: chấm tự do toàn quốc, vẫn lấy đủ điểm &amp; xuất PDF)</span><input type="checkbox" id="cc-req-sbd" ${c.requireSbdMatch ? 'checked' : ''} /></label>
             <label class="switch-row"><span><strong>Tự ghi đè</strong> khi quét lại cùng 1 học sinh</span><input type="checkbox" id="cc-over" ${c.overwriteDuplicate ? 'checked' : ''} /></label>
             <label class="switch-row"><span><strong>Tiếng bíp xác nhận</strong> (3 âm phân biệt)</span><input type="checkbox" id="cc-beep" ${c.beep ? 'checked' : ''} /></label>
             <label class="switch-row"><span><strong>Rung phản hồi</strong> trên điện thoại</span><input type="checkbox" id="cc-vib" ${c.vibrate ? 'checked' : ''} /></label>
@@ -2461,6 +2468,7 @@
   NP.Modules.omr = {
     render, openOmrCommandCenter, launchPinnedScanner, quickLaunchCameraNow, switchSubView,
     syncSessionOfflineNow, getPinnedSession,
+    getCurrentView: () => OMR_UI.view || 'list',
     getCurrentSession: () => OMR_UI.curSession || null,
     getCurrentResults: () => OMR_UI.results || [],
     getScaleInfo: () => getSessionScaleInfo(OMR_UI.curSession, OMR_UI.results)

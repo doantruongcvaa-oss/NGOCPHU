@@ -1,6 +1,6 @@
 {
-  "version": "V6.3",
-  "build": 630,
+  "version": "V6.4",
+  "build": 640,
   "released_at": "2026-12-30",
-  "notes": "V6.3 Pro (Giai đoạn 3 Chấm Ngữ văn): Tự động nhận diện khung tờ giấy thi; điền điểm mực đỏ bằng số, bằng chữ & từng câu trực tiếp vào đúng ô giấy thi Trang 1; đặt nhãn mực đỏ bám sát lề chữ viết (bỏ qua cột gạch chéo Trang 2/4); hiện nhãn tiếp nối trên mọi trang & kéo thả trực tiếp vị trí mực đỏ trước khi xuất PDF"
+  "notes": "V6.4 Pro: (1) Sửa triệt để Camera OMR trên mọi máy Samsung/iPhone của GV (cảm biến rộng 4:3 + object-fit:contain + tự chọn đúng ống kính 1x + nút đổi 0.5x/1x + nâng trackCanvas 720px + không nuốt lỗi); (2) Tối ưu AI 3.5 Flash Chuyên sâu Ngữ văn (thinkingBudget 1024 + timeout 150s + sửa tràn chữ 3 nút chụp)"
 }

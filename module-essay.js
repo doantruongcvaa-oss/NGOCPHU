@@ -1043,14 +1043,18 @@
       EUI.gradeAbortCtrl = ctrl;
 
       bGrade.disabled = true;
+      const chosenMdl = EUI.gradeModelOverride || (EUI.aiCfg?.ai_model === 'gemini-2.5-flash' ? 'gemini-3.5-flash-lite' : (EUI.aiCfg?.ai_model || 'gemini-3.5-flash-lite'));
+      const isDeepMdl = /flash(?!-lite)|pro/i.test(chosenMdl);
+      const maxWaitSec = isDeepMdl ? 150 : 85;
       const t0 = Date.now();
       let stepLabel = 'Bước 1/4: Đang tối ưu dung lượng ảnh gửi nhanh...';
       let pct = 18;
       const paintProg = () => {
         if (!slot) return;
         const sec = Math.floor((Date.now() - t0) / 1000);
-        if (sec >= 4 && pct < 55) { stepLabel = 'Bước 2/4: AI đang đọc chữ viết tay từng trang...'; pct = 55; }
-        if (sec >= 12 && pct < 82) { stepLabel = 'Bước 3/4: Đang đối chiếu dàn ý chấm mở & tính điểm...'; pct = 82; }
+        if (sec >= 4 && pct < 52) { stepLabel = 'Bước 2/4: AI đang đọc chữ viết tay từng trang...'; pct = 52; }
+        if (sec >= 14 && pct < 78) { stepLabel = 'Bước 3/4: Đang đối chiếu dàn ý chấm mở & kiểm định lỗi...'; pct = 78; }
+        if (sec >= 38 && pct < 90) { stepLabel = 'Bước 3/4: Mô hình Chuyên sâu đang hoàn thiện nhận xét Thông tư 22...'; pct = 90; }
         slot.innerHTML = `
           <div class="v61-prog-box">
             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;">
@@ -1058,7 +1062,7 @@
               <button type="button" class="btn btn-outline btn-sm" id="btn-v61-abort-ai" style="color:#DC2626; border-color:#FCA5A5; padding:3px 10px; font-size:11.5px;">Hủy chấm</button>
             </div>
             <div class="v61-prog-track"><div class="v61-prog-fill" style="width:${pct}%;"></div></div>
-            <div style="font-size:11.5px; color:var(--text-sub); margin-top:5px;">Đang gửi ${pages.length} trang tới <code>${NP.esc(EUI.gradeModelOverride || EUI.aiCfg?.ai_model || 'gemini-3.5-flash-lite')}</code> • Tự ngắt an toàn sau 75s nếu mạng treo.</div>
+            <div style="font-size:11.5px; color:var(--text-sub); margin-top:5px;">Đang gửi ${pages.length} trang tới <code>${NP.esc(chosenMdl)}</code> • Tự ngắt an toàn sau ${maxWaitSec}s nếu mạng treo.</div>
           </div>`;
         const ab = document.getElementById('btn-v61-abort-ai');
         if (ab) ab.onclick = () => { if (ctrl) ctrl.abort(); };
@@ -1376,7 +1380,7 @@
       gradingStyle: s.grading_style || 'open',
       roundingStep: Number(s.rounding_step) || 0.25,
       pageImages: aiPages
-    }, { timeoutMs: 75000, signal: opts.signal });
+    }, { timeoutMs: (/flash(?!-lite)|pro/i.test(effCfg.ai_model || '') ? 150000 : 85000), signal: opts.signal });
 
     if (typeof opts.onStage === 'function') opts.onStage('Bước 4/4: Đang khớp danh bạ lớp & dựng bài chấm...', 94);
 
@@ -2061,7 +2065,7 @@
   }
 
   NP.Modules.essay = {
-    version: 'V6.3',
+    version: 'V6.4',
     render,
     switchSubView,
     openAiSettingsModal,
