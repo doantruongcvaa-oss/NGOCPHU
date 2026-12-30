@@ -1,6 +1,6 @@
 {
-  "version": "V6.5",
-  "build": 650,
+  "version": "V6.5.1",
+  "build": 651,
   "released_at": "2026-12-30",
-  "notes": "V6.5 Pro — Bộ đọc Đáp án OMR Đa Tầng Toàn Diện: Chuẩn hóa lưới 2D cho Excel/Word có ô gộp (gridSpan + vMerge + TextBox) & PDF hình học theo tọa độ (x,y); hỗ trợ cả bảng dọc, bảng ngang 2 tầng Đúng-Sai và tự bỏ qua Tự luận; tích hợp AI Vision dự phòng đọc PDF scan & ảnh chụp Zalo + Cổng soi nhanh từng mã đề trước khi lưu"
+  "notes": "V6.5.1 Khẩn cấp: Khôi phục đầy đủ 100% mô-đun Chấm phiếu Camera OMR (58 hàm lõi + 11 hàm đọc Đáp án Đa Tầng PDF/Word/Excel/AI mới nhất)"
 }
