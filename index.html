@@ -25,8 +25,13 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/mhchem.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 
-  <!-- Supabase JS v2 -->
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Supabase JS v2 (có CDN dự phòng khi mạng 4G chập chờn) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" onerror="window.__NP_SB_CDN1_ERR__=1"></script>
+  <script>
+    if (!window.supabase && navigator.onLine !== false) {
+      document.write('<scr' + 'ipt src="https://unpkg.com/@supabase/supabase-js@2"><\/scr' + 'ipt>');
+    }
+  </script>
 
   <!-- SheetJS, JSZip & QRCode -->
   <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -101,21 +106,24 @@
 
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('./sw.js?v=5.1', { scope: './' }).catch(function () {});
+          navigator.serviceWorker.register('./sw.js?v=5.5.2', { scope: './' }).catch(function () {});
         });
       }
 
       setTimeout(function () {
         var loader = document.querySelector('#app .initial-loader');
         if (!loader) return;
-        if (window.NP && typeof window.NP.init === 'function' && !window.__NP_RETRY_INIT__) {
+        if (window.NP && typeof window.NP.init === 'function' && !window.__NP_INIT_STARTED__ && !window.__NP_RETRY_INIT__) {
           window.__NP_RETRY_INIT__ = true;
           try { window.NP.init(); } catch (err) { window.__NP_ERRORS__.push(err.message); }
         }
         setTimeout(function () {
           var still = document.querySelector('#app .initial-loader');
           if (!still) return;
-          var errMsg = window.__NP_BOOT_ERR__ || (window.__NP_ERRORS__ && window.__NP_ERRORS__[0]) || 'Kết nối máy chủ quá lâu hoặc mạng đang yếu.';
+          var rawErr = window.__NP_BOOT_ERR__ || (window.__NP_ERRORS__ && window.__NP_ERRORS__[0]) || '';
+          var errMsg = (navigator.onLine === false)
+            ? 'Thiết bị chưa bật kết nối mạng (Wi-Fi/4G). Nếu đã đăng nhập trước đó, hãy bấm Thử lại để mở chế độ Ngoại tuyến.'
+            : (rawErr || 'Kết nối máy chủ quá lâu hoặc mạng 4G đang yếu.');
           still.innerHTML =
             '<div class="card" style="max-width:460px; width:100%; text-align:left;">' +
               '<div class="card-header"><strong style="color:var(--danger);">Khởi động chậm hoặc gặp lỗi</strong></div>' +
@@ -132,8 +140,8 @@
             try { localStorage.removeItem('np_exam_session_v1'); } catch (e) {}
             location.href = location.pathname + '?r=' + Date.now();
           };
-        }, 3500);
-      }, 4500);
+        }, 4000);
+      }, 6500);
     })();
   </script>
 
@@ -145,7 +153,7 @@
       APP_NAME: 'NGỌC PHÚ PHYSICS',
       APP_BRAND_EN: 'NGỌC PHÚ PHYSICS',
       APP_SYSTEM_TITLE: 'Hệ thống khảo thí trực tuyến',
-      APP_VERSION: 'V5.5.1',
+      APP_VERSION: 'V5.5.2',
       APP_TAGLINE: 'Kiểm tra trực tuyến • Đảo đề • Chấm phiếu Camera',
       SCHOOL_NAME: 'TRƯỜNG THPT CHU VĂN AN A',
       DEPARTMENT_NAME: 'SỞ GD&ĐT ĐỒNG NAI',
@@ -155,7 +163,7 @@
         phone: '0979545416',
         phoneDisplay: '0979 545 416',
         year: '2026',
-        version: 'V5.5.1 Pro'
+        version: 'V5.5.2 Pro'
       },
       SUPABASE_URL: 'https://vjvrjcvqbgjpotonxmme.supabase.co',
       SUPABASE_KEY: 'sb_publishable_jkvq7p5aNlCCnulZcTVUag_n5XepalB',
@@ -200,6 +208,42 @@
       ]
     };
 
+    window.NP.ensureSupabaseClient = function () {
+      if (window.NP.sb) return Promise.resolve(window.NP.sb);
+      var build = function () {
+        if (window.supabase && typeof window.supabase.createClient === 'function') {
+          window.NP.sb = window.supabase.createClient(
+            window.NP.CONFIG.SUPABASE_URL,
+            window.NP.CONFIG.SUPABASE_KEY,
+            { auth: { persistSession: false, autoRefreshToken: false } }
+          );
+          window.__NP_BOOT_ERR__ = '';
+          return window.NP.sb;
+        }
+        return null;
+      };
+      var ready = build();
+      if (ready) return Promise.resolve(ready);
+      if (navigator.onLine === false) return Promise.resolve(null);
+      if (window.NP._sbLoadP) return window.NP._sbLoadP;
+      window.NP._sbLoadP = new Promise(function (resolve) {
+        var urls = [
+          'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
+          'https://unpkg.com/@supabase/supabase-js@2'
+        ];
+        var tryIdx = function (k) {
+          if (k >= urls.length) { window.NP._sbLoadP = null; return resolve(null); }
+          var s = document.createElement('script');
+          s.src = urls[k];
+          s.onload = function () { var c = build(); if (c) { window.NP._sbLoadP = null; resolve(c); } else tryIdx(k + 1); };
+          s.onerror = function () { tryIdx(k + 1); };
+          document.head.appendChild(s);
+        };
+        tryIdx(0);
+      });
+      return window.NP._sbLoadP;
+    };
+
     if (window.supabase && typeof window.supabase.createClient === 'function') {
       window.NP.sb = window.supabase.createClient(
         window.NP.CONFIG.SUPABASE_URL,
@@ -208,7 +252,9 @@
       );
     } else {
       window.NP.sb = null;
-      window.__NP_BOOT_ERR__ = 'Không tải được thư viện Supabase. Vui lòng kiểm tra mạng.';
+      if (navigator.onLine !== false) {
+        window.__NP_BOOT_ERR__ = 'Không tải được thư viện kết nối máy chủ. Vui lòng kiểm tra Wi-Fi/4G và bấm Thử lại.';
+      }
     }
 
     window.NP.Modules = window.NP.Modules || {};
@@ -217,20 +263,62 @@
     // Ngăn việc v35-export-work.js & v35-excel-analytics.js bọc lồng NP.rpc lặp vô hạn
     (function () {
       var _rpcSeq = 0;
+      var isRawNetMsg = function (msg) {
+        return /failed to fetch|networkerror|load failed|network request failed|fetch failed|the internet connection appears to be offline|err_internet_disconnected|err_name_not_resolved/i.test(String(msg || ''));
+      };
+      var makeNetErr = function (msg) {
+        var err = new Error(msg);
+        err.isNetworkError = true;
+        return err;
+      };
       var baseRpc = async function (fnName, params = {}, timeoutMs = 15000) {
-        if (!window.NP.sb) throw new Error('Chưa kết nối được máy chủ. Vui lòng kiểm tra mạng.');
+        if (navigator.onLine === false) {
+          throw makeNetErr('Thiết bị chưa kết nối mạng (Wi-Fi/4G). Vui lòng bật mạng để đồng bộ hoặc đăng nhập.');
+        }
+        if (!window.NP.sb && typeof window.NP.ensureSupabaseClient === 'function') {
+          await window.NP.ensureSupabaseClient();
+        }
+        if (!window.NP.sb) {
+          throw makeNetErr('Chưa kết nối được máy chủ (mạng Wi-Fi/4G đang yếu hoặc bị gián đoạn). Vui lòng kiểm tra mạng rồi thử lại.');
+        }
         var reqId = ++_rpcSeq;
         try { if (typeof window.NP._onRpcStart === 'function') window.NP._onRpcStart(reqId, fnName, params); } catch (e) {}
         try {
-          const timer = new Promise((_, reject) =>
-            setTimeout(() => reject(new Error('Máy chủ phản hồi quá lâu, vui lòng thử lại.')), timeoutMs)
-          );
-          const { data, error } = await Promise.race([
-            window.NP.sb.rpc(fnName, params),
-            timer
-          ]);
-          if (error) throw new Error(error.message || 'Lỗi kết nối máy chủ.');
-          return data;
+          var execOnce = async function () {
+            const timer = new Promise((_, reject) =>
+              setTimeout(() => reject(makeNetErr('Máy chủ phản hồi quá lâu (mạng đang yếu). Vui lòng thử lại.')), timeoutMs)
+            );
+            const { data, error } = await Promise.race([
+              window.NP.sb.rpc(fnName, params),
+              timer
+            ]);
+            if (error) {
+              if (isRawNetMsg(error.message)) {
+                throw makeNetErr('Thiết bị chưa kết nối mạng (Wi-Fi/4G) hoặc kết nối máy chủ bị gián đoạn. Vui lòng kiểm tra mạng rồi thử lại.');
+              }
+              throw new Error(error.message || 'Lỗi kết nối máy chủ.');
+            }
+            return data;
+          };
+          try {
+            return await execOnce();
+          } catch (firstErr) {
+            if (isRawNetMsg(firstErr && firstErr.message)) {
+              firstErr = makeNetErr('Thiết bị chưa kết nối mạng (Wi-Fi/4G) hoặc kết nối máy chủ bị gián đoạn. Vui lòng kiểm tra mạng rồi thử lại.');
+            }
+            var canRetry = (firstErr && firstErr.isNetworkError) && navigator.onLine !== false &&
+              (fnName === 'rpc_login' || fnName === 'rpc_get_session' || fnName.indexOf('list') >= 0 || fnName.indexOf('get') >= 0);
+            if (canRetry) {
+              await new Promise(function (r) { setTimeout(r, 650); });
+              return await execOnce();
+            }
+            throw firstErr;
+          }
+        } catch (err) {
+          if (isRawNetMsg(err && err.message)) {
+            throw makeNetErr('Thiết bị chưa kết nối mạng (Wi-Fi/4G) hoặc kết nối máy chủ bị gián đoạn. Vui lòng kiểm tra mạng rồi thử lại.');
+          }
+          throw err;
         } finally {
           try { if (typeof window.NP._onRpcEnd === 'function') window.NP._onRpcEnd(reqId, fnName); } catch (e) {}
         }
@@ -653,8 +741,8 @@
   </script>
 
   <!-- ĐỒNG BỘ MÔ-ĐUN v5.1 Pro (NẠP NHANH DEFER + CACHE-FIRST OFFLINE 100%) -->
-  <script defer src="app-core.js?v=5.5.1" onerror="window.__NP_ERRORS__.push('Không tải được app-core.js.')"></script>
-  <script defer src="v35-ui.js?v=5.5.1"></script>
+  <script defer src="app-core.js?v=5.5.2" onerror="window.__NP_ERRORS__.push('Không tải được app-core.js.')"></script>
+  <script defer src="v35-ui.js?v=5.5.2"></script>
   <script defer src="roster-hybrid.js?v=5.1" onerror="this.dataset.pending='1'"></script>
   <script defer src="docx-parser.js?v=5.1" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-exams.js?v=5.3" onerror="this.dataset.pending='1'"></script>
@@ -664,7 +752,7 @@
   <script defer src="module-shuffler.js?v=5.1" onerror="this.dataset.pending='1'"></script>
   <script defer src="omr-engine.js?v=5.2" onerror="this.dataset.pending='1'"></script>
   <script defer src="omr-cam-export.js?v=5.2" onerror="this.dataset.pending='1'"></script>
-  <script defer src="module-omr.js?v=5.5" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-omr.js?v=5.5.2" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-gradebook.js?v=5.5" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-student-hub.js?v=5.5" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-drive-vault.js?v=5.5.1" onerror="this.dataset.pending='1'"></script>

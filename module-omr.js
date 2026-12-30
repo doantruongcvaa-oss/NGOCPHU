@@ -267,26 +267,86 @@
     return 'Tự động (SBD 8 số & 8 số cuối vnEdu)';
   }
 
+  function getSessionsCacheKey() {
+    return 'np_omr_sessions_cache_v552_' + (NP.state?.session?.user?.id || 'default');
+  }
+  function getResultsCacheKey(sessionId) {
+    return 'np_omr_results_cache_v552_' + String(sessionId || 'x');
+  }
+  function saveSessionsCache(list) {
+    try {
+      if (!Array.isArray(list)) return;
+      localStorage.setItem(getSessionsCacheKey(), JSON.stringify({ ts: Date.now(), sessions: list }));
+    } catch (e) {}
+  }
+  function loadSessionsCache() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(getSessionsCacheKey()) || 'null');
+      return Array.isArray(raw?.sessions) ? raw.sessions : [];
+    } catch (e) { return []; }
+  }
+  function saveResultsCache(sessionId, list) {
+    try {
+      if (!sessionId || !Array.isArray(list)) return;
+      const slim = list.map((r) => {
+        const c = Object.assign({}, r);
+        if (c.image_url && String(c.image_url).startsWith('data:')) c.image_url = '';
+        if (c.name_crop_url && String(c.name_crop_url).startsWith('data:')) c.name_crop_url = '';
+        return c;
+      });
+      localStorage.setItem(getResultsCacheKey(sessionId), JSON.stringify({ ts: Date.now(), results: slim }));
+    } catch (e) {}
+  }
+  function loadResultsCache(sessionId) {
+    try {
+      const raw = JSON.parse(localStorage.getItem(getResultsCacheKey(sessionId)) || 'null');
+      return Array.isArray(raw?.results) ? raw.results : [];
+    } catch (e) { return []; }
+  }
+
   async function loadSessions() {
-    const res = await NP.rpc('rpc_omr_list_sessions', { p_token: NP.state.session.token });
-    OMR_UI.sessions = res.sessions || [];
+    if (navigator.onLine !== false && NP.sb && !NP.state?.isOfflineMode) {
+      try {
+        const res = await NP.rpc('rpc_omr_list_sessions', { p_token: NP.state.session.token }, 10000);
+        OMR_UI.sessions = res.sessions || [];
+        saveSessionsCache(OMR_UI.sessions);
+        return OMR_UI.sessions;
+      } catch (e) {
+        const cached = loadSessionsCache();
+        if (cached.length) {
+          OMR_UI.sessions = cached;
+          return OMR_UI.sessions;
+        }
+        throw e;
+      }
+    }
+    const cached = loadSessionsCache();
+    OMR_UI.sessions = cached;
+    return OMR_UI.sessions;
   }
 
   async function loadResults(sessionId) {
     let cloudList = [];
-    try {
-      const res = await NP.rpc('rpc_omr_get_results', {
-        p_token: NP.state.session.token,
-        p_session_id: sessionId
-      }, 9000);
-      cloudList = res.results || [];
-    } catch (e) {
-      cloudList = (OMR_UI.results || []).filter((r) => !r._offline && r.session_id === sessionId);
+    if (navigator.onLine !== false && NP.sb && !NP.state?.isOfflineMode) {
+      try {
+        const res = await NP.rpc('rpc_omr_get_results', {
+          p_token: NP.state.session.token,
+          p_session_id: sessionId
+        }, 9000);
+        cloudList = res.results || [];
+        saveResultsCache(sessionId, cloudList);
+      } catch (e) {
+        const curMem = (OMR_UI.results || []).filter((r) => !r._offline && r.session_id === sessionId);
+        cloudList = curMem.length ? curMem : loadResultsCache(sessionId);
+      }
+    } else {
+      const curMem = (OMR_UI.results || []).filter((r) => !r._offline && r.session_id === sessionId);
+      cloudList = curMem.length ? curMem : loadResultsCache(sessionId);
     }
     const offList = NP.OMR_CAM?.loadOfflineResults ? NP.OMR_CAM.loadOfflineResults(sessionId) : [];
     const seen = new Set(cloudList.map((x) => x.id));
     OMR_UI.results = [...offList.filter((x) => !seen.has(x.id)), ...cloudList];
-    if (NP.OMR?.ImageVault?.pruneExpiredCloudImages && OMR_UI.results.length) {
+    if (navigator.onLine !== false && NP.OMR?.ImageVault?.pruneExpiredCloudImages && OMR_UI.results.length) {
       NP.OMR.ImageVault.pruneExpiredCloudImages(sessionId, OMR_UI.results, 7).catch(() => {});
     }
     return OMR_UI.results;
@@ -656,6 +716,7 @@
           p_payload: { id: s.id, title: s.title, answer_keys: nextKeys }
         });
         s.answer_keys = nextKeys;
+        saveSessionsCache(OMR_UI.sessions);
         OMR_UI.activeKeyCode = Object.keys(nextKeys).sort()[0] || '';
         NP.closeModal();
         NP.toast(`Đã nạp & lưu thành công ${Object.keys(parsedKeys).length} mã đề!`, 'success');
@@ -768,7 +829,8 @@
     container.innerHTML = `<div class="card"><div class="empty-state"><div class="spinner-ring" style="margin:0 auto 10px;"></div><p>Đang khởi động Chấm phiếu Camera OMR v4.0...</p></div></div>`;
 
     try {
-      await Promise.all([ensureSheet(), ensureEngine(), ensureCamExp(), loadSessions()]);
+      await Promise.all([ensureSheet(), ensureEngine(), ensureCamExp()]);
+      await loadSessions().catch((e) => { if (!OMR_UI.sessions.length && navigator.onLine !== false) throw e; });
       OMR_UI.camCfg = NP.OMR_CAM.loadCamCfg();
       if (NP.Roster?.syncFromCloud) NP.Roster.syncFromCloud(false).catch(() => {});
       if (OMR_UI.curSession) {
@@ -1154,8 +1216,9 @@
     if (!s) return false;
     try {
       await NP.rpc('rpc_omr_save_session', { p_token: NP.state.session.token, p_payload: { id: s.id, title: s.title, answer_keys: s.answer_keys } });
+      saveSessionsCache(OMR_UI.sessions);
       setKeysDirty(false);
-      if (!silent) NP.toast('Đã lưu bảng đáp án lên máy chủ!', 'success');
+      if (!silent) NP.toast('Đã lưu bảng đáp án lên máy chủ & bộ đệm Offline!', 'success');
       return true;
     } catch (err) { NP.toast(err.message, 'error'); return false; }
   }
@@ -2271,7 +2334,7 @@
       };
       try {
         await NP.rpc('rpc_omr_save_session', { p_token: NP.state.session.token, p_payload: payload });
-        Object.assign(s, payload); NP.toast('Đã lưu cấu hình kỳ chấm phiếu!', 'success'); OMR_UI.view = 'hub'; renderCurrentView();
+        Object.assign(s, payload); saveSessionsCache(OMR_UI.sessions); NP.toast('Đã lưu cấu hình kỳ chấm phiếu!', 'success'); OMR_UI.view = 'hub'; renderCurrentView();
       } catch (err) { NP.toast(err.message, 'error'); }
     };
   }

@@ -10,14 +10,34 @@
   const NP = window.NP;
   if (!NP) return;
 
+  const _memLS = {};
+  function safeGetLS(k) {
+    try { return localStorage.getItem(k); } catch (e) { return Object.prototype.hasOwnProperty.call(_memLS, k) ? _memLS[k] : null; }
+  }
+  function safeSetLS(k, v) {
+    _memLS[k] = String(v);
+    try { localStorage.setItem(k, String(v)); } catch (e) {}
+  }
+  function safeRemLS(k) {
+    delete _memLS[k];
+    try { localStorage.removeItem(k); } catch (e) {}
+  }
+  function isNetworkFailure(err) {
+    if (navigator.onLine === false) return true;
+    if (err && err.isNetworkError) return true;
+    const m = String(err && err.message ? err.message : (err || '')).toLowerCase();
+    return /failed to fetch|networkerror|load failed|chưa kết nối|phản hồi quá lâu|mạng|offline|internet|timeout/.test(m);
+  }
+
   const state = {
     session: null,
+    isOfflineMode: false,
     loginTab: 'student',
     teacherTab: 'home',
-    homeGuideCollapsed: localStorage.getItem('np_v53_guide_collapsed') === '1',
+    homeGuideCollapsed: safeGetLS('np_v53_guide_collapsed') === '1',
     studentsSubTab: 'list',
     studentPortalTab: 'exams',
-    sidebarCollapsed: localStorage.getItem(NP.CONFIG.SIDEBAR_PREF_KEY) === '1',
+    sidebarCollapsed: safeGetLS(NP.CONFIG.SIDEBAR_PREF_KEY) === '1',
     mobileSidebarOpen: false,
     classes: [],
     students: [],
@@ -73,24 +93,72 @@
   }
 
   NP.init = async function () {
+    window.__NP_INIT_STARTED__ = true;
     state.pendingExamCode = parseHashExamCode();
-    window.addEventListener('hashchange', () => {
-      const c = parseHashExamCode();
-      if (c) {
-        state.pendingExamCode = c;
-        if (state.session?.role === 'student') NP.openStudentExamLobby(c);
-      }
-    });
+    if (!window.__NP_HASH_BOUND__) {
+      window.__NP_HASH_BOUND__ = true;
+      window.addEventListener('hashchange', () => {
+        const c = parseHashExamCode();
+        if (c) {
+          state.pendingExamCode = c;
+          if (state.session?.role === 'student') NP.openStudentExamLobby(c);
+        }
+      });
+      window.addEventListener('online', async () => {
+        if (!state.session?.token) return;
+        try {
+          if (typeof NP.ensureSupabaseClient === 'function') await NP.ensureSupabaseClient();
+          const res = await NP.rpc('rpc_get_session', { p_token: state.session.token }, 10000);
+          state.session = { token: state.session.token, role: res.role, user: res.user, server_now: res.server_now };
+          NP.setSession(state.session);
+          if (state.isOfflineMode) {
+            state.isOfflineMode = false;
+            NP.toast('Đã có mạng trở lại — tự động đồng bộ dữ liệu!', 'success');
+            if (state.session.role === 'teacher') {
+              loadTeacherStudentsData().catch(() => {});
+              if (state.teacherTab === 'home') renderTeacherHome(document.getElementById('teacher-main'));
+              if (NP.OMR_CAM?.syncOfflineResults && NP.OMR_CAM.loadOfflineResults?.(null)?.length > 0) {
+                NP.OMR_CAM.syncOfflineResults(null).catch(() => {});
+              }
+            }
+          }
+        } catch (e) {}
+      });
+      window.addEventListener('offline', () => {
+        if (state.session?.role === 'teacher') {
+          state.isOfflineMode = true;
+          if (state.teacherTab === 'home') renderTeacherHome(document.getElementById('teacher-main'));
+        }
+      });
+    }
+
     const saved = NP.getSession();
     if (saved?.token) {
+      // Nếu mất mạng ngay lúc mở app & có phiên giáo viên đã lưu -> vào thẳng chế độ Ngoại tuyến chấm OMR 100%!
+      if ((navigator.onLine === false || !NP.sb) && saved.role === 'teacher' && saved.user) {
+        state.session = saved;
+        state.isOfflineMode = true;
+        await enterPortal();
+        NP.toast('Đang mở chế độ Ngoại tuyến — chấm phiếu OMR bình thường, có mạng tự đồng bộ!', 'info');
+        return;
+      }
       try {
-        const res = await NP.rpc('rpc_get_session', { p_token: saved.token });
+        const res = await NP.rpc('rpc_get_session', { p_token: saved.token }, 10000);
         state.session = { token: saved.token, role: res.role, user: res.user, server_now: res.server_now };
+        state.isOfflineMode = false;
         NP.setSession(state.session);
         return await enterPortal();
       } catch (e) {
+        if (isNetworkFailure(e) && saved.role === 'teacher' && saved.user) {
+          state.session = saved;
+          state.isOfflineMode = true;
+          await enterPortal();
+          NP.toast('Mạng đang mất/yếu — đã mở chế độ Ngoại tuyến để chấm phiếu OMR!', 'warn');
+          return;
+        }
         NP.setSession(null);
         state.session = null;
+        state.isOfflineMode = false;
       }
     }
     renderLogin();
@@ -99,7 +167,7 @@
   function getTeacherCacheKey() { return 'np_teacher_cache_v51_' + (state.session?.user?.id || 'default'); }
   function hydrateTeacherCache() {
     try {
-      const obj = JSON.parse(localStorage.getItem(getTeacherCacheKey()) || 'null');
+      const obj = JSON.parse(safeGetLS(getTeacherCacheKey()) || 'null');
       if (obj && Array.isArray(obj.classes) && Array.isArray(obj.students)) {
         state.classes = obj.classes; state.students = obj.students; return true;
       }
@@ -109,24 +177,34 @@
   function saveTeacherCache() {
     try {
       if (!state.showArchived && state.session?.role === 'teacher') {
-        localStorage.setItem(getTeacherCacheKey(), JSON.stringify({ classes: state.classes, students: state.students, ts: Date.now() }));
+        safeSetLS(getTeacherCacheKey(), JSON.stringify({ classes: state.classes, students: state.students, ts: Date.now() }));
       }
     } catch (e) {}
   }
 
   async function enterPortal() {
     if (state.session.role === 'teacher') {
-      if (hydrateTeacherCache()) {
+      const hasCache = hydrateTeacherCache();
+      if (hasCache || state.isOfflineMode || navigator.onLine === false) {
         renderTeacherShell();
-        loadTeacherStudentsData().then(() => {
-          if (state.teacherTab === 'students') renderStudentManager(document.getElementById('teacher-main'));
-        }).catch(() => {});
+        if (navigator.onLine !== false && !state.isOfflineMode) {
+          loadTeacherStudentsData().then(() => {
+            if (state.teacherTab === 'students') renderStudentManager(document.getElementById('teacher-main'));
+            else if (state.teacherTab === 'home') renderTeacherHome(document.getElementById('teacher-main'));
+          }).catch(() => {});
+        }
       } else {
-        await loadTeacherStudentsData();
+        try {
+          await loadTeacherStudentsData();
+        } catch (e) {
+          if (isNetworkFailure(e)) state.isOfflineMode = true;
+        }
         renderTeacherShell();
       }
-      if (NP.Roster && typeof NP.Roster.syncFromCloud === 'function') NP.Roster.syncFromCloud(false).catch(() => {});
-      if (state.session.user.teacher_role === 'super_admin') loadAdminPendingBadge().catch(() => {});
+      if (navigator.onLine !== false && !state.isOfflineMode) {
+        if (NP.Roster && typeof NP.Roster.syncFromCloud === 'function') NP.Roster.syncFromCloud(false).catch(() => {});
+        if (state.session.user.teacher_role === 'super_admin') loadAdminPendingBadge().catch(() => {});
+      }
     } else {
       NP.setGhostFooterActions('');
       await loadStudentExams();
@@ -179,7 +257,7 @@
             </div>
             <div class="form-group">
               <label class="form-label" for="reg-username">Tên đăng nhập *</label>
-              <input id="reg-username" class="form-control v51-auth-inp" placeholder="VD: thaytuan hoặc SĐT" required autocomplete="username" />
+              <input id="reg-username" class="form-control v51-auth-inp" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="VD: thaytuan hoặc SĐT" required autocomplete="username" />
             </div>
           </div>
           <div class="form-group">
@@ -212,14 +290,14 @@
             <label class="form-label" for="login-id">${isStu ? 'Mã học sinh vnEdu (10 số)' : 'Số điện thoại hoặc Tên đăng nhập'}</label>
             <div class="input-with-icon">
               <span class="left-ico">${NP.icon('user', 'ico-sm')}</span>
-              <input id="login-id" class="form-control v51-auth-inp has-left" type="text" inputmode="${isStu ? 'numeric' : 'text'}" placeholder="${isStu ? 'VD: 2404490451' : 'Nhập SĐT hoặc tên đăng nhập'}" required autofocus />
+              <input id="login-id" class="form-control v51-auth-inp has-left" type="text" inputmode="${isStu ? 'numeric' : 'text'}" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" placeholder="${isStu ? 'VD: 2404490451' : 'Nhập SĐT hoặc tên đăng nhập'}" required autofocus />
             </div>
           </div>
           <div class="form-group">
             <label class="form-label" for="login-pw">${isStu ? 'Mật khẩu (8 số ngày sinh ddmmyyyy)' : 'Mật khẩu / Mã PIN'}</label>
             <div class="input-with-icon">
               <span class="left-ico">${NP.icon('lock', 'ico-sm')}</span>
-              <input id="login-pw" class="form-control v51-auth-inp has-left has-right" type="password" placeholder="${isStu ? 'VD: 17092009' : 'Nhập mã PIN (6–9 ký tự)'}" required />
+              <input id="login-pw" class="form-control v51-auth-inp has-left has-right" type="password" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="current-password" placeholder="${isStu ? 'VD: 17092009' : 'Nhập mã PIN (6–9 ký tự)'}" required />
               <button type="button" class="input-eye-btn" data-eye-target="login-pw" title="Hiện / Ẩn">${NP.icon('eye', 'ico-sm')}</button>
             </div>
           </div>
@@ -286,29 +364,48 @@
     } else {
       const submitLogin = async (tidOverride = null) => {
         const btn = document.getElementById('login-submit-btn'), errBox = document.getElementById('login-error-box'), isStu = tab === 'student';
-        errBox.style.display = 'none'; btn.disabled = true; btn.innerHTML = `<span class="spinner-sm"></span> Đang xác thực...`;
+        errBox.style.display = 'none';
+        if (navigator.onLine === false) {
+          errBox.innerHTML = `${NP.icon('alert', 'ico-sm')}<div>Thiết bị chưa bật mạng (Wi-Fi/4G). Vui lòng bật kết nối mạng để đăng nhập lần đầu!</div>`;
+          errBox.style.display = 'flex';
+          return;
+        }
+        let rawId = document.getElementById('login-id').value.trim();
+        if (isStu || /^[\d\s.\-+]+$/.test(rawId)) rawId = rawId.replace(/[\s.\-]+/g, '');
+        const rawPw = document.getElementById('login-pw').value.trim();
+
+        btn.disabled = true; btn.innerHTML = `<span class="spinner-sm"></span> Đang xác thực...`;
+        let res = null;
         try {
-          const res = await NP.rpc('rpc_login', {
-            p_identifier: document.getElementById('login-id').value.trim(),
-            p_password: document.getElementById('login-pw').value,
+          res = await NP.rpc('rpc_login', {
+            p_identifier: rawId,
+            p_password: rawPw,
             p_role: tab, p_teacher_id: tidOverride, p_exam_code: state.pendingExamCode || null
           });
-          if (res?.need_pick_teacher && Array.isArray(res.teachers)) {
-            btn.disabled = false; btn.innerHTML = `${NP.icon('play', 'ico-sm')} <span>Vào phòng kiểm tra</span>`;
-            return openPickTeacherModal(res.teachers, (tid) => submitLogin(tid));
-          }
-          state.session = { token: res.token, role: res.role, user: res.user, server_now: res.server_now };
-          NP.setSession(state.session);
-          const bv = NP.Biometric.getVault();
-          if (bv && bv.label === res.user.full_name && bv.role === res.role) {
-            bv.token = res.token; localStorage.setItem(NP.CONFIG.BIO_STORAGE_KEY, JSON.stringify(bv));
-          }
-          NP.toast(`Xin chào ${res.user.full_name}!`, 'success');
-          await enterPortal();
         } catch (err) {
-          errBox.innerHTML = `${NP.icon('alert', 'ico-sm')}<div>${NP.esc(err.message)}</div>`;
+          errBox.innerHTML = `${NP.icon('alert', 'ico-sm')}<div>${NP.esc(err.message || 'Không thể đăng nhập, vui lòng thử lại.')}</div>`;
           errBox.style.display = 'flex'; btn.disabled = false;
           btn.innerHTML = `${NP.icon('play', 'ico-sm')} <span>${isStu ? 'Vào phòng kiểm tra' : 'Đăng nhập'}</span>`;
+          return;
+        }
+
+        if (res?.need_pick_teacher && Array.isArray(res.teachers)) {
+          btn.disabled = false; btn.innerHTML = `${NP.icon('play', 'ico-sm')} <span>Vào phòng kiểm tra</span>`;
+          return openPickTeacherModal(res.teachers, (tid) => submitLogin(tid));
+        }
+        state.session = { token: res.token, role: res.role, user: res.user, server_now: res.server_now };
+        state.isOfflineMode = false;
+        NP.setSession(state.session);
+        const bv = NP.Biometric.getVault();
+        if (bv && bv.label === res.user.full_name && bv.role === res.role) {
+          bv.token = res.token; safeSetLS(NP.CONFIG.BIO_STORAGE_KEY, JSON.stringify(bv));
+        }
+        NP.toast(`Xin chào ${res.user.full_name}!`, 'success');
+        try {
+          await enterPortal();
+        } catch (err) {
+          if (state.session.role === 'teacher') renderTeacherShell();
+          else renderStudentShell();
         }
       };
       document.getElementById('login-form').onsubmit = (e) => { e.preventDefault(); submitLogin(null); };
@@ -512,7 +609,7 @@
         document.getElementById('sidebar-backdrop').classList.toggle('show', state.mobileSidebarOpen);
       } else {
         state.sidebarCollapsed = !state.sidebarCollapsed;
-        localStorage.setItem(NP.CONFIG.SIDEBAR_PREF_KEY, state.sidebarCollapsed ? '1' : '0');
+        safeSetLS(NP.CONFIG.SIDEBAR_PREF_KEY, state.sidebarCollapsed ? '1' : '0');
         document.getElementById('teacher-sidebar').classList.toggle('collapsed', state.sidebarCollapsed);
         document.body.classList.toggle('v35-sb-collapsed', state.sidebarCollapsed);
       }
@@ -900,6 +997,13 @@
           <span class="badge badge-teal">${isAdmin ? 'Quản trị viên' : 'Giáo viên'} • ${NP.esc(NP.CONFIG.APP_VERSION || 'V5.3')}</span>
         </div>
 
+        ${(state.isOfflineMode || navigator.onLine === false) ? `
+          <div class="info-banner warm" style="margin-bottom:0; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+            <div style="display:flex; align-items:center; gap:8px;">
+              ${NP.icon('cloudOff', 'ico-sm')}
+              <div><strong>Chế độ Ngoại tuyến (Offline):</strong> Không cần mạng vẫn vào <strong>1. Quét phiếu trắc nghiệm</strong> chấm bình thường — bài &amp; ảnh lưu trên máy, bật mạng tự đồng bộ!</div>
+            </div>
+          </div>` : ''}
         ${syncBannerHtml}
 
         <div class="v53-sec-label">Chức năng chính</div>
@@ -2003,7 +2107,7 @@
       document.getElementById('btn-cl-local').onclick = () => {
         if (!confirm('Xóa bộ nhớ ảnh phiếu tạm trên thiết bị này? (Nên xuất PDF lưu hồ sơ trước).')) return;
         if (window.indexedDB) { try { indexedDB.deleteDatabase('np_omr_images_v3'); } catch (e) {} }
-        Object.keys(localStorage).forEach((k) => { if (k.startsWith('np_draft_')) localStorage.removeItem(k); });
+        try { Object.keys(localStorage).forEach((k) => { if (k.startsWith('np_draft_')) localStorage.removeItem(k); }); } catch (e) {}
         NP.toast('Đã giải phóng bộ nhớ ảnh tạm trên máy!', 'success');
       };
     } catch (err) { NP.toast(err.message, 'error'); }

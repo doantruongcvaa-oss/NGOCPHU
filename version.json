@@ -1,6 +1,6 @@
 {
-  "version": "V5.5.1",
-  "build": 551,
+  "version": "V5.5.2",
+  "build": 552,
   "released_at": "2026-12-30",
-  "notes": "V5.5.1 Pro (Cách 2): Kho Google Drive Chung Toàn Trường 0đ — Admin cài 1 lần duy nhất, mọi giáo viên khác không cần cài đặt Apps Script, tự phân thư mục riêng theo tên giáo viên, giữ bảo mật Private 100% + Vé ký số 5 phút"
+  "notes": "V5.5.2 Pro: Chấm OMR Offline thật 100% (mở app lúc tắt mạng vẫn vào thẳng Trang chủ & đủ kỳ chấm/đáp án), bảo vệ đăng nhập di động (Zalo/Safari ẩn danh, tự thử lại 4G, thông báo lỗi mạng tiếng Việt, nhận diện chuẩn 3 số phiên bản)"
 }
