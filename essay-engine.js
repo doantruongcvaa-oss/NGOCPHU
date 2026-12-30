@@ -996,7 +996,7 @@
       body: JSON.stringify(Object.assign({
         secret: cfg.gateway_secret,
         geminiApiKey: cfg.effective_gemini_key || '',
-        model: cfg.ai_model || 'gemini-2.5-flash'
+        model: (cfg.ai_model === 'gemini-2.5-flash' || !cfg.ai_model) ? 'gemini-3.5-flash-lite' : cfg.ai_model
       }, payload))
     });
     const text = await resp.text();
@@ -1011,7 +1011,7 @@
   }
 
   NP.EssayEngine = {
-    version: 'V6.0',
+    version: 'V6.0.1',
     r2, fmtVn, fmtVn2, roundByStep, scoreToVietnameseWords,
     extractUploadedDocFile,
     processSourceToPageDataUrl,

@@ -149,7 +149,7 @@
         <div class="info-banner ${cfg.gateway_ready && cfg.ai_mode !== 'none' ? 'teal' : 'warm'}" style="margin-bottom:10px; font-size:12.5px;">
           ${NP.icon(cfg.gateway_ready ? 'cloudCheck' : 'alert', 'ico-sm')}
           <div>
-            <strong>Trạng thái:</strong> ${NP.esc(modeTxt)} • Mô hình: <code>${NP.esc(cfg.ai_model || 'gemini-2.5-flash')}</code><br/>
+            <strong>Trạng thái:</strong> ${NP.esc(modeTxt)} • Mô hình: <code>${NP.esc(cfg.ai_model === 'gemini-2.5-flash' ? 'gemini-3.5-flash-lite' : (cfg.ai_model || 'gemini-3.5-flash-lite'))}</code><br/>
             Cổng Google Apps Script: <strong>${cfg.gateway_ready ? `Đã kết nối (${cfg.gateway_scope === 'school' ? 'Kho Chung trường' : 'Drive cá nhân'})` : 'Chưa kết nối (cần cấu hình trong Hồ sơ & Google Drive)'}</strong>
           </div>
         </div>
@@ -168,9 +168,10 @@
             <div class="form-group" style="margin-bottom:0;">
               <label class="form-label">Mô hình AI đọc chữ viết tay</label>
               <select id="v60-ai-model" class="form-control">
-                <option value="gemini-2.5-flash" ${(cfg.ai_model || 'gemini-2.5-flash') === 'gemini-2.5-flash' ? 'selected' : ''}>Gemini 2.5 Flash (Khuyên dùng — Nhanh &amp; Đọc chữ viết tay rất tốt)</option>
-                <option value="gemini-2.5-pro" ${cfg.ai_model === 'gemini-2.5-pro' ? 'selected' : ''}>Gemini 2.5 Pro (Chuyên sâu Ngữ văn — Chậm hơn nhẹ)</option>
-                <option value="gemini-2.0-flash" ${cfg.ai_model === 'gemini-2.0-flash' ? 'selected' : ''}>Gemini 2.0 Flash (Dự phòng tốc độ cao)</option>
+                <option value="gemini-3.5-flash-lite" ${(!cfg.ai_model || cfg.ai_model === 'gemini-3.5-flash-lite' || cfg.ai_model === 'gemini-2.5-flash') ? 'selected' : ''}>Gemini 3.5 Flash-Lite (Mới nhất • Miễn phí • Khuyên dùng)</option>
+                <option value="gemini-3.5-flash" ${cfg.ai_model === 'gemini-3.5-flash' ? 'selected' : ''}>Gemini 3.5 Flash (Chuyên sâu Ngữ văn)</option>
+                <option value="gemini-3.0-flash" ${cfg.ai_model === 'gemini-3.0-flash' ? 'selected' : ''}>Gemini 3.0 Flash (Dự phòng ổn định)</option>
+                <option value="gemini-2.5-pro" ${cfg.ai_model === 'gemini-2.5-pro' ? 'selected' : ''}>Gemini 2.5 Pro (Nếu tài khoản đã mở)</option>
               </select>
             </div>
           </div>
@@ -195,7 +196,7 @@
         const myK = document.getElementById('v60-my-ai-key')?.value?.trim();
         const scK = document.getElementById('v60-sc-ai-key')?.value?.trim();
         const scEn = isAdm ? !!document.getElementById('v60-sc-ai-en')?.checked : null;
-        const mdl = isAdm ? (document.getElementById('v60-ai-model')?.value || 'gemini-2.5-flash') : null;
+        const mdl = isAdm ? (document.getElementById('v60-ai-model')?.value || 'gemini-3.5-flash-lite') : null;
         const res = await NP.rpc('rpc_essay_save_ai_config', {
           p_token: NP.state.session.token,
           p_personal_key: myK ? myK : null,
@@ -219,7 +220,8 @@
       try {
         const freshCfg = await loadAiConfig(true);
         const overrideK = document.getElementById('v60-my-ai-key')?.value?.trim() || document.getElementById('v60-sc-ai-key')?.value?.trim() || '';
-        const testCfg = Object.assign({}, freshCfg, overrideK ? { effective_gemini_key: overrideK } : {});
+        const pickMdl = document.getElementById('v60-ai-model')?.value || 'gemini-3.5-flash-lite';
+        const testCfg = Object.assign({}, freshCfg, { ai_model: pickMdl }, overrideK ? { effective_gemini_key: overrideK } : {});
         const r = await E().postGasAction(testCfg, { action: 'ping_ai' });
         NP.toast(`Kết nối thành công! ${r?.ai?.msg || 'AI Ngữ văn sẵn sàng.'} (${r.model || ''})`, 'success');
       } catch (err) {
@@ -1567,7 +1569,7 @@
   }
 
   NP.Modules.essay = {
-    version: 'V6.0',
+    version: 'V6.0.1',
     render,
     switchSubView,
     openAiSettingsModal,

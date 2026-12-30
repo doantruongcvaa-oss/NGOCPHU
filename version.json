@@ -1,6 +1,6 @@
 {
-  "version": "V6.0",
-  "build": 600,
+  "version": "V6.0.1",
+  "build": 601,
   "released_at": "2026-12-30",
-  "notes": "V6.0 Pro — Phân hệ Độc lập Chấm Tự luận Ngữ văn (AI Chấm Mở): Nạp đề & đáp án PDF/Word, chụp trải đôi 3 tấm tự tách Tr2+3, đọc Phách SBD+Họ tên+Ngày sinh, vẽ Khung điểm bảng trắng + Mực đỏ dọc lề + Đường chéo đỏ & Phiếu TT 22 xuất PDF/Excel/Drive Private"
+  "notes": "V6.0.1 Pro: Nâng cấp mô hình AI Ngữ văn sang Gemini 3.5 Flash-Lite mới nhất của Google + Cơ chế tự động chuyển mô hình dự phòng & tự dò mô hình khả dụng (chống lỗi hết hỗ trợ model cũ vĩnh viễn)"
 }
