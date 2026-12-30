@@ -39,7 +39,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 
   <link rel="stylesheet" href="styles.css?v=5.1" />
-  <link rel="stylesheet" href="v35-ui.css?v=5.5" />
+  <link rel="stylesheet" href="v35-ui.css?v=6.0" />
 </head>
 <body>
   <div id="app" class="app-root">
@@ -106,7 +106,7 @@
 
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('./sw.js?v=5.6', { scope: './' }).catch(function () {});
+          navigator.serviceWorker.register('./sw.js?v=6.0', { scope: './' }).catch(function () {});
         });
       }
 
@@ -153,7 +153,7 @@
       APP_NAME: 'NGỌC PHÚ PHYSICS',
       APP_BRAND_EN: 'NGỌC PHÚ PHYSICS',
       APP_SYSTEM_TITLE: 'Hệ thống khảo thí trực tuyến',
-      APP_VERSION: 'V5.6',
+      APP_VERSION: 'V6.0',
       APP_TAGLINE: 'Kiểm tra trực tuyến • Đảo đề • Chấm phiếu Camera',
       SCHOOL_NAME: 'TRƯỜNG THPT CHU VĂN AN A',
       DEPARTMENT_NAME: 'SỞ GD&ĐT ĐỒNG NAI',
@@ -163,7 +163,7 @@
         phone: '0979545416',
         phoneDisplay: '0979 545 416',
         year: '2026',
-        version: 'V5.6 Pro'
+        version: 'V6.0 Pro'
       },
       SUPABASE_URL: 'https://vjvrjcvqbgjpotonxmme.supabase.co',
       SUPABASE_KEY: 'sb_publishable_jkvq7p5aNlCCnulZcTVUag_n5XepalB',
@@ -461,8 +461,14 @@
         try { const raw = localStorage.getItem(window.NP.CONFIG.BIO_STORAGE_KEY); return raw ? JSON.parse(raw) : null; }
         catch (e) { return null; }
       },
-      isEnabled() { const v = this.getVault(); return !!(v && v.credId && v.token); },
-      disable() { try { localStorage.removeItem(window.NP.CONFIG.BIO_STORAGE_KEY); } catch (e) {} },
+      isEnabled() { const v = this.getVault(); return !!(v && v.credId && (v.bioToken || v.token)); },
+      disable() {
+        const v = this.getVault();
+        if (v && v.bioToken && window.NP && typeof window.NP.rpc === 'function' && navigator.onLine !== false) {
+          window.NP.rpc('rpc_biometric_revoke', { p_bio_token: v.bioToken }).catch(function () {});
+        }
+        try { localStorage.removeItem(window.NP.CONFIG.BIO_STORAGE_KEY); } catch (e) {}
+      },
       async register(session) {
         if (!this.isSupported()) throw new Error('Thiết bị chưa hỗ trợ Vân tay / Face ID.');
         const challenge = new Uint8Array(32); crypto.getRandomValues(challenge);
@@ -477,14 +483,31 @@
           }
         });
         const rawId = btoa(String.fromCharCode(...new Uint8Array(cred.rawId)));
-        localStorage.setItem(window.NP.CONFIG.BIO_STORAGE_KEY, JSON.stringify({
-          credId: rawId, token: session.token, label: session.user.full_name, role: session.role, savedAt: new Date().toISOString()
-        }));
-        return true;
+        let bioToken = '';
+        try {
+          const devLabel = (navigator.platform || '') + ' ' + (navigator.userAgent || '').slice(0, 48);
+          const reg = await window.NP.rpc('rpc_biometric_register', {
+            p_token: session.token,
+            p_cred_id: rawId,
+            p_device_label: devLabel.trim()
+          }, 10000);
+          if (reg && reg.bio_token) bioToken = reg.bio_token;
+        } catch (e) {}
+        try {
+          localStorage.setItem(window.NP.CONFIG.BIO_STORAGE_KEY, JSON.stringify({
+            credId: rawId,
+            bioToken: bioToken,
+            token: session.token,
+            label: session.user.full_name,
+            role: session.role,
+            savedAt: new Date().toISOString()
+          }));
+        } catch (e) {}
+        return { ok: true, persistent: !!bioToken };
       },
       async unlock() {
         const vault = this.getVault();
-        if (!vault || !vault.credId || !vault.token) throw new Error('Chưa bật Vân tay / Face ID trên máy này.');
+        if (!vault || !vault.credId || (!vault.bioToken && !vault.token)) throw new Error('Chưa bật Vân tay / Face ID trên máy này.');
         const challenge = new Uint8Array(32); crypto.getRandomValues(challenge);
         const bin = atob(vault.credId);
         const idBytes = new Uint8Array(bin.length);
@@ -492,7 +515,7 @@
         await navigator.credentials.get({
           publicKey: { challenge, allowCredentials: [{ type: 'public-key', id: idBytes }], userVerification: 'required', timeout: 60000 }
         });
-        return vault.token;
+        return { bioToken: vault.bioToken || '', token: vault.token || '' };
       }
     };
 
@@ -725,7 +748,7 @@
       el.className = 'v35-fixed-footer no-print';
       el.innerHTML = `
         <span class="v35-ft-ver">${window.NP.esc(cfg.APP_VERSION)}</span>
-        <span class="v35-ft-item">${window.NP.icon('copyright', 'ico-sm')}<span><strong>${window.NP.esc(c.owner)}</strong></span></span>
+        <span class="v35-ft-item" style="white-space:nowrap;">${window.NP.icon('copyright', 'ico-sm')}<span>${window.NP.esc(c.year)} <strong>${window.NP.esc(c.owner)}</strong></span></span>
         <span class="v35-ft-dot v35-ft-hide-sm">•</span>
         <a href="mailto:${c.email}" class="v35-ft-item v35-ft-hide-sm">${window.NP.icon('mail', 'ico-sm')}<span>${c.email}</span></a>
         <span class="v35-ft-dot v35-ft-hide-sm">•</span>
@@ -741,8 +764,8 @@
   </script>
 
   <!-- ĐỒNG BỘ MÔ-ĐUN v5.1 Pro (NẠP NHANH DEFER + CACHE-FIRST OFFLINE 100%) -->
-  <script defer src="app-core.js?v=5.5.2" onerror="window.__NP_ERRORS__.push('Không tải được app-core.js.')"></script>
-  <script defer src="v35-ui.js?v=5.6"></script>
+  <script defer src="app-core.js?v=6.0" onerror="window.__NP_ERRORS__.push('Không tải được app-core.js.')"></script>
+  <script defer src="v35-ui.js?v=6.0"></script>
   <script defer src="roster-hybrid.js?v=5.1" onerror="this.dataset.pending='1'"></script>
   <script defer src="docx-parser.js?v=5.1" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-exams.js?v=5.3" onerror="this.dataset.pending='1'"></script>
@@ -751,11 +774,13 @@
   <script defer src="omr-sheet-cv1239.js?v=5.1" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-shuffler.js?v=5.1" onerror="this.dataset.pending='1'"></script>
   <script defer src="omr-engine.js?v=5.6" onerror="this.dataset.pending='1'"></script>
-  <script defer src="omr-cam-export.js?v=5.6" onerror="this.dataset.pending='1'"></script>
-  <script defer src="module-omr.js?v=5.6" onerror="this.dataset.pending='1'"></script>
+  <script defer src="omr-cam-export.js?v=5.7" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-omr.js?v=5.7" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-gradebook.js?v=5.5" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-student-hub.js?v=5.5" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-drive-vault.js?v=5.5.1" onerror="this.dataset.pending='1'"></script>
+  <script defer src="essay-engine.js?v=6.0" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-essay.js?v=6.0" onerror="this.dataset.pending='1'"></script>
   <script defer src="voice-assistant.js?v=5.1" onerror="this.dataset.pending='1'"></script>
   <script defer src="v35-exam-patch.js?v=5.1"></script>
   <script defer src="v35-export-work.js?v=5.1"></script>

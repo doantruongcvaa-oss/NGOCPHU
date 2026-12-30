@@ -398,7 +398,13 @@
         NP.setSession(state.session);
         const bv = NP.Biometric.getVault();
         if (bv && bv.label === res.user.full_name && bv.role === res.role) {
-          bv.token = res.token; safeSetLS(NP.CONFIG.BIO_STORAGE_KEY, JSON.stringify(bv));
+          bv.token = res.token;
+          safeSetLS(NP.CONFIG.BIO_STORAGE_KEY, JSON.stringify(bv));
+          if (!bv.bioToken && res.role === 'teacher') {
+            NP.rpc('rpc_biometric_register', { p_token: res.token, p_cred_id: bv.credId || '', p_device_label: 'Thiết bị cá nhân' }, 8000)
+              .then((reg) => { if (reg?.bio_token) { bv.bioToken = reg.bio_token; safeSetLS(NP.CONFIG.BIO_STORAGE_KEY, JSON.stringify(bv)); } })
+              .catch(() => {});
+          }
         }
         NP.toast(`Xin chào ${res.user.full_name}!`, 'success');
         try {
@@ -413,15 +419,49 @@
       if (bioBtn) {
         bioBtn.onclick = async () => {
           const errBox = document.getElementById('login-error-box'); errBox.style.display = 'none';
+          if (navigator.onLine === false) {
+            errBox.innerHTML = `${NP.icon('alert', 'ico-sm')}<div>Thiết bị chưa bật mạng (Wi-Fi/4G). Vui lòng bật mạng để đăng nhập bằng Vân tay / Face ID!</div>`;
+            errBox.style.display = 'flex';
+            return;
+          }
           try {
-            const token = await NP.Biometric.unlock();
-            const res = await NP.rpc('rpc_get_session', { p_token: token });
-            state.session = { token, role: res.role, user: res.user, server_now: res.server_now };
+            const unlocked = await NP.Biometric.unlock();
+            const bioTok = (typeof unlocked === 'object' && unlocked) ? (unlocked.bioToken || '') : '';
+            const legacyTok = (typeof unlocked === 'object' && unlocked) ? (unlocked.token || '') : String(unlocked || '');
+            let res = null;
+            let activeTok = '';
+            if (bioTok) {
+              res = await NP.rpc('rpc_biometric_login', { p_bio_token: bioTok }, 12000);
+              activeTok = res.token;
+            } else if (legacyTok) {
+              res = await NP.rpc('rpc_get_session', { p_token: legacyTok }, 10000);
+              activeTok = legacyTok;
+            } else {
+              throw new Error('Vui lòng đăng nhập bằng mật khẩu rồi kích hoạt lại Vân tay / Face ID (V5.7).');
+            }
+            state.session = { token: activeTok, role: res.role, user: res.user, server_now: res.server_now };
+            state.isOfflineMode = false;
             NP.setSession(state.session);
+            // Tự nâng cấp vault cũ sang mã 180 ngày nếu chưa có bioToken
+            const bv = NP.Biometric.getVault();
+            if (bv) {
+              bv.token = activeTok;
+              if (!bv.bioToken && res.role === 'teacher') {
+                NP.rpc('rpc_biometric_register', { p_token: activeTok, p_cred_id: bv.credId || '', p_device_label: 'Thiết bị cá nhân' }, 8000)
+                  .then((reg) => { if (reg?.bio_token) { bv.bioToken = reg.bio_token; safeSetLS(NP.CONFIG.BIO_STORAGE_KEY, JSON.stringify(bv)); } })
+                  .catch(() => {});
+              } else {
+                safeSetLS(NP.CONFIG.BIO_STORAGE_KEY, JSON.stringify(bv));
+              }
+            }
             NP.toast(`Xin chào ${res.user.full_name}!`, 'success');
             await enterPortal();
           } catch (err) {
-            errBox.innerHTML = `${NP.icon('alert', 'ico-sm')}<div>${NP.esc(err.message || 'Phiên sinh trắc học đã hết hạn, vui lòng đăng nhập bằng mật khẩu.')}</div>`;
+            const rawM = String(err?.message || '');
+            const niceM = /hết hạn|invalid|not found|không hợp lệ/i.test(rawM)
+              ? 'Phiên sinh trắc học cũ đã hết hạn. Hãy đăng nhập 1 lần bằng mật khẩu, rồi vào Cài đặt → Bật lại Vân tay / Face ID (bản V5.7 dùng bền 180 ngày kể cả sau khi bấm Thoát).'
+              : (rawM || 'Không thể mở khóa sinh trắc học.');
+            errBox.innerHTML = `${NP.icon('alert', 'ico-sm')}<div>${NP.esc(niceM)}</div>`;
             errBox.style.display = 'flex';
           }
         };
@@ -491,7 +531,12 @@
       if (newPw !== cfPw) { errEl.innerHTML = `${NP.icon('alert', 'ico-sm')}<div>Xác nhận mật khẩu chưa khớp.</div>`; errEl.style.display = 'flex'; return; }
       try {
         await NP.rpc('rpc_change_password', { p_token: state.session.token, p_old_password: oldPw, p_new_password: newPw });
-        if (state.session.role === 'student') { state.session.user.is_default_password = false; state.session.user.must_change_password = false; NP.setSession(state.session); }
+        if (state.session.role === 'teacher') {
+          NP.rpc('rpc_biometric_revoke', { p_token: state.session.token, p_revoke_all: true }).catch(() => {});
+          NP.Biometric.disable();
+        } else {
+          state.session.user.is_default_password = false; state.session.user.must_change_password = false; NP.setSession(state.session);
+        }
         NP.closeModal(); NP.toast('Đã đổi mật khẩu thành công!', 'success');
         if (state.session.role === 'student') renderStudentShell();
       } catch (err) { errEl.innerHTML = `${NP.icon('alert', 'ico-sm')}<div>${NP.esc(err.message)}</div>`; errEl.style.display = 'flex'; }
@@ -529,6 +574,8 @@
     if (!main) return;
     NP.setGhostFooterActions('');
     main.classList.remove('v49-pane-fade');
+    if (window.NP_V35?.scrollToTopInstant) window.NP_V35.scrollToTopInstant();
+    else { try { window.scrollTo(0, 0); } catch (e) {} }
     try { window.dispatchEvent(new CustomEvent('np:tab-changed', { detail: { tab: state.teacherTab } })); } catch (e) {}
 
     if (state.teacherTab === 'home') renderTeacherHome(main);
@@ -536,6 +583,7 @@
     else if (state.teacherTab === 'exams') NP.Modules.exams?.render ? NP.Modules.exams.render(main) : renderPending(main, 'fileText', 'Kho đề & Soạn đề', 'Chưa tải được module-exams.js.');
     else if (state.teacherTab === 'shuffler') NP.Modules.shuffler?.render ? NP.Modules.shuffler.render(main) : renderPending(main, 'shuffle', 'Đảo đề trực tuyến & Phiếu CV 1239', 'Chưa tải được module-shuffler.js.');
     else if (state.teacherTab === 'omr') NP.Modules.omr?.render ? NP.Modules.omr.render(main) : renderPending(main, 'camera', 'Chấm phiếu Camera OMR', 'Chưa tải được module-omr.js.');
+    else if (state.teacherTab === 'essay') NP.Modules.essay?.render ? NP.Modules.essay.render(main) : renderPending(main, 'edit', 'Chấm Tự luận Ngữ văn (AI)', 'Chưa tải được module-essay.js.');
     else if (state.teacherTab === 'monitor') NP.Modules.monitor?.render ? NP.Modules.monitor.render(main) : renderPending(main, 'chart', 'Giám thị & Bảng điểm', 'Chưa tải được module-monitor.js.');
     else if (state.teacherTab === 'admin' && isAdmin) renderAdminTeachersView(main);
     else if (state.teacherTab === 'cleanup') renderCleanupView(main);
@@ -588,6 +636,7 @@
             <button class="nav-item ${state.teacherTab === 'exams' ? 'active' : ''}" data-tab="exams" title="Kiểm tra trực tuyến">${NP.icon('fileText')} <span class="nav-label">Kiểm tra trực tuyến</span></button>
             <button class="nav-item ${state.teacherTab === 'shuffler' ? 'active' : ''}" data-tab="shuffler" title="Đảo đề trực tuyến & Phiếu CV 1239">${NP.icon('shuffle')} <span class="nav-label">Đảo đề trực tuyến</span></button>
             <button class="nav-item ${state.teacherTab === 'omr' ? 'active' : ''}" data-tab="omr" title="Chấm phiếu Camera OMR">${NP.icon('camera')} <span class="nav-label">Chấm phiếu Camera</span></button>
+            <button class="nav-item ${state.teacherTab === 'essay' ? 'active' : ''}" data-tab="essay" title="Chấm Tự luận Ngữ văn AI (Chấm Mở)">${NP.icon('edit')} <span class="nav-label">Chấm Tự luận Ngữ văn</span></button>
             <button class="nav-item ${state.teacherTab === 'monitor' ? 'active' : ''}" data-tab="monitor" title="Giám thị & Bảng điểm">${NP.icon('chart')} <span class="nav-label">Giám thị &amp; Bảng điểm</span></button>
             <div class="nav-section-label">Quản trị &amp; Hệ thống</div>
             ${isAdmin ? `<button class="nav-item ${state.teacherTab === 'admin' ? 'active' : ''}" data-tab="admin" title="Duyệt & Quản lý Giáo viên">${NP.icon('crown')} <span class="nav-label">Quản lý giáo viên</span><span class="nav-badge alert" id="nav-pending-gv-badge" style="display:${state.pendingTeacherCount > 0 ? 'inline-flex' : 'none'};">${state.pendingTeacherCount}</span></button>` : ''}
@@ -967,23 +1016,24 @@
     };
 
     const syncBannerHtml = `
-      <div class="v53-sync-hero ${needSync ? 'is-urgent' : 'is-ready'}" id="v53-home-sync-card" role="button" tabindex="0">
-        <div class="v53-sync-ico">${NP.icon(needSync ? 'refresh' : 'cloudCheck', 'ico-lg')}</div>
+      <div class="v53-sync-hero v57-sync-orange ${needSync ? 'is-urgent' : 'is-ready'}" id="v53-home-sync-card" role="button" tabindex="0">
+        <div class="v53-sync-ico v57-sync-ico">${NP.icon(needSync ? 'alert' : 'cloudCheck', 'ico-lg')}</div>
         <div class="v53-sync-body">
           <div class="v53-sync-top">
+            <span class="v57-imp-pill">QUAN TRỌNG!</span>
             <strong class="v53-sync-title">Đồng bộ học sinh lớp dạy về thiết bị</strong>
-            <span class="v53-sync-badge ${needSync ? 'is-warn' : 'is-ok'}">
-              ${needSync ? 'Làm bước này trước' : `Đã sẵn sàng • ${myClassesCount} lớp • ${activeStudents.length} HS`}
-            </span>
           </div>
-          <div class="v53-sync-desc">
+          <div class="v53-sync-desc v57-sync-note">
+            <strong>Bạn cần đồng bộ học sinh lớp mình dạy về máy để chấm.</strong>
+          </div>
+          <div class="v57-sync-meta">
             ${needSync
-              ? `<strong>QUAN TRỌNG:</strong> Chọn đúng lớp thầy/cô giảng dạy để đồng bộ về thiết bị — bắt buộc để <strong>chấm phiếu Online/Offline</strong> và tạo phòng thi trực tuyến.`
-              : `Đệm Offline toàn trường: <strong>${rosterSum.total_students || activeStudents.length} HS</strong> (${rosterSum.with_sbd_count || 0} SBD). Chạm để chọn thêm lớp, gỡ lớp nhầm hoặc làm mới danh bạ.`}
+              ? `<span class="v53-sync-badge is-warn">Chưa chọn lớp • Chạm để đồng bộ ngay</span>`
+              : `<span class="v53-sync-badge is-ok">Đã sẵn sàng • ${myClassesCount} lớp • ${activeStudents.length} HS</span> <span>Đệm trường: <strong>${rosterSum.total_students || activeStudents.length} HS</strong></span>`}
           </div>
         </div>
         <div class="v53-sync-cta">
-          <span class="btn ${needSync ? 'btn-primary' : 'btn-soft'} btn-sm">${NP.icon('users', 'ico-sm')} ${needSync ? 'Đồng bộ ngay' : 'Chọn lớp'}</span>
+          <span class="btn ${needSync ? 'btn-warm' : 'btn-outline'} btn-sm v57-sync-btn">${NP.icon('users', 'ico-sm')} ${needSync ? 'Đồng bộ ngay' : 'Chọn / Đổi lớp'}</span>
         </div>
       </div>`;
 
@@ -1008,6 +1058,15 @@
 
         <div class="v53-sec-label">Chức năng chính</div>
         <div class="v53-primary-grid">
+          ${/van/i.test(NP.removeAccents(u.subject_specialty || '')) ? `
+            <button type="button" class="v53-tile t-rose" data-home-go="essay">
+              <div class="v53-tile-top">
+                <span class="v53-tile-ico">${NP.icon('edit', 'ico-lg')}</span>
+                <span class="v53-tile-arr">→</span>
+              </div>
+              <div class="v53-tile-title">1. Chấm Tự luận Ngữ văn (AI)</div>
+              <div class="v53-tile-desc">Chấm Mở có lợi HS • Nạp PDF/Word đáp án • Ghi điểm mực đỏ trực tiếp lên bài</div>
+            </button>` : ''}
           <button type="button" class="v53-tile t-teal" data-home-go="omr">
             <div class="v53-tile-top">
               <span class="v53-tile-ico">${NP.icon('camera', 'ico-lg')}</span>
@@ -1047,6 +1106,11 @@
 
         <div class="v53-sec-label is-sub">Tiện ích &amp; Quản trị</div>
         <div class="v53-sub-grid">
+          ${!/van/i.test(NP.removeAccents(u.subject_specialty || '')) ? `
+          <button type="button" class="v53-sub-tile" data-home-go="essay">
+            <span class="v53-sub-ico" style="color:#BE123C;">${NP.icon('edit', 'ico-sm')}</span>
+            <div><strong>Chấm Tự luận Ngữ văn (AI)</strong><span>Chấm Mở theo dàn ý • Mực đỏ dọc lề &amp; PDF</span></div>
+          </button>` : ''}
           <button type="button" class="v53-sub-tile" id="btn-home-go-gradebook">
             <span class="v53-sub-ico">${NP.icon('chart', 'ico-sm')}</span>
             <div><strong>Sổ điểm Dòng thời gian</strong><span>Theo dõi tiến bộ &amp; nhận xét TT 22</span></div>
@@ -1476,7 +1540,7 @@
         <div id="v55-homeroom-mount"></div>`;
 
       container.querySelectorAll('[data-stu-subtab]').forEach((b) => {
-        b.onclick = () => { state.studentsSubTab = b.dataset.stuSubtab; renderStudentManager(container); };
+        b.onclick = () => { state.studentsSubTab = b.dataset.stuSubtab; if (window.NP_V35?.scrollToTopInstant) window.NP_V35.scrollToTopInstant(); renderStudentManager(container); };
       });
       const bSet = document.getElementById('btn-hr-set-class');
       if (bSet) bSet.onclick = () => { state.teacherTab = 'profile'; renderTeacherShell(); };
@@ -1506,6 +1570,7 @@
       container.querySelectorAll('[data-stu-subtab]').forEach((b) => {
         b.onclick = () => {
           state.studentsSubTab = b.dataset.stuSubtab;
+          if (window.NP_V35?.scrollToTopInstant) window.NP_V35.scrollToTopInstant();
           renderStudentManager(container);
         };
       });
@@ -1567,7 +1632,7 @@
       </div>`;
 
     container.querySelectorAll('[data-stu-subtab]').forEach((b) => {
-      b.onclick = () => { state.studentsSubTab = b.dataset.stuSubtab; renderStudentManager(container); };
+      b.onclick = () => { state.studentsSubTab = b.dataset.stuSubtab; if (window.NP_V35?.scrollToTopInstant) window.NP_V35.scrollToTopInstant(); renderStudentManager(container); };
     });
     renderGradeZoneInPlace();
     renderStudentTableRows();
@@ -2221,7 +2286,7 @@
     document.getElementById('btn-save-prof').onclick = saveP;
     document.getElementById('btn-save-drive').onclick = saveP;
     document.getElementById('btn-bio-on').onclick = async () => {
-      try { await NP.Biometric.register(state.session); NP.toast('Đã bật Vân tay / Face ID!', 'success'); renderProfileAndDriveView(container); }
+      try { const br = await NP.Biometric.register(state.session); NP.toast(br?.persistent ? 'Đã bật Vân tay / Face ID (bền vững 180 ngày, không mất khi bấm Thoát)!' : 'Đã bật Vân tay / Face ID (hãy chạy SQL V5.7 để không mất khi bấm Thoát)!', 'success'); renderProfileAndDriveView(container); }
       catch (err) { NP.toast(err.message, 'error'); }
     };
     const bo = document.getElementById('btn-bio-off'); if (bo) bo.onclick = () => { NP.Biometric.disable(); NP.toast('Đã tắt sinh trắc học.', 'info'); renderProfileAndDriveView(container); };
@@ -2510,6 +2575,7 @@
     app.querySelectorAll('[data-sp-tab]').forEach((b) => {
       b.onclick = () => {
         state.studentPortalTab = b.dataset.spTab;
+        if (window.NP_V35?.scrollToTopInstant) window.NP_V35.scrollToTopInstant();
         renderStudentShell();
       };
     });

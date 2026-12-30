@@ -1,0 +1,1028 @@
+// =====================================================================
+// NGỌC PHÚ PHYSICS — V6.0 Pro: essay-engine.js
+// Lõi Xử lý Chấm Tự luận Ngữ văn (Chấm Mở Phát Huy Năng Lực):
+// 1. Đọc trực tiếp Đề & Đáp án từ file PDF / Word (.docx) (hỗ trợ PDF scan)
+// 2. Tiền xử lý ảnh chữ viết tay + Tự tách tờ trải đôi (Trang 2 + Trang 3)
+// 3. Khớp học sinh 3 tầng từ Phách Trang 1 (SBD -> Họ tên + Ngày sinh -> Tự do)
+// 4. Bộ vẽ 3 tầng chuẩn Thanh tra & Học sinh:
+//    - Khung điểm bảng trắng bán trong suốt góc trên-trái Trang 1 (số + bằng chữ)
+//    - Ghi điểm & nhận xét mực đỏ dọc lề bài làm từng câu + đường chéo đỏ cuối trang
+//    - Trang Phiếu Đánh giá Năng lực & Nhận xét Thông tư 22 chuẩn A4 -> xuất PDF gộp
+// 5. Hàng đợi Offline IndexedDB (chụp gom cả xấp không mạng -> chấm hàng loạt)
+// =====================================================================
+
+(function () {
+  const NP = window.NP;
+  if (!NP) return;
+
+  function r2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+  function fmtVn(n) {
+    const v = r2(n);
+    return (v % 1 === 0 ? v.toFixed(0) : String(v)).replace('.', ',');
+  }
+  function fmtVn2(n) {
+    return r2(n).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1').replace('.', ',');
+  }
+  function roundByStep(val, step = 0.25, favorable = true) {
+    const st = Number(step) === 0.5 ? 0.5 : 0.25;
+    const raw = Math.max(0, Number(val) || 0);
+    if (favorable) return r2(Math.ceil((raw - 0.001) / st) * st);
+    return r2(Math.round(raw / st) * st);
+  }
+
+  // Đọc điểm bằng chữ chuẩn sổ điểm Việt Nam (VD: 7.0 -> "Bảy điểm", 6.75 -> "Sáu phẩy bảy lăm điểm")
+  function scoreToVietnameseWords(score) {
+    const v = r2(Math.max(0, Math.min(10, Number(score) || 0)));
+    const intPart = Math.floor(v);
+    const frac = Math.round((v - intPart) * 100);
+    const nums = ['Không', 'Một', 'Hai', 'Ba', 'Bốn', 'Năm', 'Sáu', 'Bảy', 'Tám', 'Chín', 'Mười'];
+    const base = nums[intPart] || String(intPart);
+    if (frac === 0) return `${base} điểm`;
+    if (frac === 25) return `${base} phẩy hai lăm điểm`;
+    if (frac === 50) return `${base} phẩy năm điểm`;
+    if (frac === 75) return `${base} phẩy bảy lăm điểm`;
+    const fracStr = String(frac).padStart(2, '0').replace(/0$/, '');
+    const mapDig = { '0': 'không', '1': 'một', '2': 'hai', '3': 'ba', '4': 'bốn', '5': 'năm', '6': 'sáu', '7': 'bảy', '8': 'tám', '9': 'chín' };
+    const words = fracStr.split('').map((d) => mapDig[d] || d).join(' ');
+    return `${base} phẩy ${words} điểm`;
+  }
+
+  function normName(s) {
+    return NP.removeAccents(String(s || '').trim()).replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+  function normDob(s) {
+    const m = String(s || '').match(/(\d{1,2})\D+(\d{1,2})\D+(\d{2,4})/);
+    if (!m) return String(s || '').replace(/\D/g, '');
+    const dd = m[1].padStart(2, '0'), mm = m[2].padStart(2, '0');
+    const yy = m[3].length === 2 ? ('20' + m[3]) : m[3];
+    return `${dd}${mm}${yy}`;
+  }
+
+  // ===================================================================
+  // 1. NẠP & TRÍCH XUẤT FILE ĐỀ THI / ĐÁP ÁN (.DOCX & .PDF)
+  // ===================================================================
+  let _pdfJsPromise = null;
+  function ensurePdfJs() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    if (_pdfJsPromise) return _pdfJsPromise;
+    const cdns = [
+      {
+        lib: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
+        worker: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'
+      },
+      {
+        lib: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js',
+        worker: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js'
+      }
+    ];
+    _pdfJsPromise = new Promise((resolve, reject) => {
+      const tryIdx = (i) => {
+        if (i >= cdns.length) { _pdfJsPromise = null; return reject(new Error('Không tải được thư viện đọc PDF (kiểm tra mạng).')); }
+        const sc = document.createElement('script');
+        sc.src = cdns[i].lib;
+        sc.onload = () => {
+          if (window.pdfjsLib) {
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = cdns[i].worker;
+            resolve(window.pdfjsLib);
+          } else tryIdx(i + 1);
+        };
+        sc.onerror = () => tryIdx(i + 1);
+        document.head.appendChild(sc);
+      };
+      tryIdx(0);
+    });
+    return _pdfJsPromise;
+  }
+
+  async function extractDocxText(file) {
+    if (typeof window.JSZip === 'undefined') throw new Error('Thư viện đọc Word (JSZip) đang tải, vui lòng thử lại sau 2 giây.');
+    const buf = await file.arrayBuffer();
+    const zip = await window.JSZip.loadAsync(buf);
+    const docXml = zip.file('word/document.xml');
+    if (!docXml) throw new Error('Tệp Word không đúng định dạng .docx.');
+    const xmlStr = await docXml.async('string');
+    const parser = new DOMParser();
+    const xml = parser.parseFromString(xmlStr, 'application/xml');
+    const lines = [];
+    const body = xml.getElementsByTagName('w:body')[0] || xml.documentElement;
+
+    const readP = (pNode) => {
+      const ts = pNode.getElementsByTagName('w:t');
+      let txt = '';
+      for (let i = 0; i < ts.length; i++) txt += ts[i].textContent || '';
+      return txt.replace(/\s+/g, ' ').trim();
+    };
+
+    const children = body.childNodes;
+    for (let i = 0; i < children.length; i++) {
+      const node = children[i];
+      if (node.nodeName === 'w:p') {
+        const t = readP(node);
+        if (t) lines.push(t);
+      } else if (node.nodeName === 'w:tbl') {
+        const rows = node.getElementsByTagName('w:tr');
+        for (let r = 0; r < rows.length; r++) {
+          const cells = rows[r].getElementsByTagName('w:tc');
+          const rowParts = [];
+          for (let c = 0; c < cells.length; c++) {
+            const ps = cells[c].getElementsByTagName('w:p');
+            const cLines = [];
+            for (let k = 0; k < ps.length; k++) {
+              const pt = readP(ps[k]);
+              if (pt) cLines.push(pt);
+            }
+            rowParts.push(cLines.join(' '));
+          }
+          const joined = rowParts.filter(Boolean).join(' | ').trim();
+          if (joined) lines.push(joined);
+        }
+      }
+    }
+    return { text: lines.join('\n'), images: [], pageCount: 1 };
+  }
+
+  async function extractPdfFile(file) {
+    const pdfjs = await ensurePdfJs();
+    const buf = await file.arrayBuffer();
+    const pdf = await pdfjs.getDocument({ data: new Uint8Array(buf) }).promise;
+    const totalPages = Math.min(12, pdf.numPages || 0);
+    const pageTexts = [];
+    for (let p = 1; p <= totalPages; p++) {
+      const page = await pdf.getPage(p);
+      const tc = await page.getTextContent();
+      let lastY = null, line = '', lines = [];
+      for (const item of tc.items) {
+        const str = item.str || '';
+        const y = item.transform ? Math.round(item.transform[5]) : null;
+        if (lastY !== null && y !== null && Math.abs(y - lastY) > 6) {
+          if (line.trim()) lines.push(line.trim());
+          line = str;
+        } else {
+          line += (line && !line.endsWith(' ') && !str.startsWith(' ') ? ' ' : '') + str;
+        }
+        lastY = y;
+      }
+      if (line.trim()) lines.push(line.trim());
+      pageTexts.push(lines.join('\n'));
+    }
+    const fullText = pageTexts.join('\n\n').trim();
+    const images = [];
+    // Nếu PDF là bản scan ảnh (ít chữ) -> chuyển sang JPEG để Gemini Vision đọc trực tiếp!
+    if (fullText.length < 120) {
+      const maxImgPages = Math.min(6, totalPages);
+      for (let p = 1; p <= maxImgPages; p++) {
+        const page = await pdf.getPage(p);
+        const vp = page.getViewport({ scale: 1.5 });
+        const c = document.createElement('canvas');
+        c.width = vp.width; c.height = vp.height;
+        await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+        images.push(c.toDataURL('image/jpeg', 0.82));
+      }
+    }
+    return { text: fullText, images, pageCount: totalPages };
+  }
+
+  async function extractUploadedDocFile(file) {
+    if (!file) throw new Error('Chưa chọn tệp.');
+    const name = (file.name || '').toLowerCase();
+    if (name.endsWith('.docx')) return await extractDocxText(file);
+    if (name.endsWith('.pdf')) return await extractPdfFile(file);
+    if (/\.(jpg|jpeg|png|webp)$/i.test(name)) {
+      const dataUrl = await fileToEnhancedDataUrl(file, 1500, 0.84, false);
+      return { text: '', images: [dataUrl], pageCount: 1 };
+    }
+    const txt = await file.text();
+    return { text: txt || '', images: [], pageCount: 1 };
+  }
+
+  // ===================================================================
+  // 2. TIỀN XỬ LÝ ẢNH CHỮ VIẾT TAY & TỰ TÁCH TỜ TRẢI ĐÔI (TRANG 2 + TRANG 3)
+  // ===================================================================
+  function loadImageEl(src) {
+    return new Promise((resolve, reject) => {
+      const im = new Image();
+      im.crossOrigin = 'anonymous';
+      im.onload = () => resolve(im);
+      im.onerror = () => reject(new Error('Không đọc được ảnh trang bài làm.'));
+      im.src = src;
+    });
+  }
+
+  function enhanceHandwritingCanvas(canvas, boostContrast = true) {
+    if (!boostContrast) return canvas;
+    try {
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const w = canvas.width, h = canvas.height;
+      const img = ctx.getImageData(0, 0, w, h);
+      const d = img.data;
+      // Ước lượng nền giấy (phân vị sáng 88%) để cân bằng trắng nhẹ nhàng, làm nổi nét mực bi xanh/tím/đen
+      const hR = new Int32Array(256), hG = new Int32Array(256), hB = new Int32Array(256);
+      const step = Math.max(4, Math.floor((w * h) / 28000));
+      let n = 0;
+      for (let i = 0; i < w * h; i += step) {
+        const p = i << 2;
+        hR[d[p]]++; hG[d[p + 1]]++; hB[d[p + 2]]++; n++;
+      }
+      const p88 = (ha) => { let c = 0; for (let k = 0; k < 256; k++) { c += ha[k]; if (c >= n * 0.88) return Math.max(115, k); } return 225; };
+      const gR = Math.min(1.42, 236 / p88(hR));
+      const gG = Math.min(1.42, 236 / p88(hG));
+      const gB = Math.min(1.42, 236 / p88(hB));
+
+      for (let i = 0; i < d.length; i += 4) {
+        let r = d[i] * gR, g = d[i + 1] * gG, b = d[i + 2] * gB;
+        // Nâng nhẹ tương phản quanh vùng chữ viết mà vẫn giữ màu tự nhiên của giấy thi
+        r = (r - 128) * 1.12 + 132;
+        g = (g - 128) * 1.12 + 132;
+        b = (b - 128) * 1.12 + 132;
+        d[i] = r < 0 ? 0 : (r > 255 ? 255 : r);
+        d[i + 1] = g < 0 ? 0 : (g > 255 ? 255 : g);
+        d[i + 2] = b < 0 ? 0 : (b > 255 ? 255 : b);
+      }
+      ctx.putImageData(img, 0, 0);
+    } catch (e) {}
+    return canvas;
+  }
+
+  async function processSourceToPageDataUrl(src, maxSide = 1600, quality = 0.84, enhance = true) {
+    const im = (typeof src === 'string') ? await loadImageEl(src) : src;
+    const sw = im.naturalWidth || im.videoWidth || im.width;
+    const sh = im.naturalHeight || im.videoHeight || im.height;
+    const sc = Math.min(1, maxSide / Math.max(sw, sh));
+    const dw = Math.max(120, Math.round(sw * sc)), dh = Math.max(120, Math.round(sh * sc));
+    const c = document.createElement('canvas');
+    c.width = dw; c.height = dh;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(im, 0, 0, dw, dh);
+    if (enhance) enhanceHandwritingCanvas(c, true);
+    return c.toDataURL('image/jpeg', quality);
+  }
+
+  function fileToEnhancedDataUrl(file, maxSide = 1600, quality = 0.84, enhance = true) {
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = async () => {
+        try { resolve(await processSourceToPageDataUrl(fr.result, maxSide, quality, enhance)); }
+        catch (err) { reject(err); }
+      };
+      fr.onerror = () => reject(new Error('Không đọc được tệp ảnh.'));
+      fr.readAsDataURL(file);
+    });
+  }
+
+  // Tự tách tờ giấy thi trải đôi (Trang 2 bên trái + Trang 3 bên phải) thành 2 trang nét riêng biệt
+  async function splitDoubleSpreadDataUrl(src, trimLeftDiagonal = true) {
+    const im = (typeof src === 'string') ? await loadImageEl(src) : src;
+    const sw = im.naturalWidth || im.videoWidth || im.width;
+    const sh = im.naturalHeight || im.videoHeight || im.height;
+
+    // Dò nhẹ đường gấp giữa trong khoảng 44% -> 56% chiều ngang (cột tối hơn do bóng nếp gấp giấy)
+    const detC = document.createElement('canvas');
+    const ds = Math.min(1, 480 / Math.max(sw, sh));
+    detC.width = Math.round(sw * ds); detC.height = Math.round(sh * ds);
+    const detX = detC.getContext('2d', { willReadFrequently: true });
+    detX.drawImage(im, 0, 0, detC.width, detC.height);
+    const imgD = detX.getImageData(0, 0, detC.width, detC.height).data;
+    const xStart = Math.floor(detC.width * 0.44), xEnd = Math.ceil(detC.width * 0.56);
+    const yStart = Math.floor(detC.height * 0.15), yEnd = Math.floor(detC.height * 0.85);
+    let bestX = Math.floor(detC.width * 0.50), minColLum = 999999;
+    for (let x = xStart; x <= xEnd; x++) {
+      let s = 0;
+      for (let y = yStart; y < yEnd; y += 3) {
+        const p = (y * detC.width + x) << 2;
+        s += (imgD[p] * 77 + imgD[p + 1] * 150 + imgD[p + 2] * 29) >> 8;
+      }
+      if (s < minColLum) { minColLum = s; bestX = x; }
+    }
+    const midX = Math.round(bestX / ds);
+
+    // Trang 2 (nửa trái): có thể cắt bớt mép trái gạch chéo "KHÔNG VIẾT VÀO ĐÂY" (~9%) để chữ phóng to rõ hơn
+    const p2X0 = trimLeftDiagonal ? Math.round(sw * 0.08) : 0;
+    const p2W = Math.max(120, midX - p2X0 + Math.round(sw * 0.015));
+    const p3X0 = Math.max(0, midX - Math.round(sw * 0.015));
+    const p3W = Math.max(120, sw - p3X0);
+
+    const cropOne = (sx, cw) => {
+      const sc = Math.min(1, 1550 / Math.max(cw, sh));
+      const c = document.createElement('canvas');
+      c.width = Math.round(cw * sc); c.height = Math.round(sh * sc);
+      c.getContext('2d', { willReadFrequently: true }).drawImage(im, sx, 0, cw, sh, 0, 0, c.width, c.height);
+      enhanceHandwritingCanvas(c, true);
+      return c.toDataURL('image/jpeg', 0.84);
+    };
+
+    return [cropOne(p2X0, p2W), cropOne(p3X0, p3W)];
+  }
+
+  // ===================================================================
+  // 3. KHỚP HỌC SINH 3 TẦNG TỪ PHÁCH TRANG 1 (SBD -> HỌ TÊN + NGÀY SINH -> TỰ DO)
+  // ===================================================================
+  function matchEssayStudent(info, pool) {
+    const list = Array.isArray(pool) ? pool : [];
+    const sbdClean = String(info?.sbd || '').replace(/\D/g, '');
+    const nameClean = normName(info?.full_name || '');
+    const dobClean = normDob(info?.dob || '');
+
+    if (!list.length) {
+      return { matched: null, matchMethod: 'free_mode', suggestions: [] };
+    }
+
+    // Tầng 1: Khớp chính xác SBD (hoặc 8 số cuối mã vnEdu)
+    if (sbdClean.length >= 4) {
+      const exact = list.find((s) => {
+        const sSbd = String(s.exam_sbd || '').replace(/\D/g, '');
+        const sVn = String(s.vnedu_code || '').replace(/\D/g, '');
+        return (sSbd && sSbd === sbdClean) || (sVn && (sVn === sbdClean || sVn.endsWith(sbdClean)));
+      });
+      if (exact) return { matched: exact, matchMethod: 'sbd', suggestions: [exact] };
+    }
+
+    // Tầng 2: Khớp Họ tên không dấu + Ngày sinh (an toàn kể cả khi HS viết nhầm SBD hoặc quên ghi SBD)
+    if (nameClean.length >= 4) {
+      const nameHits = list.filter((s) => normName(s.full_name) === nameClean);
+      if (nameHits.length === 1) return { matched: nameHits[0], matchMethod: 'name', suggestions: nameHits };
+      if (nameHits.length > 1 && dobClean.length >= 6) {
+        const dobHit = nameHits.find((s) => normDob(s.dob_text) === dobClean);
+        if (dobHit) return { matched: dobHit, matchMethod: 'name_dob', suggestions: [dobHit] };
+      }
+      if (nameHits.length > 1) return { matched: nameHits[0], matchMethod: 'name_multi', suggestions: nameHits.slice(0, 5) };
+
+      // Khớp gần đúng tên (chứa các từ cuối tên + ngày sinh)
+      const tokens = nameClean.split(' ').filter((w) => w.length >= 2);
+      const lastTwo = tokens.slice(-2).join(' ');
+      const fuzzy = list.filter((s) => {
+        const sn = normName(s.full_name);
+        if (dobClean.length >= 6 && normDob(s.dob_text) === dobClean && tokens.some((tk) => sn.includes(tk))) return true;
+        return lastTwo.length >= 4 && sn.includes(lastTwo);
+      });
+      if (fuzzy.length === 1) return { matched: fuzzy[0], matchMethod: 'fuzzy_name_dob', suggestions: fuzzy };
+      if (fuzzy.length > 1) {
+        const dobExact = dobClean.length >= 6 ? fuzzy.find((s) => normDob(s.dob_text) === dobClean) : null;
+        if (dobExact) return { matched: dobExact, matchMethod: 'fuzzy_dob', suggestions: [dobExact] };
+        return { matched: null, matchMethod: 'suggest', suggestions: fuzzy.slice(0, 5) };
+      }
+    }
+
+    return { matched: null, matchMethod: 'none', suggestions: [] };
+  }
+
+  // ===================================================================
+  // 4. BỘ VẼ 3 TẦNG CHUẨN HỌC SINH – GIÁO VIÊN – THANH TRA
+  //    - Tầng 1: Khung điểm bảng trắng bán trong suốt đầu Trang 1 (số + bằng chữ)
+  //    - Tầng 2: Ghi điểm & ghi chú mực đỏ dọc lề trái/phải + Đường chéo đỏ trang cuối
+  //    - Tầng 3: Trang Phiếu Đánh giá Năng lực & Nhận xét Thông tư 22 chuẩn A4
+  // ===================================================================
+  function drawRoundRect(ctx, x, y, w, h, r) {
+    const rad = Math.min(r, w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+
+  function wrapCanvasText(ctx, text, maxW, maxLines = 4) {
+    const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    const lines = [];
+    let cur = words[0];
+    for (let i = 1; i < words.length; i++) {
+      const test = cur + ' ' + words[i];
+      if (ctx.measureText(test).width <= maxW) cur = test;
+      else {
+        lines.push(cur);
+        cur = words[i];
+        if (lines.length >= maxLines - 1) {
+          const rest = [cur, ...words.slice(i + 1)].join(' ');
+          let trimmed = rest;
+          while (trimmed.length > 4 && ctx.measureText(trimmed + '…').width > maxW) trimmed = trimmed.slice(0, -1);
+          lines.push(trimmed === rest ? rest : (trimmed + '…'));
+          return lines;
+        }
+      }
+    }
+    lines.push(cur);
+    return lines;
+  }
+
+  function summarizeBreakdown(graded, session) {
+    const parts = Array.isArray(graded?.parts) ? graded.parts : [];
+    const maxSc = Number(session?.max_score || 10);
+    let p1 = 0, p2 = 0, total = 0;
+    const flatQuestions = [];
+    parts.forEach((pt, pIdx) => {
+      let pSum = 0;
+      const qs = Array.isArray(pt.questions) ? pt.questions : [];
+      qs.forEach((q, qIdx) => {
+        const sc = r2(Number(q.score) || 0);
+        pSum = r2(pSum + sc);
+        flatQuestions.push({
+          partCode: pt.part_code || (pIdx === 0 ? 'I' : 'II'),
+          partName: pt.part_name || (pIdx === 0 ? 'ĐỌC HIỂU' : 'VIẾT'),
+          partIdx: pIdx,
+          qIdx,
+          q
+        });
+      });
+      pt.score = pSum;
+      if (pIdx === 0) p1 = pSum;
+      else p2 = r2(p2 + pSum);
+      total = r2(total + pSum);
+    });
+    if (!parts.length) {
+      total = r2(Number(graded?.total_score) || 0);
+      p1 = r2(Number(graded?.score_p1) || 0);
+      p2 = r2(Number(graded?.score_p2) || 0);
+    }
+    total = Math.min(maxSc, total);
+    return { total, p1, p2, maxSc, parts, flatQuestions };
+  }
+
+  async function renderAnnotatedEssayPages(rawPageDataUrls, graded, session, meta = {}, opts = {}) {
+    const showRedInk = opts.showRedInk !== false;
+    const marginSide = opts.marginSide === 'right' ? 'right' : 'left';
+    const summary = summarizeBreakdown(graded, session);
+    const totalPages = rawPageDataUrls.length;
+    const styleLabel = session?.grading_style === 'strict' ? 'Nghiêm khắc' : (session?.grading_style === 'standard' ? 'Chuẩn HDC' : 'Chấm Mở');
+    const stuName = meta.student_full_name || meta.student_name_manual || graded?.student_info?.full_name || 'Thí sinh tự do';
+    const clsStr = meta.class_code ? `Lớp ${meta.class_code}` : (graded?.student_info?.class_hint || '');
+    const sbdStr = meta.sbd_scanned || graded?.student_info?.sbd || '';
+    const phachStr = meta.phach_code || graded?.student_info?.phach_code || '';
+
+    const annotatedUrls = [];
+
+    for (let pi = 0; pi < totalPages; pi++) {
+      const im = await loadImageEl(rawPageDataUrls[pi]);
+      const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(im, 0, 0, w, h);
+
+      // TẦNG 1: KHUNG ĐIỂM BẢNG TRẮNG BÁN TRONG SUỐT GÓC TRÊN-TRÁI TRANG 1 (KHÔNG CHE PHÁCH & BÀI LÀM)
+      if (pi === 0) {
+        const bx = Math.round(w * 0.028);
+        const by = Math.round(h * 0.022);
+        const bw = Math.round(w * 0.61);
+        const fUnit = Math.max(12, Math.round(w * 0.0155));
+
+        // Chuẩn bị nội dung các dòng tóm tắt từng phần
+        const partLines = summary.parts.map((pt) => {
+          const qsTxt = (pt.questions || []).map((q) => {
+            const lbl = String(q.label || '').replace(/^Câu\s*/i, 'C');
+            return `${lbl}: ${fmtVn2(q.score)}`;
+          }).join(' • ');
+          return `Phần ${pt.part_code} (${fmtVn2(pt.score)}/${fmtVn2(pt.max_points || 0)}): ${qsTxt}`;
+        });
+
+        ctx.font = `600 ${Math.round(fUnit * 0.86)}px "Be Vietnam Pro", Arial, sans-serif`;
+        const wrappedParts = [];
+        partLines.forEach((pl) => {
+          wrapCanvasText(ctx, pl, bw - fUnit * 2.2, 2).forEach((ln) => wrappedParts.push(ln));
+        });
+
+        const bh = Math.round(fUnit * (6.9 + wrappedParts.length * 1.28));
+
+        ctx.save();
+        ctx.shadowColor = 'rgba(15, 23, 42, 0.22)';
+        ctx.shadowBlur = Math.round(fUnit * 0.9);
+        ctx.shadowOffsetY = Math.round(fUnit * 0.25);
+        drawRoundRect(ctx, bx, by, bw, bh, Math.round(fUnit * 0.85));
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.93)';
+        ctx.fill();
+        ctx.shadowColor = 'transparent';
+        ctx.lineWidth = Math.max(2, Math.round(w * 0.0022));
+        ctx.strokeStyle = '#058391';
+        ctx.stroke();
+
+        // Thanh tiêu đề mảnh màu xanh ngọc
+        const px = bx + Math.round(fUnit * 1.0);
+        let cy = by + Math.round(fUnit * 1.45);
+
+        ctx.fillStyle = '#058391';
+        ctx.font = `800 ${Math.round(fUnit * 0.82)}px "Be Vietnam Pro", Arial, sans-serif`;
+        const topMeta = `NGỮ VĂN • ${styleLabel.toUpperCase()}${meta.teacher_approved ? ' • ✓ GV ĐÃ DUYỆT' : ' • AI ĐỀ XUẤT'}`;
+        ctx.fillText(topMeta, px, cy);
+
+        // Họ tên & Lớp / SBD
+        cy += Math.round(fUnit * 1.38);
+        ctx.fillStyle = '#0F172A';
+        ctx.font = `800 ${Math.round(fUnit * 1.15)}px "Be Vietnam Pro", Arial, sans-serif`;
+        const idBits = [clsStr, sbdStr ? `SBD: ${sbdStr}` : '', phachStr ? `Phách: ${phachStr}` : ''].filter(Boolean).join(' • ');
+        ctx.fillText(stuName.slice(0, 34), px, cy);
+
+        if (idBits) {
+          cy += Math.round(fUnit * 1.08);
+          ctx.fillStyle = '#475569';
+          ctx.font = `700 ${Math.round(fUnit * 0.82)}px "Be Vietnam Pro", Arial, sans-serif`;
+          ctx.fillText(idBits, px, cy);
+        }
+
+        // Điểm tổng kết lớn màu đỏ + Bằng chữ
+        cy += Math.round(fUnit * 1.95);
+        ctx.fillStyle = '#C81E1E';
+        ctx.font = `900 ${Math.round(fUnit * 2.05)}px "Be Vietnam Pro", Arial, sans-serif`;
+        const scMain = `${fmtVn2(summary.total)}/${fmtVn2(summary.maxSc)}`;
+        ctx.fillText(scMain, px, cy);
+        const scW = ctx.measureText(scMain).width;
+
+        ctx.fillStyle = '#991B1B';
+        ctx.font = `italic 700 ${Math.round(fUnit * 0.88)}px "Be Vietnam Pro", Arial, sans-serif`;
+        ctx.fillText(`(${scoreToVietnameseWords(summary.total)})`, px + scW + Math.round(fUnit * 0.6), cy - Math.round(fUnit * 0.25));
+
+        // Gạch phân tách mảnh
+        cy += Math.round(fUnit * 0.55);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(px, cy); ctx.lineTo(bx + bw - Math.round(fUnit * 1.0), cy); ctx.stroke();
+
+        // Chi tiết từng phần / câu
+        cy += Math.round(fUnit * 1.15);
+        ctx.fillStyle = '#1E293B';
+        ctx.font = `700 ${Math.round(fUnit * 0.84)}px "Be Vietnam Pro", Arial, sans-serif`;
+        wrappedParts.forEach((ln) => {
+          ctx.fillText(ln, px, cy);
+          cy += Math.round(fUnit * 1.24);
+        });
+        ctx.restore();
+      }
+
+      // TẦNG 2: GHI ĐIỂM & NHẬN XÉT MỰC ĐỎ DỌC LỀ BÀI LÀM TỪNG CÂU
+      if (showRedInk) {
+        const fRed = Math.max(13, Math.round(w * 0.0175));
+        const pageQs = summary.flatQuestions.filter((item) => Number(item.q.page_index ?? 0) === pi);
+        const usedYs = [];
+
+        pageQs.forEach(({ partCode, q }) => {
+          let yPx = Math.round(h * (Math.max(14, Math.min(90, Number(q.y_pct) || 40)) / 100));
+          // Chống đè nhãn nếu 2 câu sát nhau
+          for (let tries = 0; tries < 6; tries++) {
+            if (!usedYs.some((uy) => Math.abs(uy - yPx) < fRed * 2.5)) break;
+            yPx = Math.min(h - fRed * 3, yPx + Math.round(fRed * 2.5));
+          }
+          usedYs.push(yPx);
+
+          const isRev = !!q.needs_review;
+          const shortLbl = String(q.label || '').replace(/^Câu\s*/i, 'C');
+          const tagText = q.margin_tag || `${partCode}.${shortLbl}: ${fmtVn2(q.score)}/${fmtVn2(q.max_points || 0)}đ`;
+          const noteSub = q.creative_note ? `★ ${q.creative_note}` : (q.margin_note || '');
+
+          ctx.save();
+          ctx.font = `900 ${fRed}px "Be Vietnam Pro", Arial, sans-serif`;
+          const tw = ctx.measureText(tagText).width;
+          const padX = Math.round(fRed * 0.55), padY = Math.round(fRed * 0.35);
+          const pillW = tw + padX * 2, pillH = Math.round(fRed * 1.55);
+
+          // Trang 1 lề phải là Phách nên luôn ghim lề trái trên Trang 1; các trang sau theo lựa chọn trái/phải
+          const useRight = (pi > 0 && marginSide === 'right');
+          const rx = useRight ? (w - pillW - Math.round(w * 0.02)) : Math.round(w * 0.018);
+
+          drawRoundRect(ctx, rx, yPx - Math.round(pillH * 0.5), pillW, pillH, Math.round(fRed * 0.45));
+          ctx.fillStyle = isRev ? 'rgba(254, 243, 199, 0.94)' : 'rgba(255, 245, 245, 0.92)';
+          ctx.fill();
+          ctx.lineWidth = Math.max(1.8, Math.round(w * 0.002));
+          ctx.strokeStyle = isRev ? '#D97706' : '#DC2626';
+          ctx.stroke();
+
+          ctx.fillStyle = isRev ? '#92400E' : '#C81E1E';
+          ctx.fillText(tagText, rx + padX, yPx + Math.round(fRed * 0.32));
+
+          if (noteSub) {
+            ctx.font = `700 ${Math.round(fRed * 0.74)}px "Be Vietnam Pro", Arial, sans-serif`;
+            const maxNW = Math.round(w * 0.28);
+            const nLines = wrapCanvasText(ctx, noteSub, maxNW, 2);
+            let ny = yPx + Math.round(pillH * 0.5) + Math.round(fRed * 0.95);
+            nLines.forEach((nl) => {
+              const nw = ctx.measureText(nl).width;
+              const nx = useRight ? (w - nw - Math.round(w * 0.024)) : rx;
+              ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+              ctx.fillRect(nx - 3, ny - Math.round(fRed * 0.72), nw + 6, Math.round(fRed * 0.92));
+              ctx.fillStyle = q.creative_note ? '#15803D' : '#B91C1C';
+              ctx.fillText(nl, nx, ny);
+              ny += Math.round(fRed * 0.92);
+            });
+          }
+          ctx.restore();
+        });
+
+        // Đường chéo đỏ chuẩn giám khảo ở phần giấy trắng cuối trang cuối cùng
+        if (pi === totalPages - 1) {
+          const blankY = Number(graded?.last_page_blank_y_pct);
+          if (blankY >= 20 && blankY <= 78) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(220, 38, 38, 0.68)';
+            ctx.lineWidth = Math.max(2.5, Math.round(w * 0.003));
+            ctx.lineCap = 'round';
+            const yTop = Math.round(h * ((blankY + 3) / 100));
+            const yBot = Math.round(h * 0.91);
+            const xL = Math.round(w * 0.24), xR = Math.round(w * 0.82);
+            ctx.beginPath();
+            ctx.moveTo(xR, yTop);
+            ctx.lineTo(xL, yBot);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+      }
+
+      // Chân trang nhỏ đánh số trang chuẩn hồ sơ
+      ctx.save();
+      const fFoot = Math.max(11, Math.round(w * 0.012));
+      ctx.font = `700 ${fFoot}px "Be Vietnam Pro", Arial, sans-serif`;
+      const pTag = `Trang ${pi + 1}/${totalPages} • ${stuName}`;
+      const pTw = ctx.measureText(pTag).width;
+      drawRoundRect(ctx, w - pTw - 24, h - fFoot - 18, pTw + 16, fFoot + 10, 6);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.68)';
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(pTag, w - pTw - 16, h - 14);
+      ctx.restore();
+
+      annotatedUrls.push(c.toDataURL('image/jpeg', 0.84));
+    }
+
+    // TẦNG 3: PHIẾU ĐÁNH GIÁ NĂNG LỰC & NHẬN XÉT THÔNG TƯ 22 (TRANG A4 ĐÍNH KÈM PDF)
+    const reportPageUrl = renderPedagogicalReportPage(summary, graded, session, meta);
+    return { annotatedUrls, reportPageUrl, summary };
+  }
+
+  function renderPedagogicalReportPage(summary, graded, session, meta = {}) {
+    const W = 1240, H = 1754; // A4 @ 150 DPI sắc nét
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, W, H);
+
+    // Viền đầu trang thương hiệu sư phạm
+    ctx.fillStyle = '#0F2A3F';
+    ctx.fillRect(0, 0, W, 14);
+
+    const pad = 64;
+    let y = 66;
+    const school = NP.CONFIG?.SCHOOL_NAME || 'TRƯỜNG THPT CHU VĂN AN A';
+    const teacherName = NP.state?.session?.user?.full_name || 'Giáo viên Ngữ văn';
+    const stuName = meta.student_full_name || meta.student_name_manual || graded?.student_info?.full_name || 'Thí sinh tự do';
+    const clsStr = meta.class_code || graded?.student_info?.class_hint || '—';
+    const sbdStr = meta.sbd_scanned || graded?.student_info?.sbd || '—';
+    const phachStr = meta.phach_code || graded?.student_info?.phach_code || '';
+    const styleLabel = session?.grading_style === 'strict' ? 'Nghiêm khắc' : (session?.grading_style === 'standard' ? 'Chuẩn hướng dẫn chấm' : 'Chấm Mở phát huy năng lực');
+
+    // Header trái / phải
+    ctx.fillStyle = '#058391';
+    ctx.font = '800 20px "Be Vietnam Pro", Arial, sans-serif';
+    ctx.fillText(`${school} • TỔ NGỮ VĂN`, pad, y);
+    ctx.fillStyle = '#64748B';
+    ctx.font = '600 18px "Be Vietnam Pro", Arial, sans-serif';
+    const dtStr = `Ngày chấm: ${new Date().toLocaleDateString('vi-VN')}`;
+    ctx.fillText(dtStr, W - pad - ctx.measureText(dtStr).width, y);
+
+    y += 42;
+    ctx.fillStyle = '#0F172A';
+    ctx.font = '900 30px "Be Vietnam Pro", Arial, sans-serif';
+    ctx.fillText('PHIẾU CHẤM & ĐÁNH GIÁ NĂNG LỰC NGỮ VĂN', pad, y);
+
+    y += 30;
+    ctx.fillStyle = '#475569';
+    ctx.font = '700 19px "Be Vietnam Pro", Arial, sans-serif';
+    ctx.fillText(`${session?.title || 'Kiểm tra Ngữ văn'} • Chế độ: ${styleLabel}`, pad, y);
+
+    // Khung thông tin học sinh + Điểm tổng
+    y += 24;
+    drawRoundRect(ctx, pad, y, W - pad * 2, 134, 16);
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = '#CBD5E1'; ctx.stroke();
+
+    ctx.fillStyle = '#0F172A';
+    ctx.font = '800 24px "Be Vietnam Pro", Arial, sans-serif';
+    ctx.fillText(`Học sinh: ${stuName}`, pad + 24, y + 44);
+    ctx.fillStyle = '#334155';
+    ctx.font = '600 19px "Be Vietnam Pro", Arial, sans-serif';
+    ctx.fillText(`Lớp: ${clsStr}   •   SBD: ${sbdStr}${phachStr ? `   •   Số phách: ${phachStr}` : ''}`, pad + 24, y + 80);
+    ctx.fillStyle = '#058391';
+    ctx.font = '700 18px "Be Vietnam Pro", Arial, sans-serif';
+    ctx.fillText(`Phần I (Đọc hiểu): ${fmtVn2(summary.p1)}đ   •   Phần II (Viết): ${fmtVn2(summary.p2)}đ`, pad + 24, y + 112);
+
+    // Ô điểm đỏ bên phải
+    const scBoxW = 280;
+    drawRoundRect(ctx, W - pad - scBoxW - 14, y + 14, scBoxW, 106, 14);
+    ctx.fillStyle = '#FEF2F2'; ctx.fill();
+    ctx.strokeStyle = '#DC2626'; ctx.lineWidth = 2; ctx.stroke();
+
+    ctx.fillStyle = '#C81E1E';
+    ctx.font = '900 44px "Be Vietnam Pro", Arial, sans-serif';
+    const bigSc = `${fmtVn2(summary.total)} / ${fmtVn2(summary.maxSc)}`;
+    ctx.fillText(bigSc, W - pad - scBoxW - 14 + (scBoxW - ctx.measureText(bigSc).width) / 2, y + 66);
+    ctx.fillStyle = '#991B1B';
+    ctx.font = 'italic 700 16px "Be Vietnam Pro", Arial, sans-serif';
+    const wSc = scoreToVietnameseWords(summary.total);
+    ctx.fillText(wSc, W - pad - scBoxW - 14 + Math.max(8, (scBoxW - ctx.measureText(wSc).width) / 2), y + 100);
+
+    y += 164;
+
+    // Bảng chi tiết từng câu & dẫn chứng
+    ctx.fillStyle = '#0F2A3F';
+    ctx.font = '800 20px "Be Vietnam Pro", Arial, sans-serif';
+    ctx.fillText('I. CHI TIẾT ĐIỂM TỪNG CÂU & DẪN CHỨNG BÀI LÀM', pad, y);
+    y += 16;
+
+    const tblW = W - pad * 2;
+    const col1 = 150, col2 = 110, col3 = tblW - col1 - col2;
+    // Header bảng
+    ctx.fillStyle = '#0F2A3F';
+    ctx.fillRect(pad, y, tblW, 38);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '800 16px "Be Vietnam Pro", Arial, sans-serif';
+    ctx.fillText('Phần / Câu', pad + 12, y + 25);
+    ctx.fillText('Điểm', pad + col1 + 14, y + 25);
+    ctx.fillText('Dẫn chứng từ bài viết & Lý giải chấm mở', pad + col1 + col2 + 12, y + 25);
+    y += 38;
+
+    for (const item of summary.flatQuestions) {
+      if (y > H - 360) break;
+      const q = item.q;
+      const critTxt = Array.isArray(q.criteria) && q.criteria.length > 1
+        ? ' [' + q.criteria.map((cr) => `${String(cr.name || '').slice(0, 14)}: ${fmtVn2(cr.score)}/${fmtVn2(cr.max_points)}`).join(' | ') + ']'
+        : '';
+      const evPart = q.evidence_quote ? `Trích bài: "${q.evidence_quote}" — ` : '';
+      const desc = `${evPart}${q.reason || ''}${q.creative_note ? ` ★ Sáng tạo: ${q.creative_note}.` : ''}${critTxt}`;
+      ctx.font = '500 15.5px "Be Vietnam Pro", Arial, sans-serif';
+      const lines = wrapCanvasText(ctx, desc, col3 - 24, 4);
+      const rowH = Math.max(46, lines.length * 22 + 18);
+
+      ctx.fillStyle = q.needs_review ? '#FFFBEB' : '#FFFFFF';
+      ctx.fillRect(pad, y, tblW, rowH);
+      ctx.strokeStyle = '#E2E8F0'; ctx.lineWidth = 1;
+      ctx.strokeRect(pad, y, tblW, rowH);
+
+      ctx.fillStyle = '#0F172A';
+      ctx.font = '800 16px "Be Vietnam Pro", Arial, sans-serif';
+      ctx.fillText(`${item.partCode}. ${q.label || ''}`, pad + 12, y + 28);
+
+      ctx.fillStyle = '#C81E1E';
+      ctx.font = '900 17px "Be Vietnam Pro", Arial, sans-serif';
+      ctx.fillText(`${fmtVn2(q.score)} / ${fmtVn2(q.max_points || 0)}`, pad + col1 + 12, y + 28);
+
+      ctx.fillStyle = '#334155';
+      ctx.font = '500 15.5px "Be Vietnam Pro", Arial, sans-serif';
+      lines.forEach((ln, li) => ctx.fillText(ln, pad + col1 + col2 + 12, y + 24 + li * 22));
+      y += rowH;
+    }
+
+    // Khung Nhận xét Sư phạm Thông tư 22
+    y += 26;
+    const fb = graded?.feedback || {};
+    const customCmt = meta.teacher_comment || '';
+    const fbLines = [];
+    ctx.font = '500 17px "Be Vietnam Pro", Arial, sans-serif';
+    if (fb.strengths) wrapCanvasText(ctx, `• Điểm sáng & năng lực nổi bật: ${fb.strengths}`, tblW - 44, 3).forEach((l) => fbLines.push(l));
+    if (fb.improvements) wrapCanvasText(ctx, `• Gợi ý nâng cao chất lượng bài viết: ${fb.improvements}`, tblW - 44, 3).forEach((l) => fbLines.push(l));
+    const enc = customCmt || fb.encouragement || meta.ai_comment || '';
+    if (enc) wrapCanvasText(ctx, `• Lời nhắn động viên (Thông tư 22): ${enc}`, tblW - 44, 3).forEach((l) => fbLines.push(l));
+
+    const fbH = Math.min(H - y - 140, Math.max(110, fbLines.length * 26 + 52));
+    drawRoundRect(ctx, pad, y, tblW, fbH, 14);
+    ctx.fillStyle = '#F0FDFA'; ctx.fill();
+    ctx.strokeStyle = '#07A4B5'; ctx.lineWidth = 1.8; ctx.stroke();
+
+    ctx.fillStyle = '#058391';
+    ctx.font = '800 19px "Be Vietnam Pro", Arial, sans-serif';
+    ctx.fillText('II. NHẬN XÉT SƯ PHẠM & PHÁT TRIỂN NĂNG LỰC (THÔNG TƯ 22)', pad + 20, y + 32);
+
+    ctx.fillStyle = '#1E293B';
+    ctx.font = '500 17px "Be Vietnam Pro", Arial, sans-serif';
+    fbLines.forEach((ln, idx) => {
+      if (y + 62 + idx * 25 < y + fbH - 10) ctx.fillText(ln, pad + 20, y + 62 + idx * 25);
+    });
+
+    // Dòng chữ ký cuối trang chuẩn hồ sơ thanh tra
+    const sigY = H - 96;
+    ctx.fillStyle = '#475569';
+    ctx.font = '600 16px "Be Vietnam Pro", Arial, sans-serif';
+    ctx.fillText('Xác nhận bởi Hệ thống Ngọc Phú Physics Pro V6.0 (Chấm Tự luận Ngữ văn)', pad, sigY + 26);
+
+    ctx.fillStyle = '#0F172A';
+    ctx.font = '800 18px "Be Vietnam Pro", Arial, sans-serif';
+    const sigTitle = 'GIÁO VIÊN CHẤM / DUYỆT BÀI';
+    ctx.fillText(sigTitle, W - pad - ctx.measureText(sigTitle).width, sigY);
+    ctx.fillStyle = '#058391';
+    ctx.font = '800 20px "Be Vietnam Pro", Arial, sans-serif';
+    ctx.fillText(teacherName, W - pad - ctx.measureText(teacherName).width, sigY + 34);
+
+    return c.toDataURL('image/jpeg', 0.86);
+  }
+
+  // Xuất nhiều ảnh JPEG thành 1 file PDF A4 (tận dụng NP.CV1239 hoặc tự dựng PDF chuẩn thuần JS!)
+  function buildMultiPagePdfBlob(jpegDataUrls) {
+    if (NP.CV1239?.buildImagesPdfBlob) {
+      return NP.CV1239.buildImagesPdfBlob(jpegDataUrls);
+    }
+    const enc = new TextEncoder();
+    const chunks = [];
+    let offset = 0;
+    const offsets = [0];
+    const pushStr = (s) => { const b = enc.encode(s); chunks.push(b); offset += b.length; };
+    const pushBin = (b) => { chunks.push(b); offset += b.length; };
+
+    pushStr('%PDF-1.4\n%\xFF\xFF\xFF\xFF\n');
+    const pageObjIds = [];
+    const total = jpegDataUrls.length;
+    // Objects: 1=Catalog, 2=Pages, then per page: imgObj, contentObj, pageObj
+    const startId = 3;
+    for (let i = 0; i < total; i++) pageObjIds.push(startId + i * 3 + 2);
+
+    const markObj = (id) => { offsets[id] = offset; pushStr(`${id} 0 obj\n`); };
+    markObj(1); pushStr('<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+    markObj(2); pushStr(`<< /Type /Pages /Count ${total} /Kids [${pageObjIds.map((id) => `${id} 0 R`).join(' ')}] >>\nendobj\n`);
+
+    const W_PT = 595.28, H_PT = 841.89;
+    for (let i = 0; i < total; i++) {
+      const raw = String(jpegDataUrls[i] || '').replace(/^data:image\/jpeg;base64,/, '');
+      const binStr = atob(raw);
+      const bytes = new Uint8Array(binStr.length);
+      for (let j = 0; j < binStr.length; j++) bytes[j] = binStr.charCodeAt(j);
+      // Parse JPEG SOF dimensions
+      let iw = 1240, ih = 1754;
+      for (let p = 2; p < bytes.length - 8;) {
+        if (bytes[p] !== 0xFF) break;
+        const m = bytes[p + 1];
+        const len = (bytes[p + 2] << 8) | bytes[p + 3];
+        if (m === 0xC0 || m === 0xC2) { ih = (bytes[p + 5] << 8) | bytes[p + 6]; iw = (bytes[p + 7] << 8) | bytes[p + 8]; break; }
+        p += 2 + len;
+      }
+      const scale = Math.min(W_PT / iw, H_PT / ih);
+      const dw = (iw * scale).toFixed(2), dh = (ih * scale).toFixed(2);
+      const dx = ((W_PT - iw * scale) / 2).toFixed(2), dy = ((H_PT - ih * scale) / 2).toFixed(2);
+
+      const imgId = startId + i * 3, cntId = imgId + 1, pgId = imgId + 2;
+      markObj(imgId);
+      pushStr(`<< /Type /XObject /Subtype /Image /Width ${iw} /Height ${ih} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${bytes.length} >>\nstream\n`);
+      pushBin(bytes);
+      pushStr('\nendstream\nendobj\n');
+
+      const cmd = `q ${dw} 0 0 ${dh} ${dx} ${dy} cm /Im0 Do Q\n`;
+      markObj(cntId);
+      pushStr(`<< /Length ${cmd.length} >>\nstream\n${cmd}endstream\nendobj\n`);
+
+      markObj(pgId);
+      pushStr(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W_PT} ${H_PT}] /Resources << /XObject << /Im0 ${imgId} 0 R >> >> /Contents ${cntId} 0 R >>\nendobj\n`);
+    }
+
+    const xrefPos = offset;
+    const count = startId + total * 3;
+    pushStr(`xref\n0 ${count}\n0000000000 65535 f \n`);
+    for (let i = 1; i < count; i++) pushStr(String(offsets[i] || 0).padStart(10, '0') + ' 00000 n \n');
+    pushStr(`trailer\n<< /Size ${count} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
+    return new Blob(chunks, { type: 'application/pdf' });
+  }
+
+  // ===================================================================
+  // 5. KHO LƯU ĐỆM ẢNH & HÀNG ĐỢI CHỤP OFFLINE TRÊN MÁY (INDEXEDDB)
+  // ===================================================================
+  const EssayVault = {
+    DB_NAME: 'np_essay_vault_v60',
+    STORE_PAGES: 'essay_pages',
+    STORE_QUEUE: 'offline_queue',
+    _dbP: null,
+    open() {
+      if (this._dbP) return this._dbP;
+      this._dbP = new Promise((resolve, reject) => {
+        if (!window.indexedDB) return reject(new Error('Trình duyệt không hỗ trợ IndexedDB.'));
+        const req = indexedDB.open(this.DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(this.STORE_PAGES)) db.createObjectStore(this.STORE_PAGES, { keyPath: 'id' });
+          if (!db.objectStoreNames.contains(this.STORE_QUEUE)) db.createObjectStore(this.STORE_QUEUE, { keyPath: 'id' });
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      return this._dbP;
+    },
+    async putPages(resultId, rawPages, annotatedPages, reportPage) {
+      try {
+        const db = await this.open();
+        return await new Promise((res) => {
+          const tx = db.transaction(this.STORE_PAGES, 'readwrite');
+          tx.objectStore(this.STORE_PAGES).put({
+            id: String(resultId), rawPages: rawPages || [], annotatedPages: annotatedPages || [],
+            reportPage: reportPage || '', savedAt: Date.now()
+          });
+          tx.oncomplete = () => res(true);
+          tx.onerror = () => res(false);
+        });
+      } catch (e) { return false; }
+    },
+    async getPages(resultId) {
+      try {
+        const db = await this.open();
+        return await new Promise((res) => {
+          const tx = db.transaction(this.STORE_PAGES, 'readonly');
+          const rq = tx.objectStore(this.STORE_PAGES).get(String(resultId));
+          rq.onsuccess = () => res(rq.result || null);
+          rq.onerror = () => res(null);
+        });
+      } catch (e) { return null; }
+    },
+    async removePages(resultId) {
+      try {
+        const db = await this.open();
+        return await new Promise((res) => {
+          const tx = db.transaction(this.STORE_PAGES, 'readwrite');
+          tx.objectStore(this.STORE_PAGES).delete(String(resultId));
+          tx.oncomplete = () => res(true);
+          tx.onerror = () => res(false);
+        });
+      } catch (e) { return false; }
+    },
+    async enqueueOfflinePaper(sessionId, pageDataUrls, label = '') {
+      const db = await this.open();
+      const item = {
+        id: `eq_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        sessionId: String(sessionId),
+        pages: pageDataUrls,
+        label: label || `Bài chụp lúc ${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`,
+        createdAt: Date.now()
+      };
+      return await new Promise((res, rej) => {
+        const tx = db.transaction(this.STORE_QUEUE, 'readwrite');
+        tx.objectStore(this.STORE_QUEUE).put(item);
+        tx.oncomplete = () => res(item);
+        tx.onerror = () => rej(tx.error);
+      });
+    },
+    async listQueue(sessionId = null) {
+      try {
+        const db = await this.open();
+        return await new Promise((res) => {
+          const tx = db.transaction(this.STORE_QUEUE, 'readonly');
+          const rq = tx.objectStore(this.STORE_QUEUE).getAll();
+          rq.onsuccess = () => {
+            const all = (rq.result || []).sort((a, b) => a.createdAt - b.createdAt);
+            res(sessionId ? all.filter((x) => x.sessionId === String(sessionId)) : all);
+          };
+          rq.onerror = () => res([]);
+        });
+      } catch (e) { return []; }
+    },
+    async removeQueueItem(id) {
+      try {
+        const db = await this.open();
+        return await new Promise((res) => {
+          const tx = db.transaction(this.STORE_QUEUE, 'readwrite');
+          tx.objectStore(this.STORE_QUEUE).delete(String(id));
+          tx.oncomplete = () => res(true);
+          tx.onerror = () => res(false);
+        });
+      } catch (e) { return false; }
+    }
+  };
+
+  // ===================================================================
+  // 6. CỔNG GỌI AI NGỮ VĂN QUA GOOGLE APPS SCRIPT (AN TOÀN KHÓA 100%)
+  // ===================================================================
+  async function postGasAction(cfg, payload) {
+    if (!cfg || !cfg.gateway_url) {
+      throw new Error('Chưa kết nối Cổng Google Apps Script (Drive Vault V6.0). Hãy cấu hình trong mục Hồ sơ & Google Drive.');
+    }
+    const resp = await fetch(cfg.gateway_url, {
+      method: 'POST',
+      mode: 'cors',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(Object.assign({
+        secret: cfg.gateway_secret,
+        geminiApiKey: cfg.effective_gemini_key || '',
+        model: cfg.ai_model || 'gemini-2.5-flash'
+      }, payload))
+    });
+    const text = await resp.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch (e) {
+      throw new Error('Cổng Google Apps Script chưa nâng cấp lên bản V6.0 (hãy dán đè tệp V60_GoogleAppsScript_Drive_Va_AI_NguVan.gs và Triển khai Phiên bản mới).');
+    }
+    if (!json || !json.ok) {
+      throw new Error(json?.error || 'Lỗi xử lý AI Ngữ văn.');
+    }
+    return json;
+  }
+
+  NP.EssayEngine = {
+    version: 'V6.0',
+    r2, fmtVn, fmtVn2, roundByStep, scoreToVietnameseWords,
+    extractUploadedDocFile,
+    processSourceToPageDataUrl,
+    fileToEnhancedDataUrl,
+    splitDoubleSpreadDataUrl,
+    matchEssayStudent,
+    summarizeBreakdown,
+    renderAnnotatedEssayPages,
+    renderPedagogicalReportPage,
+    buildMultiPagePdfBlob,
+    postGasAction,
+    EssayVault
+  };
+})();

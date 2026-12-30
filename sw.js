@@ -1,14 +1,14 @@
 // NGỌC PHÚ PHYSICS — v5.1 Pro: sw.js (Cache-First Siêu Tốc + Tự Báo Cập Nhật)
-const CACHE_NAME = 'np-physics-V56';
+const CACHE_NAME = 'np-physics-V60';
 const CORE_ASSETS = [
   './',
   './index.html',
   './styles.css?v=5.1',
-  './v35-ui.css?v=5.5',
+  './v35-ui.css?v=6.0',
   './logo.png?v=5.1',
   './manifest.webmanifest?v=5.1',
-  './app-core.js?v=5.5.2',
-  './v35-ui.js?v=5.6',
+  './app-core.js?v=6.0',
+  './v35-ui.js?v=6.0',
   './roster-hybrid.js?v=5.1',
   './docx-parser.js?v=5.1',
   './module-exams.js?v=5.3',
@@ -17,11 +17,13 @@ const CORE_ASSETS = [
   './omr-sheet-cv1239.js?v=5.1',
   './module-shuffler.js?v=5.1',
   './omr-engine.js?v=5.6',
-  './omr-cam-export.js?v=5.6',
-  './module-omr.js?v=5.6',
+  './omr-cam-export.js?v=5.7',
+  './module-omr.js?v=5.7',
   './module-gradebook.js?v=5.5',
   './module-student-hub.js?v=5.5',
   './module-drive-vault.js?v=5.5.1',
+  './essay-engine.js?v=6.0',
+  './module-essay.js?v=6.0',
   './voice-assistant.js?v=5.1',
   './v35-exam-patch.js?v=5.1',
   './v35-export-work.js?v=5.1',
@@ -63,7 +65,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  const isVersionedAsset = url.search.includes('v=5.') || /\.(js|css|png|svg|webmanifest)$/i.test(url.pathname);
+  const isVersionedAsset = (url.search.includes('v=5.') || url.search.includes('v=6.')) || /\.(js|css|png|svg|webmanifest)$/i.test(url.pathname);
   if (isVersionedAsset) {
     event.respondWith(
       caches.match(req).then((cached) => {

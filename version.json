@@ -1,6 +1,6 @@
 {
-  "version": "V5.6",
-  "build": 560,
+  "version": "V6.0",
+  "build": 600,
   "released_at": "2026-12-30",
-  "notes": "V5.6 Pro — Lõi Camera OMR Ultra-Lock hiệu chuẩn đúng phiếu in thật QM 2025 CV 1239: BT.601 True Luma kháng đèn tuýp ám xanh, khóa tức thì từ 3/4 góc (tự suy góc 4 + lưới 29 mốc), khung đa giác AR trực tiếp, chạm màn hình lấy nét & chạy siêu mượt Dual-Canvas"
+  "notes": "V6.0 Pro — Phân hệ Độc lập Chấm Tự luận Ngữ văn (AI Chấm Mở): Nạp đề & đáp án PDF/Word, chụp trải đôi 3 tấm tự tách Tr2+3, đọc Phách SBD+Họ tên+Ngày sinh, vẽ Khung điểm bảng trắng + Mực đỏ dọc lề + Đường chéo đỏ & Phiếu TT 22 xuất PDF/Excel/Drive Private"
 }
