@@ -21,12 +21,15 @@
     results: [],
     aiCfg: null,
     queue: [],
-    captureMode: 'spread3', // 'spread3' | 'single'
+    captureMode: 'single', // 'single' (4 trang riêng chuẩn nét - mặc định) | 'spread3' (tự tách ảnh ngang trải đôi)
     stagedPages: [], // array of { dataUrl, label }
     filterClass: 'all',
     filterReviewOnly: false,
     search: '',
     camStream: null,
+    activeCamDeviceId: '',
+    gradeAbortCtrl: null,
+    gradeModelOverride: '',
     rubricImagesTmp: []
   };
 
@@ -127,7 +130,10 @@
     } catch (e) {}
     const ov = document.getElementById('v60-cam-overlay');
     if (ov) ov.remove();
+    const lb = document.getElementById('v61-page-lightbox');
+    if (lb) lb.remove();
     document.body.classList.remove('v35-omr-fullscreen');
+    document.body.classList.remove('v61-cam-lock');
   }
 
   // ===================================================================
@@ -702,73 +708,176 @@
   }
 
   // ===================================================================
-  // 6. MÀN HÌNH 4: CHỤP GIẤY THI (TRẢI ĐÔI 3 TẤM / TỪNG TRANG) & HÀNG ĐỢI OFFLINE
+  // 6. MÀN HÌNH 4 (V6.1 PRO): CHỤP CAMERA GÓC RỘNG 0.5x / CAMERA GỐC,
+  //    TẢI ẢNH + PDF CAMSCANNER, KÉO THẢ SẮP XẾP TRANG & CHỐNG TREO AI
   // ===================================================================
+  function openPageLightbox(idx) {
+    const pg = EUI.stagedPages[idx];
+    if (!pg) return;
+    const old = document.getElementById('v61-page-lightbox');
+    if (old) old.remove();
+    const lb = document.createElement('div');
+    lb.id = 'v61-page-lightbox';
+    lb.className = 'v61-lightbox no-print';
+    lb.innerHTML = `
+      <div class="v61-lb-head">
+        <strong>Trang ${idx + 1} / ${EUI.stagedPages.length} ${pg.label ? `• ${NP.esc(pg.label)}` : ''}</strong>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="btn btn-outline btn-sm" id="v61-lb-rot" style="color:#fff; border-color:rgba(255,255,255,0.4);">↻ Xoay 90°</button>
+          <button type="button" class="btn btn-outline btn-sm" id="v61-lb-split" style="color:#fff; border-color:rgba(255,255,255,0.4);">✂ Tách đôi Trái/Phải</button>
+          <button type="button" class="btn btn-primary btn-sm" id="v61-lb-close">Đóng</button>
+        </div>
+      </div>
+      <div class="v61-lb-body"><img src="${pg.dataUrl}" alt="Trang ${idx + 1}" /></div>`;
+    document.body.appendChild(lb);
+    lb.querySelector('#v61-lb-close').onclick = () => lb.remove();
+    lb.onclick = (e) => { if (e.target === lb) lb.remove(); };
+    lb.querySelector('#v61-lb-rot').onclick = async () => {
+      EUI.stagedPages[idx].dataUrl = await E().rotateDataUrl(EUI.stagedPages[idx].dataUrl, 90);
+      lb.remove();
+      renderCaptureView(EUI.container);
+      openPageLightbox(idx);
+    };
+    lb.querySelector('#v61-lb-split').onclick = async () => {
+      if (!confirm(`Tách đôi Trang ${idx + 1} thành 2 trang riêng (nửa Trái và nửa Phải)?`)) return;
+      const [pL, pR] = await E().splitDoubleSpreadDataUrl(EUI.stagedPages[idx].dataUrl, false);
+      EUI.stagedPages.splice(idx, 1, { dataUrl: pL, label: 'Tách trái' }, { dataUrl: pR, label: 'Tách phải' });
+      lb.remove();
+      NP.toast('Đã tách đôi thành 2 trang riêng!', 'success');
+      renderCaptureView(EUI.container);
+    };
+  }
+
+  async function ingestUploadedFiles(files, autoSpreadCheck = false) {
+    // Sắp xếp tự nhiên theo tên tệp để giữ đúng thứ tự 1, 2, 3, 4 (không bị đảo trang!)
+    const sorted = [...files].sort((a, b) =>
+      String(a.name || '').localeCompare(String(b.name || ''), 'vi', { numeric: true, sensitivity: 'base' })
+    );
+    let added = 0;
+    for (let i = 0; i < sorted.length; i++) {
+      const f = sorted[i];
+      const nm = (f.name || '').toLowerCase();
+      if (nm.endsWith('.pdf')) {
+        NP.toast(`Đang trích xuất các trang từ PDF "${f.name}"...`, 'info');
+        const pdfImgs = await E().extractPdfPagesAsImages(f, 8);
+        pdfImgs.forEach((u, pi) => {
+          EUI.stagedPages.push({ dataUrl: u, label: `PDF Tr.${pi + 1}` });
+          added++;
+        });
+        continue;
+      }
+      if (autoSpreadCheck) {
+        const rawUrl = await E().fileToEnhancedDataUrl(f, 2200, 0.88, false);
+        const isWide = await E().isLikelyDoubleSpread(rawUrl);
+        if (isWide) {
+          const [pL, pR] = await E().splitDoubleSpreadDataUrl(rawUrl, false);
+          EUI.stagedPages.push({ dataUrl: pL, label: 'Tách đôi (Trái)' });
+          EUI.stagedPages.push({ dataUrl: pR, label: 'Tách đôi (Phải)' });
+          added += 2;
+          continue;
+        }
+        const cleanUrl = await E().processSourceToPageDataUrl(rawUrl, 1600, 0.85, true);
+        EUI.stagedPages.push({ dataUrl: cleanUrl, label: f.name ? f.name.replace(/\.[^.]+$/, '').slice(0, 18) : '' });
+        added++;
+      } else {
+        const pgUrl = await E().fileToEnhancedDataUrl(f, 1600, 0.85, true);
+        EUI.stagedPages.push({ dataUrl: pgUrl, label: f.name ? f.name.replace(/\.[^.]+$/, '').slice(0, 18) : '' });
+        added++;
+      }
+    }
+    return added;
+  }
+
   function renderCaptureView(el) {
     const s = EUI.curSession;
     const isSpread = EUI.captureMode === 'spread3';
-    const nextHint = isSpread
-      ? (EUI.stagedPages.length === 0 ? 'Tấm 1: Chụp Mặt Trang 1 (gồm Phách + Bài làm)'
-        : EUI.stagedPages.length === 1 ? 'Tấm 2: Trải đôi chụp chung Trang 2 + Trang 3 (tự động tách làm 2 trang!)'
-        : 'Tấm 3: Chụp Trang 4 (nếu Trang 4 trống có thể bấm Chấm ngay!)')
-      : `Trang tiếp theo: Trang ${EUI.stagedPages.length + 1}`;
+    const activeModel = EUI.gradeModelOverride || (EUI.aiCfg?.ai_model === 'gemini-2.5-flash' ? 'gemini-3.5-flash-lite' : (EUI.aiCfg?.ai_model || 'gemini-3.5-flash-lite'));
 
     el.innerHTML = `
       <div class="page-header">
         <div>
           <h1 class="page-title">Chụp &amp; Chấm bài Ngữ văn — ${NP.esc(s.title)}</h1>
-          <p class="page-sub">Chụp thẳng bằng Camera hoặc chọn ảnh từ thư viện • Tự đọc SBD, Họ tên, Ngày sinh ở cột Phách Trang 1.</p>
+          <p class="page-sub">Camera tràn màn hình hỗ trợ 0.5x &amp; Camera gốc siêu nét • Tải ảnh hoặc PDF CamScanner • Kéo thả xếp đúng thứ tự trang.</p>
         </div>
       </div>
       ${renderEssayTopBar('capture')}
 
       <div class="card" style="margin-bottom:12px;">
         <div class="card-header" style="gap:8px; flex-wrap:wrap;">
-          <strong>Chụp 1 bài làm (${EUI.stagedPages.length} trang đã sẵn sàng)</strong>
+          <strong>Bộ trang bài làm (${EUI.stagedPages.length} trang)</strong>
           <div style="display:flex; gap:5px; flex-wrap:wrap;">
-            <button type="button" class="btn btn-sm ${isSpread ? 'btn-primary' : 'btn-outline'}" id="btn-cap-m-spread" style="font-size:11.5px; padding:4px 9px;">Trải đôi 3 tấm (Nhanh)</button>
-            <button type="button" class="btn btn-sm ${!isSpread ? 'btn-primary' : 'btn-outline'}" id="btn-cap-m-single" style="font-size:11.5px; padding:4px 9px;">Từng trang rời</button>
+            <button type="button" class="btn btn-sm ${!isSpread ? 'btn-primary' : 'btn-outline'}" id="btn-cap-m-single" style="font-size:11.5px; padding:4px 9px;">Từng trang chuẩn nét (Khuyên dùng)</button>
+            <button type="button" class="btn btn-sm ${isSpread ? 'btn-primary' : 'btn-outline'}" id="btn-cap-m-spread" style="font-size:11.5px; padding:4px 9px;">Tự tách ảnh ngang trải đôi</button>
           </div>
         </div>
         <div class="card-body">
-          <div class="info-banner teal" style="margin-bottom:10px; font-size:12.5px;">
-            ${NP.icon('camera', 'ico-sm')}
-            <div><strong>Bước kế tiếp:</strong> ${NP.esc(nextHint)}</div>
-          </div>
-
-          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
-            <button type="button" class="btn btn-primary" id="btn-es-open-cam" style="flex:1; min-width:170px;">
-              ${NP.icon('camera', 'ico-sm')} Mở Camera chụp trang
+          <div class="v61-input-grid">
+            <label class="btn btn-primary v61-cap-cta" style="cursor:pointer;">
+              ${NP.icon('camera', 'ico-sm')}
+              <span><strong>Chụp Camera gốc (Siêu nét 0.5x/1x)</strong><small>Khuyên dùng trên điện thoại • Lấy nét cực rõ</small></span>
+              <input type="file" id="es-native-cam" accept="image/*" capture="environment" style="display:none;" />
+            </label>
+            <button type="button" class="btn btn-soft v61-cap-cta" id="btn-es-open-cam">
+              ${NP.icon('camera', 'ico-sm')}
+              <span><strong>Camera trực tiếp (Tràn màn hình)</strong><small>Chụp liên tục nhiều trang • Đổi ống kính 0.5x/1x</small></span>
             </button>
-            <label class="btn btn-soft" style="flex:1; min-width:170px; cursor:pointer; justify-content:center;">
-              ${NP.icon('upload', 'ico-sm')} Chọn ảnh có sẵn (1–4 tấm)
-              <input type="file" id="es-pick-photos" accept="image/*" multiple style="display:none;" />
+            <label class="btn btn-outline v61-cap-cta" style="cursor:pointer;">
+              ${NP.icon('upload', 'ico-sm')}
+              <span><strong>Chọn ảnh hoặc PDF CamScanner</strong><small>Giữ nguyên khung ảnh, không cắt chữ</small></span>
+              <input type="file" id="es-pick-photos" accept="image/*,.pdf" multiple style="display:none;" />
             </label>
           </div>
 
           ${EUI.stagedPages.length ? `
-            <div class="v60-page-strip">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin:12px 0 8px;">
+              <div style="font-size:12px; color:var(--text-sub); font-weight:600;">
+                💡 <strong>Kéo thả chuột</strong> hoặc bấm <strong>← / →</strong> để xếp đúng thứ tự <em>Trang 1 (Phách) → Trang 2 → Trang 3 → Trang 4</em>. Chạm vào ảnh để phóng to kiểm tra.
+              </div>
+              <div style="display:flex; align-items:center; gap:6px;">
+                <label style="font-size:11.5px; font-weight:700; color:var(--text-sub);">Mô hình AI:</label>
+                <select id="v61-grade-model" class="form-control" style="width:auto; padding:3px 8px; font-size:12px; height:30px;">
+                  <option value="gemini-3.5-flash-lite" ${activeModel === 'gemini-3.5-flash-lite' ? 'selected' : ''}>Nhanh (3.5 Flash-Lite)</option>
+                  <option value="gemini-3.5-flash" ${activeModel === 'gemini-3.5-flash' ? 'selected' : ''}>Chuyên sâu Văn (3.5 Flash)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="v61-page-grid" id="v61-page-grid">
               ${EUI.stagedPages.map((pg, idx) => `
-                <div class="v60-page-thumb">
-                  <img src="${pg.dataUrl}" alt="Trang ${idx + 1}" />
-                  <div class="v60-pt-bar">
-                    <span>Trang ${idx + 1}</span>
+                <div class="v61-page-card" draggable="true" data-pg-idx="${idx}">
+                  <div class="v61-pg-top">
+                    <span class="v61-pg-num ${idx === 0 ? 'is-p1' : ''}">Trang ${idx + 1}${idx === 0 ? ' • Phách' : ''}</span>
                     <button type="button" class="v60-pt-del" data-del-stg="${idx}" title="Xóa trang này">×</button>
+                  </div>
+                  <div class="v61-pg-img-wrap" data-zoom-stg="${idx}" title="Chạm xem phóng to">
+                    <img src="${pg.dataUrl}" alt="Trang ${idx + 1}" />
+                  </div>
+                  <div class="v61-pg-tools">
+                    <button type="button" class="v61-tbtn" data-mv-l="${idx}" ${idx === 0 ? 'disabled' : ''} title="Chuyển lên trước">←</button>
+                    <button type="button" class="v61-tbtn" data-mv-r="${idx}" ${idx === EUI.stagedPages.length - 1 ? 'disabled' : ''} title="Chuyển ra sau">→</button>
+                    <button type="button" class="v61-tbtn" data-rot-stg="${idx}" title="Xoay 90°">↻</button>
+                    <button type="button" class="v61-tbtn" data-spl-stg="${idx}" title="Tách đôi trang ngang">✂</button>
+                    <button type="button" class="v61-tbtn" data-zoom-stg="${idx}" title="Phóng to">🔍</button>
                   </div>
                 </div>`).join('')}
             </div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
-              <button type="button" class="btn btn-primary" id="btn-es-grade-now" style="flex:1.5; min-width:200px;">
+
+            <div id="v61-ai-prog-slot" style="margin-top:12px;"></div>
+
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;" id="v61-grade-actions">
+              <button type="button" class="btn btn-primary" id="btn-es-grade-now" style="flex:1.6; min-width:210px;">
                 ${NP.icon('play', 'ico-sm')} Chấm AI bài này ngay (${EUI.stagedPages.length} trang)
               </button>
-              <button type="button" class="btn btn-soft" id="btn-es-enqueue" style="flex:1; min-width:160px;">
+              <button type="button" class="btn btn-soft" id="btn-es-enqueue" style="flex:1; min-width:165px;">
                 ${NP.icon('clock', 'ico-sm')} Đưa vào Hàng đợi chấm sau
               </button>
               <button type="button" class="btn btn-outline btn-sm" id="btn-es-clear-stg">Xóa chụp lại</button>
             </div>
           ` : `
-            <div style="text-align:center; padding:18px 10px; border:1.5px dashed var(--border-strong); border-radius:12px; color:var(--text-muted); font-size:13px;">
-              Chưa có trang bài làm nào. Bấm <strong>Mở Camera chụp trang</strong> hoặc <strong>Chọn ảnh có sẵn</strong> (chọn 3 tấm trải đôi như bài mẫu sẽ tự tách Trang 2 &amp; Trang 3!).
+            <div style="text-align:center; padding:18px 12px; margin-top:10px; border:1.5px dashed var(--border-strong); border-radius:12px; color:var(--text-muted); font-size:13px; line-height:1.55;">
+              Chưa có trang bài làm nào.<br/>
+              • Trên <strong>điện thoại</strong>: bấm <strong>Chụp Camera gốc</strong> (siêu nét, hỗ trợ 0.5x sẵn) hoặc <strong>Camera trực tiếp</strong>.<br/>
+              • Nếu đã quét bằng <strong>CamScanner</strong>: bấm <strong>Chọn ảnh hoặc PDF CamScanner</strong> để nạp trọn 4 trang đúng thứ tự trong 1 chạm!
             </div>`}
         </div>
       </div>
@@ -785,7 +894,7 @@
               ${EUI.queue.map((qItem, qi) => `
                 <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border-radius:10px; border:1px solid var(--border); background:var(--bg-main);">
                   <div style="display:flex; align-items:center; gap:9px;">
-                    <img src="${qItem.pages[0]}" style="width:36px; height:48px; object-fit:cover; border-radius:5px; border:1px solid var(--border);" />
+                    <img src="${qItem.pages[0]}" style="width:36px; height:48px; object-fit:contain; background:#0F172A; border-radius:5px; border:1px solid var(--border);" />
                     <div>
                       <strong style="font-size:13px;">#${qi + 1}. ${NP.esc(qItem.label)}</strong>
                       <div style="font-size:11.5px; color:var(--text-sub);">${qItem.pages.length} trang viết tay • Chờ chấm AI</div>
@@ -805,32 +914,104 @@
     document.getElementById('btn-cap-m-single').onclick = () => { EUI.captureMode = 'single'; renderCaptureView(el); };
     document.getElementById('btn-es-open-cam').onclick = () => openEssayCameraOverlay();
 
+    const mdlSel = document.getElementById('v61-grade-model');
+    if (mdlSel) mdlSel.onchange = () => { EUI.gradeModelOverride = mdlSel.value; };
+
+    // 1. Chụp Camera gốc của điện thoại (Siêu nét 12MP+, có sẵn 0.5x phần cứng!)
+    const natCam = document.getElementById('es-native-cam');
+    if (natCam) {
+      natCam.onchange = async (ev) => {
+        const files = [...(ev.target.files || [])];
+        if (!files.length) return;
+        NP.toast('Đang tối ưu độ nét trang vừa chụp...', 'info');
+        try {
+          const cnt = await ingestUploadedFiles(files, EUI.captureMode === 'spread3');
+          NP.toast(`Đã thêm ${cnt} trang! (Hiện có ${EUI.stagedPages.length} trang)`, 'success');
+          renderCaptureView(el);
+        } catch (err) {
+          NP.toast(err.message || 'Lỗi xử lý ảnh chụp.', 'error');
+        } finally { ev.target.value = ''; }
+      };
+    }
+
+    // 2. Chọn ảnh hoặc PDF CamScanner từ máy (giữ nguyên khung & sắp theo tên file)
     document.getElementById('es-pick-photos').onchange = async (ev) => {
       const files = [...(ev.target.files || [])];
       if (!files.length) return;
-      NP.toast(`Đang tối ưu độ nét chữ viết tay (${files.length} ảnh)...`, 'info');
+      NP.toast(`Đang nạp ${files.length} tệp bài làm...`, 'info');
       try {
-        for (let i = 0; i < files.length; i++) {
-          const isMiddleSpread = (EUI.captureMode === 'spread3' && EUI.stagedPages.length === 1);
-          if (isMiddleSpread) {
-            const rawUrl = await E().fileToEnhancedDataUrl(files[i], 2400, 0.88, false);
-            const [p2, p3] = await E().splitDoubleSpreadDataUrl(rawUrl, true);
-            EUI.stagedPages.push({ dataUrl: p2, label: 'Trang 2 (tách đôi)' });
-            EUI.stagedPages.push({ dataUrl: p3, label: 'Trang 3 (tách đôi)' });
-          } else {
-            const pgUrl = await E().fileToEnhancedDataUrl(files[i], 1600, 0.84, true);
-            EUI.stagedPages.push({ dataUrl: pgUrl, label: `Trang ${EUI.stagedPages.length + 1}` });
-          }
-        }
-        NP.toast(`Đã nạp xong! Hiện có ${EUI.stagedPages.length} trang bài làm.`, 'success');
+        const cnt = await ingestUploadedFiles(files, EUI.captureMode === 'spread3');
+        NP.toast(`Đã nạp xong ${cnt} trang (Tổng ${EUI.stagedPages.length} trang)! Kiểm tra lại thứ tự rồi bấm Chấm AI.`, 'success');
         renderCaptureView(el);
       } catch (err) {
-        NP.toast(err.message || 'Lỗi xử lý ảnh.', 'error');
-      } finally {
-        ev.target.value = '';
-      }
+        NP.toast(err.message || 'Lỗi xử lý tệp ảnh/PDF.', 'error');
+      } finally { ev.target.value = ''; }
     };
 
+    // 3. Kéo thả sắp xếp thứ tự trang bằng chuột (HTML5 Drag & Drop)
+    let dragFromIdx = -1;
+    el.querySelectorAll('.v61-page-card').forEach((card) => {
+      card.addEventListener('dragstart', (e) => {
+        dragFromIdx = Number(card.dataset.pgIdx);
+        card.classList.add('is-dragging');
+        if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(dragFromIdx)); }
+      });
+      card.addEventListener('dragend', () => {
+        dragFromIdx = -1;
+        el.querySelectorAll('.v61-page-card').forEach((c) => c.classList.remove('is-dragging', 'is-drag-over'));
+      });
+      card.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        card.classList.add('is-drag-over');
+      });
+      card.addEventListener('dragleave', () => card.classList.remove('is-drag-over'));
+      card.addEventListener('drop', (e) => {
+        e.preventDefault();
+        card.classList.remove('is-drag-over');
+        const toIdx = Number(card.dataset.pgIdx);
+        const fromIdx = dragFromIdx >= 0 ? dragFromIdx : Number(e.dataTransfer?.getData('text/plain'));
+        if (!isNaN(fromIdx) && !isNaN(toIdx) && fromIdx !== toIdx && fromIdx >= 0 && toIdx >= 0) {
+          const [moved] = EUI.stagedPages.splice(fromIdx, 1);
+          EUI.stagedPages.splice(toIdx, 0, moved);
+          renderCaptureView(el);
+        }
+      });
+    });
+
+    // 4. Các nút thao tác 1 chạm từng trang (← / → / Xoay 90° / Tách đôi / Phóng to / Xóa)
+    el.querySelectorAll('[data-mv-l]').forEach((b) => {
+      b.onclick = () => {
+        const i = Number(b.dataset.mvL);
+        if (i > 0) { [EUI.stagedPages[i - 1], EUI.stagedPages[i]] = [EUI.stagedPages[i], EUI.stagedPages[i - 1]]; renderCaptureView(el); }
+      };
+    });
+    el.querySelectorAll('[data-mv-r]').forEach((b) => {
+      b.onclick = () => {
+        const i = Number(b.dataset.mvR);
+        if (i < EUI.stagedPages.length - 1) { [EUI.stagedPages[i + 1], EUI.stagedPages[i]] = [EUI.stagedPages[i], EUI.stagedPages[i + 1]]; renderCaptureView(el); }
+      };
+    });
+    el.querySelectorAll('[data-rot-stg]').forEach((b) => {
+      b.onclick = async () => {
+        const i = Number(b.dataset.rotStg);
+        EUI.stagedPages[i].dataUrl = await E().rotateDataUrl(EUI.stagedPages[i].dataUrl, 90);
+        renderCaptureView(el);
+      };
+    });
+    el.querySelectorAll('[data-spl-stg]').forEach((b) => {
+      b.onclick = async () => {
+        const i = Number(b.dataset.splStg);
+        if (!confirm(`Tách đôi Trang ${i + 1} thành 2 trang riêng (Trái & Phải)?`)) return;
+        const [pL, pR] = await E().splitDoubleSpreadDataUrl(EUI.stagedPages[i].dataUrl, false);
+        EUI.stagedPages.splice(i, 1, { dataUrl: pL, label: 'Tách trái' }, { dataUrl: pR, label: 'Tách phải' });
+        NP.toast('Đã tách đôi thành 2 trang riêng!', 'success');
+        renderCaptureView(el);
+      };
+    });
+    el.querySelectorAll('[data-zoom-stg]').forEach((b) => {
+      b.onclick = () => openPageLightbox(Number(b.dataset.zoomStg));
+    });
     el.querySelectorAll('[data-del-stg]').forEach((b) => {
       b.onclick = () => {
         EUI.stagedPages.splice(Number(b.dataset.delStg), 1);
@@ -851,18 +1032,65 @@
       renderCaptureView(el);
     };
 
+    // 5. Chấm AI có thanh tiến trình sống + đếm giây + nút Hủy chống treo quay vòng!
     const bGrade = document.getElementById('btn-es-grade-now');
     if (bGrade) bGrade.onclick = async () => {
       const pages = EUI.stagedPages.map((p) => p.dataUrl);
       if (!pages.length) return;
-      bGrade.disabled = true; bGrade.innerHTML = `<span class="spinner-sm"></span> AI đang đọc &amp; chấm mở (~8–12 giây)...`;
+      const slot = document.getElementById('v61-ai-prog-slot');
+      if (EUI.gradeAbortCtrl) { try { EUI.gradeAbortCtrl.abort(); } catch (e) {} }
+      const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      EUI.gradeAbortCtrl = ctrl;
+
+      bGrade.disabled = true;
+      const t0 = Date.now();
+      let stepLabel = 'Bước 1/4: Đang tối ưu dung lượng ảnh gửi nhanh...';
+      let pct = 18;
+      const paintProg = () => {
+        if (!slot) return;
+        const sec = Math.floor((Date.now() - t0) / 1000);
+        if (sec >= 4 && pct < 55) { stepLabel = 'Bước 2/4: AI đang đọc chữ viết tay từng trang...'; pct = 55; }
+        if (sec >= 12 && pct < 82) { stepLabel = 'Bước 3/4: Đang đối chiếu dàn ý chấm mở & tính điểm...'; pct = 82; }
+        slot.innerHTML = `
+          <div class="v61-prog-box">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;">
+              <strong style="font-size:12.8px; color:var(--primary-hover);">${NP.esc(stepLabel)} (${sec}s)</strong>
+              <button type="button" class="btn btn-outline btn-sm" id="btn-v61-abort-ai" style="color:#DC2626; border-color:#FCA5A5; padding:3px 10px; font-size:11.5px;">Hủy chấm</button>
+            </div>
+            <div class="v61-prog-track"><div class="v61-prog-fill" style="width:${pct}%;"></div></div>
+            <div style="font-size:11.5px; color:var(--text-sub); margin-top:5px;">Đang gửi ${pages.length} trang tới <code>${NP.esc(EUI.gradeModelOverride || EUI.aiCfg?.ai_model || 'gemini-3.5-flash-lite')}</code> • Tự ngắt an toàn sau 75s nếu mạng treo.</div>
+          </div>`;
+        const ab = document.getElementById('btn-v61-abort-ai');
+        if (ab) ab.onclick = () => { if (ctrl) ctrl.abort(); };
+      };
+      paintProg();
+      const iv = setInterval(paintProg, 1000);
+
       try {
-        const draft = await runAiGradeOnPages(pages);
+        const draft = await runAiGradeOnPages(pages, {
+          signal: ctrl ? ctrl.signal : undefined,
+          onStage: (lbl, p) => { stepLabel = lbl; pct = p; paintProg(); }
+        });
+        clearInterval(iv);
+        EUI.gradeAbortCtrl = null;
+        if (slot) slot.innerHTML = '';
         EUI.stagedPages = [];
         openReviewPaperModal(draft, pages, null);
       } catch (err) {
-        NP.toast(err.message || 'Không chấm được bài này.', 'error');
-        bGrade.disabled = false; bGrade.innerHTML = `${NP.icon('play', 'ico-sm')} Chấm AI bài này ngay (${pages.length} trang)`;
+        clearInterval(iv);
+        EUI.gradeAbortCtrl = null;
+        const msg = err?.message || 'Không chấm được bài này.';
+        if (slot) {
+          slot.innerHTML = `
+            <div class="info-banner danger" style="align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+              <div>${NP.esc(msg)}</div>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-v61-retry-now">Thử chấm lại</button>
+            </div>`;
+          const rb = document.getElementById('btn-v61-retry-now');
+          if (rb) rb.onclick = () => bGrade.click();
+        }
+        NP.toast(msg, 'error');
+        bGrade.disabled = false;
       }
     };
 
@@ -916,72 +1144,170 @@
     };
   }
 
-  // Camera toàn màn hình tối ưu cho giấy thi tự luận Ngữ văn (Trải đôi 3 tấm / Từng trang)
+  // Camera tràn màn hình ĐỘC LẬP 100% (CSS riêng .v61-cam-ov) + Đổi ống kính 0.5x/1x + Zoom + Lấy nét chạm!
   async function openEssayCameraOverlay() {
     stopEssayCam();
-    const isSpread = EUI.captureMode === 'spread3';
     const ov = document.createElement('div');
     ov.id = 'v60-cam-overlay';
-    ov.className = 'omr-fs-ov';
-    document.body.classList.add('v35-omr-fullscreen');
-
-    const getStepText = () => {
-      if (isSpread) {
-        if (EUI.stagedPages.length === 0) return 'Tấm 1/3: Chụp Trang 1 (Phách bên phải + Bài làm bên trái)';
-        if (EUI.stagedPages.length === 1) return 'Tấm 2/3: Trải đôi chụp Trang 2 + Trang 3 (Tự tách đôi!)';
-        return `Tấm 3/3: Chụp Trang 4 (hoặc bấm Xong nếu trống) • Đã có ${EUI.stagedPages.length} trang`;
-      }
-      return `Chụp Trang ${EUI.stagedPages.length + 1} • Đã có ${EUI.stagedPages.length} trang`;
-    };
+    ov.className = 'v61-cam-ov no-print';
+    document.body.classList.add('v61-cam-lock');
 
     ov.innerHTML = `
-      <video id="v60-cam-vid" class="omr-fs-vid" playsinline autoplay muted></video>
-      <div class="omr-fs-hud">
-        <div class="omr-fs-top">
-          <span class="omr-fs-pill ok" id="v60-cam-step">${NP.esc(getStepText())}</span>
+      <div class="v61-cam-hud">
+        <div class="v61-cam-top-row">
+          <span class="v61-cam-pill" id="v60-cam-step">Chụp Trang ${EUI.stagedPages.length + 1} • Đã có ${EUI.stagedPages.length} trang</span>
+          <label class="v61-cam-pill is-act" style="cursor:pointer;">
+            📷 Camera gốc
+            <input type="file" id="v61-ov-natcam" accept="image/*" capture="environment" style="display:none;" />
+          </label>
         </div>
+        <div class="v61-cam-lens-row" id="v61-cam-lenses"></div>
       </div>
-      <div class="v60-cam-frame ${isSpread && EUI.stagedPages.length === 1 ? 'is-spread' : ''}" id="v60-cam-frame">
-        <div class="v60-cam-fold" id="v60-cam-fold" style="display:${isSpread && EUI.stagedPages.length === 1 ? 'block' : 'none'};"></div>
+      <div class="v61-cam-stage" id="v61-cam-stage">
+        <video id="v60-cam-vid" class="v61-cam-vid" playsinline autoplay muted></video>
+        <div class="v61-cam-guide-box"></div>
+        <div class="v61-cam-focus" id="v61-cam-focus"></div>
       </div>
-      <div class="omr-fs-bar">
-        <button type="button" class="omr-fs-btn" id="v60-cam-exit">${NP.icon('x')}<span>Đóng</span></button>
-        <button type="button" class="omr-fs-btn" id="v60-cam-flash">${NP.icon('alert')}<span>Flash</span></button>
-        <div><button type="button" class="omr-fs-snap" id="v60-cam-snap" title="Chụp trang này">${NP.icon('camera', 'ico-lg')}</button></div>
-        <button type="button" class="omr-fs-btn" id="v60-cam-undo">${NP.icon('arrowLeft')}<span>Chụp lại</span></button>
-        <button type="button" class="omr-fs-btn" id="v60-cam-done" style="color:#4ADE80;">${NP.icon('check')}<span>Xong (${EUI.stagedPages.length})</span></button>
+      <div class="v61-cam-zoom-row" id="v61-zoom-wrap" style="display:none;">
+        <span>Thu phóng:</span>
+        <input type="range" id="v61-zoom-slider" min="1" max="3" step="0.1" value="1" />
+        <strong id="v61-zoom-val">1.0x</strong>
+      </div>
+      <div class="v61-cam-bar">
+        <button type="button" class="v61-cam-btn" id="v60-cam-exit">${NP.icon('x')}<span>Đóng</span></button>
+        <button type="button" class="v61-cam-btn" id="v60-cam-flash">${NP.icon('alert')}<span>Flash</span></button>
+        <div><button type="button" class="v61-cam-snap" id="v60-cam-snap" title="Chụp trang này">${NP.icon('camera', 'ico-lg')}</button></div>
+        <button type="button" class="v61-cam-btn" id="v60-cam-undo">${NP.icon('arrowLeft')}<span>Bỏ vừa chụp</span></button>
+        <button type="button" class="v61-cam-btn is-done" id="v60-cam-done">${NP.icon('check')}<span>Xong (${EUI.stagedPages.length})</span></button>
       </div>`;
     document.body.appendChild(ov);
 
     const videoEl = ov.querySelector('#v60-cam-vid');
     const stepEl = ov.querySelector('#v60-cam-step');
     const doneBtn = ov.querySelector('#v60-cam-done');
-    const frameEl = ov.querySelector('#v60-cam-frame');
-    const foldEl = ov.querySelector('#v60-cam-fold');
+    const lensBox = ov.querySelector('#v61-cam-lenses');
+    const zoomWrap = ov.querySelector('#v61-zoom-wrap');
+    const zoomSlider = ov.querySelector('#v61-zoom-slider');
+    const zoomVal = ov.querySelector('#v61-zoom-val');
+    const focusRing = ov.querySelector('#v61-cam-focus');
     let torchOn = false;
+    let rearDevices = [];
 
     const refreshHud = () => {
-      stepEl.textContent = getStepText();
+      stepEl.textContent = `Chụp Trang ${EUI.stagedPages.length + 1} • Đã có ${EUI.stagedPages.length} trang`;
       doneBtn.querySelector('span').textContent = `Xong (${EUI.stagedPages.length})`;
-      const showSpreadGuide = isSpread && EUI.stagedPages.length === 1;
-      frameEl.classList.toggle('is-spread', showSpreadGuide);
-      foldEl.style.display = showSpreadGuide ? 'block' : 'none';
+    };
+
+    const startLensStream = async (deviceId = '') => {
+      try { if (EUI.camStream) { EUI.camStream.getTracks().forEach((t) => t.stop()); EUI.camStream = null; } } catch (e) {}
+      const tries = [];
+      if (deviceId) {
+        tries.push({ video: { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+        tries.push({ video: { deviceId: { exact: deviceId } }, audio: false });
+      }
+      tries.push({ video: { facingMode: { exact: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
+      tries.push({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1600 }, height: { ideal: 1200 } }, audio: false });
+      tries.push({ video: true, audio: false });
+
+      let stream = null, lastErr = null;
+      for (const c of tries) {
+        try { stream = await navigator.mediaDevices.getUserMedia(c); if (stream) break; } catch (e) { lastErr = e; }
+      }
+      if (!stream) throw lastErr || new Error('Không mở được Camera sau.');
+      EUI.camStream = stream;
+      videoEl.srcObject = stream;
+      await videoEl.play().catch(() => {});
+
+      const track = stream.getVideoTracks()[0];
+      if (track) {
+        const curId = track.getSettings?.()?.deviceId || deviceId;
+        if (curId) EUI.activeCamDeviceId = curId;
+        const caps = track.getCapabilities?.() || {};
+        // Đặt góc rộng tối đa (zoom = min) + lấy nét tự động liên tục!
+        const adv = [];
+        if (caps.focusMode?.includes('continuous')) adv.push({ focusMode: 'continuous' });
+        if (caps.zoom && typeof caps.zoom.min === 'number') {
+          adv.push({ zoom: caps.zoom.min });
+          zoomWrap.style.display = 'flex';
+          zoomSlider.min = String(caps.zoom.min);
+          zoomSlider.max = String(Math.min(caps.zoom.max, Math.max(caps.zoom.min + 2, 3)));
+          zoomSlider.step = String(caps.zoom.step || 0.1);
+          zoomSlider.value = String(caps.zoom.min);
+          zoomVal.textContent = `${Number(caps.zoom.min).toFixed(1)}x`;
+          zoomSlider.oninput = () => {
+            const zv = Number(zoomSlider.value);
+            zoomVal.textContent = `${zv.toFixed(1)}x`;
+            track.applyConstraints({ advanced: [{ zoom: zv }] }).catch(() => {});
+          };
+        } else {
+          zoomWrap.style.display = 'none';
+        }
+        if (adv.length) track.applyConstraints({ advanced: adv }).catch(() => {});
+      }
+      renderLensButtons();
+    };
+
+    const renderLensButtons = () => {
+      if (!lensBox) return;
+      if (rearDevices.length <= 1) { lensBox.innerHTML = ''; return; }
+      lensBox.innerHTML = rearDevices.map((d, i) => {
+        const lb = (d.label || '').toLowerCase();
+        let shortName = `Cam ${i + 1}`;
+        if (/ultra|0\.5|wide.*0/.test(lb)) shortName = '0.5x Rộng';
+        else if (/tele|2x|3x/.test(lb)) shortName = 'Tele';
+        else if (/macro/.test(lb)) shortName = 'Macro';
+        else if (/main|camera2 0|back camera$|rear camera$|wide/.test(lb)) shortName = '1x Chính';
+        const isAct = d.deviceId === EUI.activeCamDeviceId;
+        return `<button type="button" class="v61-lens-btn ${isAct ? 'active' : ''}" data-lens-id="${NP.esc(d.deviceId)}">${NP.esc(shortName)}</button>`;
+      }).join('');
+      lensBox.querySelectorAll('[data-lens-id]').forEach((b) => {
+        b.onclick = () => startLensStream(b.dataset.lensId).catch((err) => NP.toast(err.message, 'warn'));
+      });
     };
 
     try {
-      if (NP.OMR?.openRearCamera) {
-        const res = await NP.OMR.openRearCamera(videoEl, { width: 1920, height: 1080 });
-        EUI.camStream = res.stream;
-      } else {
-        EUI.camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
-        videoEl.srcObject = EUI.camStream;
-        await videoEl.play().catch(() => {});
+      await startLensStream(EUI.activeCamDeviceId || '');
+      // Sau khi có quyền Camera mới liệt kê được đầy đủ tên ống kính (0.5x, 1x, ...)
+      if (navigator.mediaDevices?.enumerateDevices) {
+        const all = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+        rearDevices = all.filter((d) => !/front|user|selfie|trước|facetime/i.test(d.label || ''));
+        if (!rearDevices.length) rearDevices = all;
+        renderLensButtons();
       }
     } catch (err) {
       stopEssayCam();
-      NP.toast(err.message || 'Không mở được Camera sau.', 'error');
+      NP.toast(err.message || 'Không mở được Camera sau. Hãy dùng nút "Chụp Camera gốc (Siêu nét)"!', 'error');
       return;
     }
+
+    // Chạm màn hình để lấy nét lại
+    ov.querySelector('#v61-cam-stage').addEventListener('pointerdown', (ev) => {
+      if (focusRing) {
+        focusRing.style.left = ev.clientX + 'px';
+        focusRing.style.top = ev.clientY + 'px';
+        focusRing.classList.remove('show'); void focusRing.offsetWidth; focusRing.classList.add('show');
+      }
+      try {
+        const tr = EUI.camStream?.getVideoTracks?.()[0];
+        const caps = tr?.getCapabilities?.();
+        if (caps?.focusMode?.includes('single-shot')) {
+          tr.applyConstraints({ advanced: [{ focusMode: 'single-shot' }] }).catch(() => {});
+          setTimeout(() => { if (caps.focusMode.includes('continuous')) tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {}); }, 450);
+        }
+      } catch (e) {}
+    });
+
+    // Nút chuyển nhanh sang Camera gốc ngay trong overlay
+    ov.querySelector('#v61-ov-natcam').onchange = async (ev) => {
+      const files = [...(ev.target.files || [])];
+      if (!files.length) return;
+      try {
+        await ingestUploadedFiles(files, EUI.captureMode === 'spread3');
+        refreshHud();
+        NP.toast(`Đã thêm Trang ${EUI.stagedPages.length} từ Camera gốc!`, 'success');
+      } catch (err) { NP.toast(err.message, 'error'); }
+      finally { ev.target.value = ''; }
+    };
 
     ov.querySelector('#v60-cam-exit').onclick = () => { stopEssayCam(); renderCaptureView(EUI.container); };
     ov.querySelector('#v60-cam-done').onclick = () => { stopEssayCam(); renderCaptureView(EUI.container); };
@@ -990,8 +1316,12 @@
     };
     ov.querySelector('#v60-cam-flash').onclick = async (ev) => {
       torchOn = !torchOn;
-      const ok = NP.OMR?.toggleTorch ? await NP.OMR.toggleTorch(EUI.camStream, torchOn) : false;
-      if (!ok) { torchOn = false; NP.toast('Trình duyệt máy này chưa hỗ trợ đèn Flash.', 'warn'); }
+      const tr = EUI.camStream?.getVideoTracks?.()[0];
+      let ok = false;
+      try {
+        if (tr?.getCapabilities?.()?.torch) { await tr.applyConstraints({ advanced: [{ torch: torchOn }] }); ok = true; }
+      } catch (e) {}
+      if (!ok) { torchOn = false; NP.toast('Trình duyệt máy này chưa hỗ trợ bật đèn Flash.', 'warn'); }
       else ev.currentTarget.classList.toggle('on', torchOn);
     };
     ov.querySelector('#v60-cam-snap').onclick = async () => {
@@ -999,16 +1329,16 @@
       const snapBtn = ov.querySelector('#v60-cam-snap');
       snapBtn.disabled = true;
       try {
-        const isMiddle = isSpread && EUI.stagedPages.length === 1;
-        if (isMiddle) {
-          const rawUrl = await E().processSourceToPageDataUrl(videoEl, 2400, 0.88, false);
-          const [p2, p3] = await E().splitDoubleSpreadDataUrl(rawUrl, true);
-          EUI.stagedPages.push({ dataUrl: p2, label: 'Trang 2 (tách đôi)' });
-          EUI.stagedPages.push({ dataUrl: p3, label: 'Trang 3 (tách đôi)' });
-          NP.toast('Đã chụp & tự tách Trang 2 + Trang 3!', 'success');
+        const rawUrl = await E().processSourceToPageDataUrl(videoEl, 1800, 0.86, false);
+        const doSplit = (EUI.captureMode === 'spread3') && (await E().isLikelyDoubleSpread(rawUrl));
+        if (doSplit) {
+          const [pL, pR] = await E().splitDoubleSpreadDataUrl(rawUrl, false);
+          EUI.stagedPages.push({ dataUrl: pL, label: 'Tách trái' });
+          EUI.stagedPages.push({ dataUrl: pR, label: 'Tách phải' });
+          NP.toast('Đã chụp & tách đôi ảnh ngang thành 2 trang!', 'success');
         } else {
-          const pgUrl = await E().processSourceToPageDataUrl(videoEl, 1600, 0.84, true);
-          EUI.stagedPages.push({ dataUrl: pgUrl, label: `Trang ${EUI.stagedPages.length + 1}` });
+          const pgUrl = await E().processSourceToPageDataUrl(rawUrl, 1600, 0.85, true);
+          EUI.stagedPages.push({ dataUrl: pgUrl, label: `Camera Tr.${EUI.stagedPages.length + 1}` });
           NP.toast(`Đã chụp Trang ${EUI.stagedPages.length}!`, 'success');
         }
         if (NP.OMR?.playBeep) NP.OMR.playBeep('success');
@@ -1021,14 +1351,23 @@
     };
   }
 
-  // Gọi AI chấm 1 bài (1..6 trang ảnh) + Tự khớp Học sinh từ Phách Trang 1
-  async function runAiGradeOnPages(pageDataUrls) {
+  // Gọi AI chấm 1 bài (gửi ảnh tối ưu 1280px cho nhanh & chống treo, giữ ảnh 1600px gốc để xuất PDF!)
+  async function runAiGradeOnPages(pageDataUrls, opts = {}) {
     const s = EUI.curSession;
     const cfg = await loadAiConfig(true);
     if (!cfg.gateway_ready) throw new Error('Chưa kết nối Cổng Google Apps Script (V6.0).');
     if (navigator.onLine === false) throw new Error('Cần có mạng Internet để AI chấm bài. Hãy bấm "Đưa vào Hàng đợi chấm sau" để lưu Offline trước!');
 
-    const res = await E().postGasAction(cfg, {
+    if (typeof opts.onStage === 'function') opts.onStage('Bước 1/4: Đang tối ưu ảnh viết tay để gửi siêu nhanh...', 22);
+    const aiPages = [];
+    for (let i = 0; i < pageDataUrls.length; i++) {
+      aiPages.push(await E().downscaleForAiPayload(pageDataUrls[i], 1280, 0.78));
+    }
+
+    const effCfg = Object.assign({}, cfg, EUI.gradeModelOverride ? { ai_model: EUI.gradeModelOverride } : {});
+    if (typeof opts.onStage === 'function') opts.onStage('Bước 2/4: Đang gửi bài tới AI đọc chữ viết tay...', 42);
+
+    const res = await E().postGasAction(effCfg, {
       action: 'grade_essay',
       sessionTitle: s.title,
       examText: s.exam_text || '',
@@ -1036,8 +1375,10 @@
       rubricJson: s.rubric_json || defaultEmptyRubric(),
       gradingStyle: s.grading_style || 'open',
       roundingStep: Number(s.rounding_step) || 0.25,
-      pageImages: pageDataUrls
-    });
+      pageImages: aiPages
+    }, { timeoutMs: 75000, signal: opts.signal });
+
+    if (typeof opts.onStage === 'function') opts.onStage('Bước 4/4: Đang khớp danh bạ lớp & dựng bài chấm...', 94);
 
     const graded = res.graded || {};
     const pool = NP.Roster ? NP.Roster.getCombinedStudentsForOmr() : (NP.state.students || []);
@@ -1569,7 +1910,7 @@
   }
 
   NP.Modules.essay = {
-    version: 'V6.0.1',
+    version: 'V6.1',
     render,
     switchSubView,
     openAiSettingsModal,

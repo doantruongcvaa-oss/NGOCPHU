@@ -269,20 +269,77 @@
     });
   }
 
-  // Tự tách tờ giấy thi trải đôi (Trang 2 bên trái + Trang 3 bên phải) thành 2 trang nét riêng biệt
-  async function splitDoubleSpreadDataUrl(src, trimLeftDiagonal = true) {
+  // Kiểm tra ảnh có phải dạng trải đôi nằm ngang hay không (tránh tuyệt đối cắt nhầm trang dọc!)
+  async function isLikelyDoubleSpread(src) {
+    const im = (typeof src === 'string') ? await loadImageEl(src) : src;
+    const sw = im.naturalWidth || im.videoWidth || im.width;
+    const sh = im.naturalHeight || im.videoHeight || im.height;
+    return sw > sh * 1.12;
+  }
+
+  // Xoay ảnh 90° theo chiều kim đồng hồ (hoặc ngược chiều) giữ trọn độ nét
+  async function rotateDataUrl(src, deg = 90) {
+    const im = (typeof src === 'string') ? await loadImageEl(src) : src;
+    const sw = im.naturalWidth || im.width, sh = im.naturalHeight || im.height;
+    const normDeg = ((deg % 360) + 360) % 360;
+    const swap = (normDeg === 90 || normDeg === 270);
+    const c = document.createElement('canvas');
+    c.width = swap ? sh : sw;
+    c.height = swap ? sw : sh;
+    const ctx = c.getContext('2d');
+    ctx.translate(c.width / 2, c.height / 2);
+    ctx.rotate((normDeg * Math.PI) / 180);
+    ctx.drawImage(im, -sw / 2, -sh / 2, sw, sh);
+    return c.toDataURL('image/jpeg', 0.86);
+  }
+
+  // Trích xuất trực tiếp các trang của file PDF bài làm (VD: quét bằng CamScanner) theo đúng thứ tự Trang 1..N
+  async function extractPdfPagesAsImages(file, maxPages = 8) {
+    const pdfjs = await ensurePdfJs();
+    const buf = await file.arrayBuffer();
+    const pdf = await pdfjs.getDocument({ data: new Uint8Array(buf) }).promise;
+    const total = Math.min(maxPages, pdf.numPages || 0);
+    const out = [];
+    for (let p = 1; p <= total; p++) {
+      const page = await pdf.getPage(p);
+      const vp0 = page.getViewport({ scale: 1 });
+      const sc = Math.min(2.2, 1600 / Math.max(vp0.width, vp0.height));
+      const vp = page.getViewport({ scale: sc });
+      const c = document.createElement('canvas');
+      c.width = Math.round(vp.width);
+      c.height = Math.round(vp.height);
+      await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+      enhanceHandwritingCanvas(c, true);
+      out.push(c.toDataURL('image/jpeg', 0.85));
+    }
+    return out;
+  }
+
+  // Tạo bản nén nhẹ sắc nét (~1280px, ~120-160KB/trang) chỉ dùng để gửi nhanh cho AI, bản gốc 1600px vẫn giữ để xuất PDF!
+  async function downscaleForAiPayload(src, maxSide = 1280, quality = 0.78) {
+    const im = (typeof src === 'string') ? await loadImageEl(src) : src;
+    const sw = im.naturalWidth || im.width, sh = im.naturalHeight || im.height;
+    const sc = Math.min(1, maxSide / Math.max(sw, sh));
+    const dw = Math.max(120, Math.round(sw * sc)), dh = Math.max(120, Math.round(sh * sc));
+    const c = document.createElement('canvas');
+    c.width = dw; c.height = dh;
+    c.getContext('2d').drawImage(im, 0, 0, dw, dh);
+    return c.toDataURL('image/jpeg', quality);
+  }
+
+  // Tự tách tờ giấy thi trải đôi (Trang 2 bên trái + Trang 3 bên phải) — KHÔNG cắt mất mép chữ, chừa 2% trùng lắp an toàn quanh nếp gấp!
+  async function splitDoubleSpreadDataUrl(src, trimLeftDiagonal = false) {
     const im = (typeof src === 'string') ? await loadImageEl(src) : src;
     const sw = im.naturalWidth || im.videoWidth || im.width;
     const sh = im.naturalHeight || im.videoHeight || im.height;
 
-    // Dò nhẹ đường gấp giữa trong khoảng 44% -> 56% chiều ngang (cột tối hơn do bóng nếp gấp giấy)
     const detC = document.createElement('canvas');
     const ds = Math.min(1, 480 / Math.max(sw, sh));
     detC.width = Math.round(sw * ds); detC.height = Math.round(sh * ds);
     const detX = detC.getContext('2d', { willReadFrequently: true });
     detX.drawImage(im, 0, 0, detC.width, detC.height);
     const imgD = detX.getImageData(0, 0, detC.width, detC.height).data;
-    const xStart = Math.floor(detC.width * 0.44), xEnd = Math.ceil(detC.width * 0.56);
+    const xStart = Math.floor(detC.width * 0.45), xEnd = Math.ceil(detC.width * 0.55);
     const yStart = Math.floor(detC.height * 0.15), yEnd = Math.floor(detC.height * 0.85);
     let bestX = Math.floor(detC.width * 0.50), minColLum = 999999;
     for (let x = xStart; x <= xEnd; x++) {
@@ -294,20 +351,20 @@
       if (s < minColLum) { minColLum = s; bestX = x; }
     }
     const midX = Math.round(bestX / ds);
+    const overlap = Math.round(sw * 0.02);
 
-    // Trang 2 (nửa trái): có thể cắt bớt mép trái gạch chéo "KHÔNG VIẾT VÀO ĐÂY" (~9%) để chữ phóng to rõ hơn
-    const p2X0 = trimLeftDiagonal ? Math.round(sw * 0.08) : 0;
-    const p2W = Math.max(120, midX - p2X0 + Math.round(sw * 0.015));
-    const p3X0 = Math.max(0, midX - Math.round(sw * 0.015));
+    const p2X0 = trimLeftDiagonal ? Math.round(sw * 0.04) : 0;
+    const p2W = Math.max(120, Math.min(sw - p2X0, midX - p2X0 + overlap));
+    const p3X0 = Math.max(0, midX - overlap);
     const p3W = Math.max(120, sw - p3X0);
 
     const cropOne = (sx, cw) => {
-      const sc = Math.min(1, 1550 / Math.max(cw, sh));
+      const sc = Math.min(1, 1600 / Math.max(cw, sh));
       const c = document.createElement('canvas');
       c.width = Math.round(cw * sc); c.height = Math.round(sh * sc);
       c.getContext('2d', { willReadFrequently: true }).drawImage(im, sx, 0, cw, sh, 0, 0, c.width, c.height);
       enhanceHandwritingCanvas(c, true);
-      return c.toDataURL('image/jpeg', 0.84);
+      return c.toDataURL('image/jpeg', 0.85);
     };
 
     return [cropOne(p2X0, p2W), cropOne(p3X0, p3W)];
@@ -984,38 +1041,81 @@
   // ===================================================================
   // 6. CỔNG GỌI AI NGỮ VĂN QUA GOOGLE APPS SCRIPT (AN TOÀN KHÓA 100%)
   // ===================================================================
-  async function postGasAction(cfg, payload) {
+  async function postGasAction(cfg, payload, opts = {}) {
     if (!cfg || !cfg.gateway_url) {
       throw new Error('Chưa kết nối Cổng Google Apps Script (Drive Vault V6.0). Hãy cấu hình trong mục Hồ sơ & Google Drive.');
     }
-    const resp = await fetch(cfg.gateway_url, {
-      method: 'POST',
-      mode: 'cors',
-      redirect: 'follow',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(Object.assign({
-        secret: cfg.gateway_secret,
-        geminiApiKey: cfg.effective_gemini_key || '',
-        model: (cfg.ai_model === 'gemini-2.5-flash' || !cfg.ai_model) ? 'gemini-3.5-flash-lite' : cfg.ai_model
-      }, payload))
-    });
-    const text = await resp.text();
-    let json = null;
-    try { json = JSON.parse(text); } catch (e) {
-      throw new Error('Cổng Google Apps Script chưa nâng cấp lên bản V6.0 (hãy dán đè tệp V60_GoogleAppsScript_Drive_Va_AI_NguVan.gs và Triển khai Phiên bản mới).');
+    if (navigator.onLine === false) {
+      throw new Error('Thiết bị chưa có mạng (Wi-Fi/4G). Hãy bật mạng hoặc lưu vào Hàng đợi chấm sau.');
     }
-    if (!json || !json.ok) {
-      throw new Error(json?.error || 'Lỗi xử lý AI Ngữ văn.');
+    const timeoutMs = Number(opts.timeoutMs) || 75000;
+    const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    let timedOut = false;
+    let userCancelled = false;
+
+    let timerId = null;
+    if (ctrl) {
+      timerId = setTimeout(() => { timedOut = true; try { ctrl.abort(); } catch (e) {} }, timeoutMs);
+      if (opts.signal) {
+        if (opts.signal.aborted) {
+          userCancelled = true;
+          clearTimeout(timerId);
+          throw new Error('Đã hủy lượt chấm theo yêu cầu.');
+        }
+        opts.signal.addEventListener('abort', () => {
+          userCancelled = true;
+          try { ctrl.abort(); } catch (e) {}
+        }, { once: true });
+      }
     }
-    return json;
+
+    try {
+      const resp = await fetch(cfg.gateway_url, {
+        method: 'POST',
+        mode: 'cors',
+        redirect: 'follow',
+        signal: ctrl ? ctrl.signal : undefined,
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(Object.assign({
+          secret: cfg.gateway_secret,
+          geminiApiKey: cfg.effective_gemini_key || '',
+          model: (cfg.ai_model === 'gemini-2.5-flash' || !cfg.ai_model) ? 'gemini-3.5-flash-lite' : cfg.ai_model
+        }, payload))
+      });
+      const text = await resp.text();
+      let json = null;
+      try { json = JSON.parse(text); } catch (e) {
+        throw new Error('Cổng Google Apps Script chưa phản hồi JSON hợp lệ (hãy kiểm tra lại bản triển khai V6.0.1 trên script.google.com).');
+      }
+      if (!json || !json.ok) {
+        throw new Error(json?.error || 'Lỗi xử lý AI Ngữ văn.');
+      }
+      return json;
+    } catch (err) {
+      if (userCancelled) throw new Error('Đã hủy lượt chấm theo yêu cầu.');
+      if (timedOut || err?.name === 'AbortError') {
+        throw new Error(`Quá thời gian chờ AI phản hồi (${Math.round(timeoutMs / 1000)} giây). Mạng yếu hoặc Google AI đang bận — hãy bấm Thử chấm lại.`);
+      }
+      const m = String(err?.message || '');
+      if (/failed to fetch|networkerror|load failed/i.test(m)) {
+        throw new Error('Mất kết nối mạng khi gửi bài sang máy chủ AI. Kiểm tra Wi-Fi/4G rồi bấm Thử chấm lại.');
+      }
+      throw err;
+    } finally {
+      if (timerId) clearTimeout(timerId);
+    }
   }
 
   NP.EssayEngine = {
-    version: 'V6.0.1',
+    version: 'V6.1',
     r2, fmtVn, fmtVn2, roundByStep, scoreToVietnameseWords,
     extractUploadedDocFile,
     processSourceToPageDataUrl,
     fileToEnhancedDataUrl,
+    isLikelyDoubleSpread,
+    rotateDataUrl,
+    extractPdfPagesAsImages,
+    downscaleForAiPayload,
     splitDoubleSpreadDataUrl,
     matchEssayStudent,
     summarizeBreakdown,

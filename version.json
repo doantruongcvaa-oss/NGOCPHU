@@ -1,6 +1,6 @@
 {
-  "version": "V6.0.1",
-  "build": 601,
+  "version": "V6.1",
+  "build": 610,
   "released_at": "2026-12-30",
-  "notes": "V6.0.1 Pro: Nâng cấp mô hình AI Ngữ văn sang Gemini 3.5 Flash-Lite mới nhất của Google + Cơ chế tự động chuyển mô hình dự phòng & tự dò mô hình khả dụng (chống lỗi hết hỗ trợ model cũ vĩnh viễn)"
+  "notes": "V6.1 Pro (Giai đoạn 1 Chấm Ngữ văn): Camera tràn màn hình độc lập 100% hỗ trợ chuyển ống kính 0.5x/1x + thanh Zoom + Camera gốc siêu nét; nạp trực tiếp PDF CamScanner; chống cắt nhầm trang dọc; kéo thả & nút ←/→ sắp xếp thứ tự trang + xoay 90° + phóng to; thanh tiến trình & nút Hủy chống treo AI"
 }
