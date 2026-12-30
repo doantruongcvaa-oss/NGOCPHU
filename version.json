@@ -1,6 +1,6 @@
 {
-  "version": "V6.4",
-  "build": 640,
+  "version": "V6.5",
+  "build": 650,
   "released_at": "2026-12-30",
-  "notes": "V6.4 Pro: (1) Sửa triệt để Camera OMR trên mọi máy Samsung/iPhone của GV (cảm biến rộng 4:3 + object-fit:contain + tự chọn đúng ống kính 1x + nút đổi 0.5x/1x + nâng trackCanvas 720px + không nuốt lỗi); (2) Tối ưu AI 3.5 Flash Chuyên sâu Ngữ văn (thinkingBudget 1024 + timeout 150s + sửa tràn chữ 3 nút chụp)"
+  "notes": "V6.5 Pro — Bộ đọc Đáp án OMR Đa Tầng Toàn Diện: Chuẩn hóa lưới 2D cho Excel/Word có ô gộp (gridSpan + vMerge + TextBox) & PDF hình học theo tọa độ (x,y); hỗ trợ cả bảng dọc, bảng ngang 2 tầng Đúng-Sai và tự bỏ qua Tự luận; tích hợp AI Vision dự phòng đọc PDF scan & ảnh chụp Zalo + Cổng soi nhanh từng mã đề trước khi lưu"
 }

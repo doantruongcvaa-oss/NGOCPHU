@@ -391,61 +391,265 @@
   // BỘ NHẬP HÀNG LOẠT 24–48 MÃ ĐỀ TỪ EXCEL (.XLSX/.XLS), WORD (.DOCX), PDF
   // ===================================================================
   function normCodeTok(raw) {
-    const s = String(raw ?? '').trim();
+    const s = String(raw ?? '').normalize('NFC').trim();
     if (!s) return '';
-    const m = s.match(/^(?:m[aã]\s*(?:đ[ềe]|de)?\s*[:.#-]?\s*)?(\d{3,4})$/i);
+    const m = s.match(/^(?:m[aã]\s*(?:đ[ềe]|de)?\s*[:.#\-]?\s*)?(\d{3,4})$/i);
     if (!m) return '';
     return m[1].padStart(4, '0');
   }
 
   function parseTfCell(raw) {
-    const s = String(raw ?? '').toUpperCase().replace(/[^ĐSDTF]/g, '');
+    const s = String(raw ?? '').normalize('NFC').toUpperCase().replace(/[^ĐSDTF]/g, '');
     if (s.length !== 4) return null;
     const obj = {};
     ['a', 'b', 'c', 'd'].forEach((sub, i) => { obj[sub] = ['Đ', 'D', 'T'].includes(s[i]); });
     return obj;
   }
 
-  function parseMatrixRowsIntoKeys(rows, outKeys) {
+  function parseSingleTfToken(raw) {
+    const s = String(raw ?? '').normalize('NFC').toUpperCase().replace(/[^ĐSDTF]/g, '');
+    if (s.length !== 1) return null;
+    return ['Đ', 'D', 'T'].includes(s);
+  }
+
+  // Phân loại ngữ nghĩa tiêu đề phần (V6.5): Ưu tiên TỰ LUẬN trước để "PHẦN II. PHẦN TỰ LUẬN" không bao giờ bị nhầm thành Đúng-Sai!
+  function detectSemanticSection(text) {
+    const t = String(text || '').normalize('NFC').trim();
+    if (!t) return 0;
+    if (/T[ỰU]\s*LU[ẬA]N|PH[ẦA]N\s*(IV|4)\b|B[ƯU][ỚO]C\s*GI[ẢA]I\s*CHI\s*TI[ẾE]T/i.test(t)) return 4;
+    if (/TR[ẢA]\s*L[ỜO]I\s*NG[ẮA]N|[ĐD]I[ỀE]N\s*KHUY[ẾE]T|PH[ẦA]N\s*(III|3)\b|^III\.\s*PH[ẦA]N/i.test(t)) return 3;
+    if (/[ĐD][ÚU]NG\s*[–\-/\s]+\s*SAI|PH[ẦA]N\s*(II|2)\b|^II\.\s*PH[ẦA]N/i.test(t)) return 2;
+    if (/NHI[ỀE]U\s*PH[ƯU][ƠO]NG\s*[ÁA]N|L[ỰU]A\s*CH[ỌO]N|PH[ẦA]N\s*(I|1)\b|^I\.\s*PH[ẦA]N/i.test(t)) {
+      if (!/PH[ẦA]N\s*(II|III|IV)/i.test(t)) return 1;
+    }
+    return 0;
+  }
+
+  function parseQHeaderCell(cell) {
+    const s = String(cell || '').normalize('NFC').trim();
+    if (!s) return null;
+    const mSub = s.match(/^(?:c[âa]u\s*|c)?(\d{1,2})\s*[.\-_)]?\s*([a-d])\)?$/i);
+    if (mSub) return { qNum: String(parseInt(mSub[1], 10)), sub: mSub[2].toLowerCase() };
+    const mQ = s.match(/^(?:c[âa]u\s*|c)?(\d{1,2})(?:\s*\([^)]*\))?\.?$/i);
+    if (mQ) {
+      const n = parseInt(mQ[1], 10);
+      if (n >= 1 && n <= 60) return { qNum: String(n), sub: '' };
+    }
+    return null;
+  }
+
+  // CHẶT: Chỉ nhận a..d chữ thường (hoặc A)/B)/C)/D) có dấu ngoặc/chấm) để KHÔNG BAO GIỜ nhầm dòng đáp án P1 (B D A C...) thành tiêu đề P2!
+  function parseSubLetterHeader(cell) {
+    const s = String(cell || '').normalize('NFC').trim();
+    const m1 = s.match(/^([a-d])[\)\.]?$/);
+    if (m1) return m1[1];
+    const m2 = s.match(/^([A-D])[\)\.]$/);
+    return m2 ? m2[1].toLowerCase() : '';
+  }
+
+  function isValidSubHeaderSequence(subs) {
+    if (!Array.isArray(subs) || subs.length < 4 || subs[0] !== 'a') return false;
+    const seq = 'abcd';
+    for (let i = 0; i < subs.length; i++) {
+      if (subs[i] !== seq[i % 4]) return false;
+    }
+    return true;
+  }
+
+  // Chuyển mảng 2D (từ Excel hoặc Word đã bung ô gộp) sang chuỗi hàng hình học thống nhất (xMid = ci * 100)
+  function matrixRowsToGeoRows(rows) {
+    const geo = [];
+    for (let r = 0; r < rows.length; r++) {
+      const row = rows[r] || [];
+      const items = [];
+      for (let ci = 0; ci < row.length; ci++) {
+        const txt = String(row[ci] == null ? '' : row[ci]).normalize('NFC').trim();
+        if (!txt) continue;
+        items.push({ x: ci * 100, xEnd: ci * 100 + 80, xMid: ci * 100 + 40, col: ci, text: txt });
+      }
+      if (items.length) geo.push(items);
+    }
+    return geo;
+  }
+
+  // ===================================================================
+  // TẦNG 2 — BỘ PHÂN TÍCH HÌNH HỌC & NGỮ NGHĨA ĐA BỐ CỤC (DỌC + NGANG + GỘP Ô)
+  // ===================================================================
+  function parseGeoRowsIntoKeys(geoRows, outKeys) {
     let curSec = 1;
-    let codeCols = []; // [{ col, code }]
+    let mode = ''; // 'vert' | 'horiz'
+    let vertCols = [];       // [{ xMid, code }]
+    let horizCols = [];      // [{ xMid, qNum, sub }]
+    let pendingGroupQs = []; // [{ xMid, qNum }] từ hàng tiêu đề gộp 2 tầng ("Câu 1 (1,0đ) | Câu 2 (1,0đ)")
+
     const ensureCode = (cd) => {
       if (!outKeys[cd]) outKeys[cd] = { p1: {}, p2: {}, p3: {} };
       return outKeys[cd];
     };
 
-    for (let r = 0; r < rows.length; r++) {
-      const cells = (rows[r] || []).map((c) => String(c == null ? '' : c).trim());
-      const nonEmpty = cells.filter(Boolean);
-      if (!nonEmpty.length) continue;
-      const joined = nonEmpty.join(' ');
-
-      if (/PH[ẦA]N\s*(IV|4)\b/i.test(joined)) { curSec = 4; continue; }
-      if (/PH[ẦA]N\s*(III|3)\b/i.test(joined) || /TR[ẢA]\s*L[ỜO]I\s*NG[ẮA]N/i.test(joined)) { curSec = 3; continue; }
-      if (/PH[ẦA]N\s*(II|2)\b/i.test(joined) || /[ĐD][ÚU]NG\s*[\/\-\s]*SAI/i.test(joined)) { curSec = 2; continue; }
-      if (/PH[ẦA]N\s*(I|1)\b/i.test(joined) && !/PH[ẦA]N\s*(II|III|IV)/i.test(joined)) { curSec = 1; continue; }
-
-      // Dòng tiêu đề chứa nhiều mã đề (VD: Câu | 0101 | 0102 | ... | 0148)
-      const detectedCodes = [];
-      for (let ci = 0; ci < cells.length; ci++) {
-        if (ci === 0 && /^(c[âa]u|stt|b[àa]i|m[ãa]|ph[ầa]n)/i.test(cells[ci])) continue;
-        const cd = normCodeTok(cells[ci]);
-        if (cd) detectedCodes.push({ col: ci, code: cd });
+    const assignAnswerValue = (kObj, secUse, qNum, sub, rawVal) => {
+      const val = String(rawVal || '').normalize('NFC').trim();
+      if (!val || val === '—' || val === '-') return;
+      if (sub) {
+        const bVal = parseSingleTfToken(val);
+        if (bVal !== null) {
+          kObj.p2[qNum] = kObj.p2[qNum] || {};
+          kObj.p2[qNum][sub] = bVal;
+        }
+        return;
       }
-      if (detectedCodes.length >= 2 || (detectedCodes.length === 1 && /^(c[âa]u|stt|m[ãa]\s*[đd][ềe])/i.test(cells[0]))) {
-        codeCols = detectedCodes;
+      const up = val.toUpperCase();
+      const tfObj = parseTfCell(up);
+      if (secUse === 2 || tfObj) {
+        if (tfObj) kObj.p2[qNum] = tfObj;
+      } else if (secUse === 1 && /^[A-D]$/.test(up)) {
+        kObj.p1[qNum] = up;
+      } else if (secUse === 3 || /^-?\d+([.,]\d+)?(\s*\|\s*-?\d+([.,]\d+)?)*$/.test(val.replace(/\s+/g, ''))) {
+        kObj.p3[qNum] = val.replace(/\s+/g, '');
+      } else if (/^[A-D]$/.test(up)) {
+        kObj.p1[qNum] = up;
+      }
+    };
+
+    for (let r = 0; r < geoRows.length; r++) {
+      const row = geoRows[r];
+      if (!row || !row.length) continue;
+      const joined = row.map((t) => t.text).join(' ').trim();
+      if (!joined) continue;
+
+      // Bỏ qua các dòng tiêu đề chung, chân trang, quy tắc chấm
+      if (/Trang\s*\d+\s*$|Năm\s*học\s*:|Môn\s*:|SỞ\s*GIÁO\s*DỤC|TRƯỜNG\s*THPT|Quy\s*tắc\s*chấm/i.test(joined)) {
         continue;
       }
 
-      // Bố cục NGANG: Cột 0 là Mã đề 3–4 số, các cột sau là đáp án Câu 1, 2, 3...
-      const rowCode = normCodeTok(cells[0]);
-      if (rowCode && !codeCols.length && nonEmpty.length >= 4) {
-        const kObj = ensureCode(rowCode);
+      const secHit = detectSemanticSection(joined);
+      const isSecRow = secHit > 0;
+      if (isSecRow) {
+        curSec = secHit;
+        if (curSec === 4) {
+          mode = ''; vertCols = []; horizCols = []; pendingGroupQs = [];
+          continue;
+        }
+        horizCols = [];
+        pendingGroupQs = [];
+      }
+      if (curSec === 4) continue;
+
+      const c0 = row[0].text;
+      const c0Code = normCodeTok(c0);
+
+      // 1. Hàng chữ cái ý con Phần II: a) b) c) d) [a) b) c) d)...] (không bắt đầu bằng mã đề!)
+      if (!c0Code) {
+        const validSubs = [];
+        for (let i = 0; i < row.length; i++) {
+          const sb = parseSubLetterHeader(row[i].text);
+          if (sb) validSubs.push({ t: row[i], sb });
+        }
+        if (isValidSubHeaderSequence(validSubs.map((x) => x.sb))) {
+          curSec = 2;
+          mode = 'horiz';
+          horizCols = [];
+          let qCounter = 0;
+          validSubs.forEach(({ t, sb }) => {
+            if (sb === 'a') qCounter++;
+            const qNum = (pendingGroupQs.length >= qCounter) ? pendingGroupQs[qCounter - 1].qNum : String(qCounter);
+            horizCols.push({ xMid: t.xMid, qNum, sub: sb });
+          });
+          pendingGroupQs = [];
+          continue;
+        }
+      }
+
+      // 2. Hàng tiêu đề gộp 2 tầng của Phần II: "Câu 1 (1,0 điểm) | Câu 2 (1,0 điểm)" (tự khử trùng lặp nếu Excel/Word đã bung ô gộp!)
+      if (curSec === 2 && !c0Code && !isSecRow) {
+        const grpQs = [];
+        for (let i = 0; i < row.length; i++) {
+          if (i === 0 && /^m[ãa]\s*[đd][ềe]/i.test(row[i].text)) continue;
+          const qh = parseQHeaderCell(row[i].text);
+          if (qh && !qh.sub && /c[âa]u|\(.*điểm/i.test(row[i].text)) {
+            const prev = grpQs[grpQs.length - 1];
+            if (prev && prev.qNum === qh.qNum) {
+              prev.xEnd = Math.max(prev.xEnd, row[i].xEnd);
+              prev.xMid = (prev.x + prev.xEnd) / 2;
+            } else {
+              grpQs.push({ x: row[i].x, xEnd: row[i].xEnd, xMid: row[i].xMid, qNum: qh.qNum });
+            }
+          }
+        }
+        if (grpQs.length >= 1 && grpQs.length <= 8) {
+          pendingGroupQs = grpQs;
+          horizCols = grpQs.map((g) => ({ xMid: g.xMid, qNum: g.qNum, sub: '' }));
+          mode = 'horiz';
+          continue;
+        }
+      }
+
+      // 3. Hàng tiêu đề câu hỏi NGANG: "Mã đề \ Câu | 1 | 2 ... 12" hoặc "Mã đề | Câu 1 | Câu 2 | Câu 3 | Câu 4" hoặc "1a | 1b | 1c | 1d"
+      if (!isSecRow && !c0Code) {
+        const qCols = [];
+        for (let i = 0; i < row.length; i++) {
+          if (i === 0 && /m[ãa]\s*[đd][ềe]|c[âa]u\s*$|stt/i.test(row[i].text)) continue;
+          const qh = parseQHeaderCell(row[i].text);
+          if (qh) qCols.push({ xMid: row[i].xMid, qNum: qh.qNum, sub: qh.sub });
+        }
+        if (qCols.length >= 2) {
+          const firstN = parseInt(qCols[0].qNum, 10), lastN = parseInt(qCols[qCols.length - 1].qNum, 10);
+          if (firstN <= 2 && lastN >= firstN) {
+            mode = 'horiz';
+            horizCols = qCols;
+            continue;
+          }
+        }
+      }
+
+      // 4. Hàng tiêu đề mã đề DỌC: "PHẦN I | 0201 | 0202 | 0203 | 0204" hoặc "Câu | 0101 | 0102..."
+      //    Chặn tuyệt đối không nhận nhầm dòng "Câu 1 | 48 | 105 | 2,2 | 3,75" thành tiêu đề mã đề!
+      const isNumberedQRow = !isSecRow && /^(?:(?:P|PH[ẦA]N)\s*[1-3I]{1,3}\s*[.\-:\s]*)?(?:c[âa]u\s*)?\d+(?:\s*[.\-_)]?\s*[a-d]\)?)?\.?$/i.test(c0);
+      if (!isNumberedQRow) {
+        const vCodes = [];
+        for (let i = 0; i < row.length; i++) {
+          if (i === 0 && /^(c[âa]u|stt|b[àa]i|m[ãa]|ph[ầa]n)/i.test(row[i].text)) continue;
+          const cd = normCodeTok(row[i].text);
+          if (cd) vCodes.push({ xMid: row[i].xMid, code: cd });
+        }
+        const isHdrLbl = /^(c[âa]u\s*$|stt\s*$|b[àa]i\s*$|m[ãa]\s*[đd][ềe]|ph[ầa]n\b)/i.test(c0);
+        if (vCodes.length >= 2 || (vCodes.length === 1 && (isSecRow || isHdrLbl))) {
+          mode = 'vert';
+          vertCols = vCodes;
+          continue;
+        }
+      }
+
+      if (isSecRow) continue;
+
+      // 5. Dòng dữ liệu — BỐ CỤC NGANG (cột 0 = Mã đề 0201)
+      if (c0Code && mode === 'horiz' && horizCols.length) {
+        const kObj = ensureCode(c0Code);
+        let minSp = 99999;
+        for (let i = 0; i < horizCols.length - 1; i++) {
+          const sp = Math.abs(horizCols[i + 1].xMid - horizCols[i].xMid);
+          if (sp > 2 && sp < minSp) minSp = sp;
+        }
+        const maxTol = minSp < 99999 ? Math.max(30, minSp * 0.72) : 80;
+        for (let i = 1; i < row.length; i++) {
+          const t = row[i];
+          let bestCol = horizCols[0], bestDist = Math.abs(t.xMid - horizCols[0].xMid);
+          for (let ci = 1; ci < horizCols.length; ci++) {
+            const d = Math.abs(t.xMid - horizCols[ci].xMid);
+            if (d < bestDist) { bestDist = d; bestCol = horizCols[ci]; }
+          }
+          if (bestDist > maxTol) continue;
+          assignAnswerValue(kObj, curSec, bestCol.qNum, bestCol.sub, t.text);
+        }
+        continue;
+      }
+
+      // 5B. Dự phòng bố cục NGANG không có dòng tiêu đề câu (VD: "0201 | B | D | A | C...")
+      if (c0Code && !mode && row.length >= 5) {
+        const kObj = ensureCode(c0Code);
         let p1i = 0, p2i = 0, p3i = 0;
-        for (let ci = 1; ci < cells.length; ci++) {
-          const v = cells[ci];
-          if (!v) continue;
-          const up = v.toUpperCase();
+        for (let i = 1; i < row.length; i++) {
+          const v = row[i].text, up = v.toUpperCase();
           if (/^[A-D]$/.test(up)) { p1i++; kObj.p1[String(p1i)] = up; }
           else if (parseTfCell(up)) { p2i++; kObj.p2[String(p2i)] = parseTfCell(up); }
           else if (/^-?\d+([.,]\d+)?$/.test(v.replace(/\s+/g, ''))) { p3i++; kObj.p3[String(p3i)] = v.replace(/\s+/g, ''); }
@@ -453,55 +657,45 @@
         continue;
       }
 
-      if (!codeCols.length) continue;
-
-      // Dòng câu hỏi dạng "Câu 1", "1", "1a", "1.a", "P2-1"
-      const c0 = cells[0] || '';
-      const subM = c0.match(/^(?:c[âa]u\s*)?(\d+)\s*[.\-_)]?\s*([a-d])\)?$/i);
-      if (subM) {
-        const qNum = String(parseInt(subM[1], 10)), sub = subM[2].toLowerCase();
-        codeCols.forEach(({ col, code }) => {
-          const v = (cells[col] || '').toUpperCase().replace(/[^ĐSDTF]/g, '');
-          if (!v) return;
-          const kObj = ensureCode(code);
-          kObj.p2[qNum] = kObj.p2[qNum] || {};
-          kObj.p2[qNum][sub] = ['Đ', 'D', 'T'].includes(v[0]);
-        });
-        continue;
-      }
-
-      const qM = c0.match(/^(?:(?:P|PH[ẦA]N)\s*([1-3I]{1,3})\s*[.\-:\s]*)?(?:c[âa]u\s*)?(\d+)\.?$/i);
-      if (!qM) continue;
-      let secUse = curSec;
-      if (qM[1]) {
-        const rTok = qM[1].toUpperCase();
-        secUse = (rTok === '1' || rTok === 'I') ? 1 : (rTok === '2' || rTok === 'II') ? 2 : 3;
-      }
-      const qNum = String(parseInt(qM[2], 10));
-
-      codeCols.forEach(({ col, code }) => {
-        const rawV = (cells[col] || '').trim();
-        if (!rawV || rawV === '—' || rawV === '-') return;
-        const kObj = ensureCode(code);
-        const up = rawV.toUpperCase();
-
-        // Tự suy luận thông minh nếu không ghi tiêu đề PHẦN
-        const tfObj = parseTfCell(up);
-        if (secUse === 2 || tfObj) {
-          if (tfObj) kObj.p2[qNum] = tfObj;
-        } else if (secUse === 1 && /^[A-D]$/.test(up)) {
-          kObj.p1[qNum] = up;
-        } else if (secUse === 3 || /^-?\d+([.,]\d+)?(\s*\|\s*-?\d+([.,]\d+)?)*$/.test(rawV.replace(/\s+/g, ''))) {
-          kObj.p3[qNum] = rawV.replace(/\s+/g, '');
-        } else if (/^[A-D]$/.test(up)) {
-          kObj.p1[qNum] = up;
+      // 6. Dòng dữ liệu — BỐ CỤC DỌC (cột 0 = "Câu 1", "1", "1a", "P2-1")
+      if (mode === 'vert' && vertCols.length) {
+        const subM = c0.match(/^(?:c[âa]u\s*)?(\d+)\s*[.\-_)]?\s*([a-d])\)?$/i);
+        const qM = c0.match(/^(?:(?:P|PH[ẦA]N)\s*([1-3I]{1,3})\s*[.\-:\s]*)?(?:c[âa]u\s*)?(\d+)\.?$/i);
+        if (subM || qM) {
+          let secUse = curSec;
+          if (!subM && qM[1]) {
+            const rTok = qM[1].toUpperCase();
+            secUse = (rTok === '1' || rTok === 'I') ? 1 : (rTok === '2' || rTok === 'II') ? 2 : 3;
+          }
+          let minSp = 99999;
+          for (let i = 0; i < vertCols.length - 1; i++) {
+            const sp = Math.abs(vertCols[i + 1].xMid - vertCols[i].xMid);
+            if (sp > 2 && sp < minSp) minSp = sp;
+          }
+          const maxTol = minSp < 99999 ? Math.max(30, minSp * 0.72) : 80;
+          for (let i = 1; i < row.length; i++) {
+            const t = row[i];
+            let bestCol = vertCols[0], bestDist = Math.abs(t.xMid - vertCols[0].xMid);
+            for (let ci = 1; ci < vertCols.length; ci++) {
+              const d = Math.abs(t.xMid - vertCols[ci].xMid);
+              if (d < bestDist) { bestDist = d; bestCol = vertCols[ci]; }
+            }
+            if (bestDist > maxTol) continue;
+            const kObj = ensureCode(bestCol.code);
+            if (subM) assignAnswerValue(kObj, 2, String(parseInt(subM[1], 10)), subM[2].toLowerCase(), t.text);
+            else assignAnswerValue(kObj, secUse, String(parseInt(qM[2], 10)), '', t.text);
+          }
         }
-      });
+      }
     }
   }
 
+  function parseMatrixRowsIntoKeys(rows, outKeys) {
+    parseGeoRowsIntoKeys(matrixRowsToGeoRows(rows), outKeys);
+  }
+
   function parseBlockTextIntoKeys(fullText, outKeys) {
-    const lines = String(fullText || '').split('\n').map((l) => l.trim()).filter(Boolean);
+    const lines = String(fullText || '').normalize('NFC').split('\n').map((l) => l.trim()).filter(Boolean);
     let curCode = '', curSec = 1;
     const ensureCode = (cd) => {
       if (!outKeys[cd]) outKeys[cd] = { p1: {}, p2: {}, p3: {} };
@@ -509,16 +703,16 @@
     };
 
     for (const line of lines) {
+      const secHit = detectSemanticSection(line);
+      if (secHit > 0) { curSec = secHit; continue; }
+      if (curSec === 4) continue;
       const mCode = line.match(/M[ãa]\s*[đd][ềe]\s*(?:thi)?\s*[:.#\-]?\s*(\d{3,4})\b/i);
-      if (mCode && line.length < 48) {
+      if (mCode && line.length < 56) {
         curCode = mCode[1].padStart(4, '0');
         curSec = 1;
         ensureCode(curCode);
         continue;
       }
-      if (/PH[ẦA]N\s*(III|3)\b/i.test(line)) { curSec = 3; continue; }
-      if (/PH[ẦA]N\s*(II|2)\b/i.test(line)) { curSec = 2; continue; }
-      if (/PH[ẦA]N\s*(I|1)\b/i.test(line) && !/PH[ẦA]N\s*(II|III|IV)/i.test(line)) { curSec = 1; continue; }
       if (!curCode) continue;
 
       const kObj = ensureCode(curCode);
@@ -539,19 +733,154 @@
     }
   }
 
+  // TẦNG 1A — Đọc bảng Word (.docx) chuẩn hóa đầy đủ gộp ngang (w:gridSpan), gộp dọc (w:vMerge) & bảng trong TextBox!
+  function extractDocxTableRowsWithMerges(tblNode) {
+    const grid = [];
+    const trList = Array.from(tblNode.childNodes || []).filter((n) => (n.localName || '').toLowerCase() === 'tr');
+    for (let r = 0; r < trList.length; r++) {
+      const tr = trList[r];
+      const rowArr = [];
+      let colIdx = 0;
+      const tcList = Array.from(tr.childNodes || []).filter((n) => (n.localName || '').toLowerCase() === 'tc');
+      for (let c = 0; c < tcList.length; c++) {
+        const tc = tcList[c];
+        let span = 1;
+        let vMerge = null; // null | 'restart' | 'continue'
+        const tcPr = Array.from(tc.childNodes || []).find((n) => (n.localName || '').toLowerCase() === 'tcpr');
+        if (tcPr) {
+          for (const pr of Array.from(tcPr.childNodes || [])) {
+            const pn = (pr.localName || '').toLowerCase();
+            if (pn === 'gridspan') {
+              const v = parseInt(pr.getAttribute('w:val') || pr.getAttribute('val') || '1', 10);
+              if (v > 1) span = v;
+            } else if (pn === 'vmerge') {
+              const v = (pr.getAttribute('w:val') || pr.getAttribute('val') || '').toLowerCase();
+              vMerge = (v === 'restart') ? 'restart' : 'continue';
+            }
+          }
+        }
+        // Ghép text theo từng đoạn <w:p> trong ô (không bị dính chữ khi 2 dòng trong 1 ô)
+        const pNodes = Array.from(tc.childNodes || []).filter((n) => (n.localName || '').toLowerCase() === 'p');
+        let cellText = pNodes.length
+          ? pNodes.map((pn) => (pn.textContent || '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' ')
+          : (tc.textContent || '').replace(/\s+/g, ' ').trim();
+        cellText = cellText.normalize('NFC').trim();
+
+        for (let s = 0; s < span; s++) {
+          let val = cellText;
+          if (vMerge === 'continue' && !val && r > 0 && grid[r - 1] && grid[r - 1][colIdx]) {
+            val = grid[r - 1][colIdx];
+          }
+          rowArr[colIdx] = val;
+          colIdx++;
+        }
+      }
+      if (rowArr.some(Boolean)) grid.push(rowArr);
+    }
+    return grid;
+  }
+
+  function ensurePdfJsForOmr() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    return new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+      s.onload = () => {
+        if (window.pdfjsLib) {
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+          res(window.pdfjsLib);
+        } else rej(new Error('Không khởi tạo được bộ đọc PDF.'));
+      };
+      s.onerror = () => rej(new Error('Không tải được thư viện đọc PDF (kiểm tra kết nối mạng).'));
+      document.head.appendChild(s);
+    });
+  }
+
+  function sanitizeParsedKeysObj(rawKeys) {
+    const clean = {};
+    if (!rawKeys || typeof rawKeys !== 'object') return clean;
+    Object.keys(rawKeys).forEach((rawCd) => {
+      const cd = normCodeTok(rawCd);
+      if (!cd) return;
+      const src = rawKeys[rawCd] || {};
+      const dst = { p1: {}, p2: {}, p3: {} };
+      if (src.p1 && typeof src.p1 === 'object') {
+        Object.keys(src.p1).forEach((q) => {
+          const qn = String(parseInt(q, 10));
+          const v = String(src.p1[q] || '').trim().toUpperCase();
+          if (qn !== 'NaN' && /^[A-D]$/.test(v)) dst.p1[qn] = v;
+        });
+      }
+      if (src.p2 && typeof src.p2 === 'object') {
+        Object.keys(src.p2).forEach((q) => {
+          const qn = String(parseInt(q, 10));
+          if (qn === 'NaN') return;
+          const v = src.p2[q];
+          if (typeof v === 'string') {
+            const tf = parseTfCell(v);
+            if (tf) dst.p2[qn] = tf;
+          } else if (v && typeof v === 'object') {
+            const tf = {};
+            ['a', 'b', 'c', 'd'].forEach((sub) => {
+              if (typeof v[sub] === 'boolean') tf[sub] = v[sub];
+              else if (v[sub] !== undefined) {
+                const bv = parseSingleTfToken(v[sub]);
+                if (bv !== null) tf[sub] = bv;
+              }
+            });
+            if (Object.keys(tf).length) dst.p2[qn] = tf;
+          }
+        });
+      }
+      if (src.p3 && typeof src.p3 === 'object') {
+        Object.keys(src.p3).forEach((q) => {
+          const qn = String(parseInt(q, 10));
+          const v = String(src.p3[q] ?? '').replace(/\s+/g, '').trim();
+          if (qn !== 'NaN' && v) dst.p3[qn] = v;
+        });
+      }
+      if (Object.keys(dst.p1).length || Object.keys(dst.p2).length || Object.keys(dst.p3).length) {
+        clean[cd] = dst;
+      }
+    });
+    return clean;
+  }
+
+  // Trả về { keys, source, rawText, isImage, isScannedPdf } để hỗ trợ mượt cả Tầng 1-2 Offline lẫn Tầng 3 AI Vision!
   async function parseBulkKeysFromFile(file) {
     const name = (file.name || '').toLowerCase();
     const outKeys = {};
+    let extractedText = '';
+    let isScannedPdf = false;
+
+    if (/\.(jpg|jpeg|png|webp|bmp|heic)$/i.test(name) || (file.type && file.type.startsWith('image/'))) {
+      return { keys: {}, source: 'image', rawText: '', isImage: true, isScannedPdf: false };
+    }
 
     if (/\.xlsx?$|\.csv$/i.test(name)) {
       if (typeof window.XLSX === 'undefined') throw new Error('Thư viện đọc Excel đang tải, thử lại sau 2 giây.');
       const wb = window.XLSX.read(await file.arrayBuffer(), { type: 'array' });
+      const textParts = [];
       wb.SheetNames.forEach((sn) => {
         const ws = wb.Sheets[sn];
         if (!ws) return;
         const rows = window.XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
+        // TẦNG 1: Bung toàn bộ ô gộp (ws['!merges']) để bảng 2 tầng (Câu 1 gộp a/b/c/d) đọc chính xác 100%!
+        const merges = Array.isArray(ws['!merges']) ? ws['!merges'] : [];
+        merges.forEach((m) => {
+          const val = (rows[m.s.r] && rows[m.s.r][m.s.c] != null) ? rows[m.s.r][m.s.c] : '';
+          if (!String(val).trim()) return;
+          for (let r = m.s.r; r <= m.e.r; r++) {
+            if (!rows[r]) rows[r] = [];
+            for (let c = m.s.c; c <= m.e.c; c++) {
+              if (!String(rows[r][c] || '').trim()) rows[r][c] = val;
+            }
+          }
+        });
+        textParts.push(rows.map((r) => (r || []).filter(Boolean).join(' | ')).filter(Boolean).join('\n'));
         parseMatrixRowsIntoKeys(rows, outKeys);
       });
+      extractedText = textParts.join('\n');
     } else if (/\.docx$/i.test(name)) {
       if (typeof window.JSZip === 'undefined') throw new Error('Thư viện đọc Word (JSZip) đang tải.');
       const zip = await window.JSZip.loadAsync(await file.arrayBuffer());
@@ -561,45 +890,39 @@
       const body = xmlDoc.getElementsByTagNameNS('*', 'body')[0];
       const matrixRows = [];
       const plainLines = [];
-      if (body) {
-        for (const ch of Array.from(body.childNodes || [])) {
+
+      const walkDocxNode = (container) => {
+        if (!container) return;
+        for (const ch of Array.from(container.childNodes || [])) {
           const ln = (ch.localName || '').toLowerCase();
           if (ln === 'p') {
-            const t = (ch.textContent || '').replace(/\s+/g, ' ').trim();
-            if (t) { matrixRows.push([t]); plainLines.push(t); }
-          } else if (ln === 'tbl') {
-            for (const tr of Array.from(ch.childNodes || [])) {
-              if ((tr.localName || '').toLowerCase() !== 'tr') continue;
-              const row = [];
-              for (const tc of Array.from(tr.childNodes || [])) {
-                if ((tc.localName || '').toLowerCase() !== 'tc') continue;
-                row.push((tc.textContent || '').replace(/\s+/g, ' ').trim());
-              }
-              if (row.some(Boolean)) matrixRows.push(row);
+            // Đọc bảng nằm trong TextBox (w:txbxContent) bên trong đoạn nếu có
+            const txbxs = ch.getElementsByTagNameNS ? Array.from(ch.getElementsByTagNameNS('*', 'txbxContent')) : [];
+            if (txbxs.length) {
+              txbxs.forEach((tbx) => walkDocxNode(tbx));
+            } else {
+              const t = (ch.textContent || '').replace(/\s+/g, ' ').trim();
+              if (t) { matrixRows.push([t]); plainLines.push(t); }
             }
+          } else if (ln === 'tbl') {
+            const tblRows = extractDocxTableRowsWithMerges(ch);
+            tblRows.forEach((rw) => {
+              matrixRows.push(rw);
+              plainLines.push(rw.filter(Boolean).join(' | '));
+            });
+          } else if (ln === 'sdt' || ln === 'sdtcontent') {
+            walkDocxNode(ch);
           }
         }
-      }
+      };
+      walkDocxNode(body);
+      extractedText = plainLines.join('\n');
       parseMatrixRowsIntoKeys(matrixRows, outKeys);
-      if (!Object.keys(outKeys).length) parseBlockTextIntoKeys(plainLines.join('\n'), outKeys);
+      if (!Object.keys(outKeys).length) parseBlockTextIntoKeys(extractedText, outKeys);
     } else if (/\.pdf$/i.test(name)) {
-      let pdfjs = window.pdfjsLib;
-      if (!pdfjs) {
-        await new Promise((res, rej) => {
-          const s = document.createElement('script');
-          s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
-          s.onload = () => {
-            if (window.pdfjsLib) {
-              window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-              pdfjs = window.pdfjsLib; res();
-            } else rej(new Error('Không khởi tạo được bộ đọc PDF.'));
-          };
-          s.onerror = () => rej(new Error('Không tải được thư viện đọc PDF.'));
-          document.head.appendChild(s);
-        });
-      }
+      const pdfjs = await ensurePdfJsForOmr();
       const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
-      const allMatrixRows = [];
+      const geoRows = [];
       const allLines = [];
       for (let p = 1; p <= pdf.numPages; p++) {
         const page = await pdf.getPage(p);
@@ -609,30 +932,134 @@
           const str = String(it.str || '').normalize('NFC').trim();
           if (!str) continue;
           const y = it.transform[5], x = it.transform[4];
-          let b = buckets.find((k) => Math.abs(k.y - y) <= 4.0);
+          const w = Math.max(4, Number(it.width) || (str.length * 5.2));
+          const fh = Math.max(8, Math.abs(it.transform[3] || it.transform[0] || 10));
+          let b = buckets.find((k) => Math.abs(k.y - y) <= 4.5);
           if (!b) { b = { y, items: [] }; buckets.push(b); }
-          b.items.push({ x, str });
+          b.items.push({ x, xEnd: x + w, fh, text: str });
         }
         buckets.sort((a, b) => b.y - a.y);
         for (const b of buckets) {
           b.items.sort((a, c) => a.x - c.x);
-          const toks = b.items.map((x) => x.str);
-          allMatrixRows.push(toks);
-          allLines.push(toks.join(' '));
+          // TẦNG 1: Gộp các mẩu chữ rời sát nhau cùng 1 ô (VD: "Câu" + "1" -> "Câu 1", "3," + "75" -> "3,75")!
+          const merged = [];
+          for (const it of b.items) {
+            const prev = merged[merged.length - 1];
+            const gap = prev ? (it.x - prev.xEnd) : 999;
+            const maxGap = prev ? Math.max(7.2, Math.min(11, (prev.fh || 10) * 0.68)) : 0;
+            if (prev && gap <= maxGap) {
+              prev.text += (gap <= 1.8 ? '' : ' ') + it.text;
+              prev.xEnd = Math.max(prev.xEnd, it.xEnd);
+              prev.xMid = (prev.x + prev.xEnd) / 2;
+            } else {
+              merged.push({ x: it.x, xEnd: it.xEnd, xMid: (it.x + it.xEnd) / 2, fh: it.fh, text: it.text });
+            }
+          }
+          if (merged.length) {
+            geoRows.push(merged);
+            allLines.push(merged.map((m) => m.text).join(' '));
+          }
         }
       }
-      parseMatrixRowsIntoKeys(allMatrixRows, outKeys);
-      if (!Object.keys(outKeys).length) parseBlockTextIntoKeys(allLines.join('\n'), outKeys);
+      extractedText = allLines.join('\n').trim();
+      isScannedPdf = extractedText.length < 80;
+      parseGeoRowsIntoKeys(geoRows, outKeys);
+      if (!Object.keys(outKeys).length && extractedText) parseBlockTextIntoKeys(extractedText, outKeys);
     } else {
-      throw new Error('Chỉ hỗ trợ định dạng Excel (.xlsx, .xls), Word (.docx) hoặc PDF (.pdf).');
+      throw new Error('Hỗ trợ Excel (.xlsx, .xls, .csv), Word (.docx), PDF (.pdf) và Ảnh chụp bảng đáp án (.jpg, .png).');
     }
 
-    // Lọc bỏ mã đề rỗng không có câu nào
-    Object.keys(outKeys).forEach((cd) => {
-      const k = outKeys[cd];
-      if (!Object.keys(k.p1).length && !Object.keys(k.p2).length && !Object.keys(k.p3).length) delete outKeys[cd];
+    const clean = sanitizeParsedKeysObj(outKeys);
+    return { keys: clean, source: 'offline', rawText: extractedText, isImage: false, isScannedPdf };
+  }
+
+  // TẦNG 3 — LƯỚI AN TOÀN AI VISION / TEXT (tận dụng cổng Gemini 0 đồng sẵn có cho PDF scan, ảnh Zalo, bảng dị biệt!)
+  async function parseBulkKeysWithAI(file, st, rawTextHint = '') {
+    if (navigator.onLine === false) throw new Error('Cần có mạng Internet để dùng AI đọc ảnh/PDF scan.');
+    let cfg = null;
+    try {
+      cfg = await NP.rpc('rpc_essay_get_ai_config', { p_token: NP.state.session.token }, 10000);
+    } catch (e) {
+      throw new Error('Chưa kết nối Cổng AI (Google Apps Script V6.5). Hãy cài đặt khóa Gemini miễn phí trong mục Cài đặt AI.');
+    }
+    if (!cfg || !cfg.gateway_url) {
+      throw new Error('Chưa kết nối Cổng Google Apps Script (Drive Vault). Hãy dán Link Web App trong mục Hồ sơ & Google Drive.');
+    }
+
+    const name = (file.name || '').toLowerCase();
+    const images = [];
+    let rawText = rawTextHint || '';
+
+    const toJpegDataUrl = (imgFile) => new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => {
+        const im = new Image();
+        im.onload = () => {
+          const sc = Math.min(1, 1500 / Math.max(im.width, im.height));
+          const c = document.createElement('canvas');
+          c.width = Math.max(120, Math.round(im.width * sc));
+          c.height = Math.max(120, Math.round(im.height * sc));
+          c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+          resolve(c.toDataURL('image/jpeg', 0.84));
+        };
+        im.onerror = () => reject(new Error('Không đọc được ảnh bảng đáp án.'));
+        im.src = fr.result;
+      };
+      fr.onerror = () => reject(new Error('Không đọc được tệp ảnh.'));
+      fr.readAsDataURL(imgFile);
     });
-    return outKeys;
+
+    if (/\.(jpg|jpeg|png|webp|bmp)$/i.test(name) || (file.type && file.type.startsWith('image/'))) {
+      images.push(await toJpegDataUrl(file));
+    } else if (/\.pdf$/i.test(name)) {
+      const pdfjs = await ensurePdfJsForOmr();
+      const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+      const maxP = Math.min(6, pdf.numPages || 0);
+      for (let p = 1; p <= maxP; p++) {
+        const page = await pdf.getPage(p);
+        const vp0 = page.getViewport({ scale: 1 });
+        const sc = Math.min(2.0, 1450 / Math.max(vp0.width, vp0.height));
+        const vp = page.getViewport({ scale: sc });
+        const c = document.createElement('canvas');
+        c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+        await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+        images.push(c.toDataURL('image/jpeg', 0.82));
+      }
+    }
+
+    const structureHint = `Phần I: ${st.p1_count || 12} câu, Phần II: ${st.p2_count || 2} câu Đúng/Sai, Phần III: ${st.p3_count || 4} câu Trả lời ngắn.`;
+    const ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const tid = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, 65000) : null;
+    try {
+      const resp = await fetch(cfg.gateway_url, {
+        method: 'POST',
+        mode: 'cors',
+        redirect: 'follow',
+        signal: ctrl ? ctrl.signal : undefined,
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'parse_omr_keys',
+          secret: cfg.gateway_secret,
+          geminiApiKey: cfg.effective_gemini_key || '',
+          model: 'gemini-3.5-flash-lite',
+          structureHint,
+          rawText,
+          images
+        })
+      });
+      const txt = await resp.text();
+      let json = null;
+      try { json = JSON.parse(txt); } catch (e) {
+        throw new Error('Cổng Google Apps Script chưa nâng cấp lên bản V6.5 (hãy dán đè tệp V65_GoogleAppsScript_Drive_Va_AI_NguVan.gs và Triển khai Phiên bản mới).');
+      }
+      if (!json || !json.ok) throw new Error(json?.error || 'AI không đọc được bảng đáp án.');
+      return sanitizeParsedKeysObj(json.keys || {});
+    } catch (err) {
+      if (err?.name === 'AbortError') throw new Error('Quá thời gian chờ AI đọc đáp án (65s). Thử lại nhé!');
+      throw err;
+    } finally {
+      if (tid) clearTimeout(tid);
+    }
   }
 
   function downloadSampleBulkKeysExcel(st) {
@@ -661,16 +1088,20 @@
   function openBulkImportKeysModal() {
     const s = OMR_UI.curSession, st = getStruct(s);
     let parsedKeys = null;
+    let lastFile = null;
+    let lastRawText = '';
+    let parseSourceLabel = 'Offline 0,1s';
+    let inspectCode = '';
 
     NP.openModal({
-      title: `Import hàng loạt Đáp án (24–48 mã đề)`, icon: 'upload', size: 'lg',
+      title: `Import hàng loạt Đáp án Đa Tầng (24–48 mã đề)`, icon: 'upload', size: 'lg',
       bodyHtml: `
-        <div class="info-banner teal" style="margin-bottom:10px;">
+        <div class="info-banner teal" style="margin-bottom:10px; font-size:12.5px;">
           ${NP.icon('fileText', 'ico-sm')}
-          <div>Hỗ trợ <strong>Excel (.xlsx, .xls)</strong>, <strong>Word (.docx)</strong> (kể cả file đáp án từ Đảo đề) và <strong>PDF (.pdf)</strong> — nạp cùng lúc 24, 25 đến 48 mã đề (2 ca thi) trong 1 giây!</div>
+          <div>Hỗ trợ mọi kiểu bảng (dọc, ngang, ô gộp, kèm Tự luận): <strong>Excel (.xlsx/.xls)</strong>, <strong>Word (.docx)</strong>, <strong>PDF (.pdf)</strong> và <strong>Ảnh chụp Zalo (.jpg/.png)</strong> — đọc Offline tức thì kèm lưới an toàn <strong>AI Miễn phí</strong>!</div>
         </div>
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px;">
-          <input id="omr-bulk-key-file" class="form-control" type="file" accept=".xlsx,.xls,.docx,.pdf,.csv" style="flex:1; min-width:200px;" />
+          <input id="omr-bulk-key-file" class="form-control" type="file" accept=".xlsx,.xls,.docx,.pdf,.csv,image/*" style="flex:1; min-width:200px;" />
           <button type="button" class="btn btn-soft btn-sm" id="btn-dl-key-sample">${NP.icon('download', 'ico-sm')} Tải Excel mẫu</button>
         </div>
         <div style="display:flex; gap:10px; margin-bottom:10px; flex-wrap:wrap;">
@@ -685,28 +1116,109 @@
     const pv = document.getElementById('omr-bulk-key-preview');
     const saveBtn = document.getElementById('btn-save-bulk-keys');
 
+    const formatTfShort = (tf) => ['a', 'b', 'c', 'd'].map((sub) => (tf && typeof tf[sub] === 'boolean' ? (tf[sub] ? 'Đ' : 'S') : '?')).join('');
+
+    const runAiFallback = async () => {
+      if (!lastFile) return;
+      saveBtn.disabled = true;
+      pv.innerHTML = `<div class="info-banner teal"><span class="spinner-sm" style="border-color:var(--bg-soft); border-top-color:var(--primary);"></span><div>AI (Gemini 3.5 Flash-Lite) đang đọc hình ảnh/bảng đáp án từ <strong>${NP.esc(lastFile.name)}</strong> (~4–8 giây)...</div></div>`;
+      try {
+        const aiKeys = await parseBulkKeysWithAI(lastFile, st, lastRawText);
+        parsedKeys = aiKeys;
+        parseSourceLabel = 'AI Vision (3.5 Flash-Lite)';
+        inspectCode = Object.keys(aiKeys).sort()[0] || '';
+        renderPreview();
+      } catch (err) {
+        pv.innerHTML = `<div class="info-banner danger"><div><strong>Lỗi đọc bằng AI:</strong> ${NP.esc(err.message)}</div></div>`;
+      }
+    };
+
+    const renderPreview = () => {
+      const codes = Object.keys(parsedKeys || {}).sort();
+      if (!codes.length) {
+        saveBtn.disabled = true;
+        pv.innerHTML = `
+          <div class="info-banner warm" style="align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+            <div>Không nhận diện được mã đề bằng bộ đọc Offline (có thể tệp là PDF scan ảnh hoặc bố cục đặc biệt).</div>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-bk-ai-run">${NP.icon('play', 'ico-sm')} Đọc bảng đáp án bằng AI (Miễn phí)</button>
+          </div>`;
+        const bAi = document.getElementById('btn-bk-ai-run');
+        if (bAi) bAi.onclick = runAiFallback;
+        return;
+      }
+
+      if (!inspectCode || !parsedKeys[inspectCode]) inspectCode = codes[0];
+      const exp1 = Number(st.p1_count || 0), exp2 = Number(st.p2_count || 0), exp3 = Number(st.p3_count || 0);
+      const warns = [];
+      codes.forEach((cd) => {
+        const k = parsedKeys[cd];
+        const c1 = Object.keys(k.p1).length, c2 = Object.keys(k.p2).length, c3 = Object.keys(k.p3).length;
+        if (c1 < exp1 || c2 < exp2 || c3 < exp3) {
+          warns.push(`Mã ${cd} (${c1}/${exp1} - ${c2}/${exp2} - ${c3}/${exp3})`);
+        }
+      });
+
+      const cur = parsedKeys[inspectCode];
+      const p1Nums = Object.keys(cur.p1).map(Number).sort((a, b) => a - b);
+      const p2Nums = Object.keys(cur.p2).map(Number).sort((a, b) => a - b);
+      const p3Nums = Object.keys(cur.p3).map(Number).sort((a, b) => a - b);
+
+      pv.innerHTML = `
+        <div class="info-banner ${warns.length ? 'warm' : 'success'}" style="margin-bottom:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+          <div style="display:flex; align-items:center; gap:7px; flex:1; min-width:200px;">
+            ${NP.icon(warns.length ? 'alert' : 'check', 'ico-sm')}
+            <div>
+              Đã đọc <strong>${codes.length} mã đề</strong> (${NP.esc(parseSourceLabel)}) • Cấu trúc kỳ chấm: <strong>P1=${exp1} • P2=${exp2} • P3=${exp3}</strong>.
+              ${warns.length ? `<div style="font-size:11.5px; margin-top:2px;">⚠ Có ${warns.length} mã lệch số câu: ${NP.esc(warns.slice(0, 3).join(', '))}${warns.length > 3 ? '...' : ''}</div>` : ''}
+            </div>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-bk-ai-reparse" style="font-size:11.5px; padding:4px 8px;" title="Dùng AI Gemini đọc lại nếu thấy sót câu">↻ Đọc lại bằng AI</button>
+        </div>
+
+        <div style="font-size:11.5px; font-weight:700; color:var(--text-sub); margin-bottom:4px;">Chạm vào mã đề bất kỳ để kiểm tra chi tiết P1 / P2 / P3 trước khi lưu:</div>
+        <div style="display:flex; flex-wrap:wrap; gap:5px; max-height:110px; overflow-y:auto; padding:7px; border:1px solid var(--border); border-radius:9px; background:var(--bg-main); margin-bottom:8px;">
+          ${codes.map((cd) => {
+            const k = parsedKeys[cd];
+            const ok = Object.keys(k.p1).length >= exp1 && Object.keys(k.p2).length >= exp2 && Object.keys(k.p3).length >= exp3;
+            const act = cd === inspectCode;
+            return `<button type="button" class="badge ${act ? 'badge-teal' : (ok ? 'badge-success' : 'badge-warm')} code-mono" data-bk-inspect="${NP.esc(cd)}" style="cursor:pointer; border:${act ? '2px solid #0F172A' : '1px solid transparent'}; padding:4px 8px;">${NP.esc(cd)} (${Object.keys(k.p1).length}-${Object.keys(k.p2).length}-${Object.keys(k.p3).length})</button>`;
+          }).join('')}
+        </div>
+
+        <div style="padding:9px 11px; border-radius:10px; border:1px solid var(--border); background:var(--surface); font-size:12px; line-height:1.55;">
+          <div style="font-weight:800; color:var(--primary-hover); margin-bottom:4px;">Soi nhanh Mã đề ${NP.esc(inspectCode)}:</div>
+          <div><strong>Phần I (${p1Nums.length}):</strong> ${p1Nums.length ? p1Nums.map((n) => `<span class="code-mono">${n}:${NP.esc(cur.p1[String(n)])}</span>`).join(' • ') : '<em style="color:var(--text-muted);">Trống</em>'}</div>
+          <div><strong>Phần II (${p2Nums.length}):</strong> ${p2Nums.length ? p2Nums.map((n) => `<span class="code-mono">C${n}:${NP.esc(formatTfShort(cur.p2[String(n)]))}</span>`).join(' • ') : '<em style="color:var(--text-muted);">Trống</em>'}</div>
+          <div><strong>Phần III (${p3Nums.length}):</strong> ${p3Nums.length ? p3Nums.map((n) => `<span class="code-mono">C${n}=${NP.esc(cur.p3[String(n)])}</span>`).join(' • ') : '<em style="color:var(--text-muted);">Trống</em>'}</div>
+        </div>`;
+
+      saveBtn.disabled = false;
+      pv.querySelectorAll('[data-bk-inspect]').forEach((b) => {
+        b.onclick = () => { inspectCode = b.dataset.bkInspect; renderPreview(); };
+      });
+      const bReAi = document.getElementById('btn-bk-ai-reparse');
+      if (bReAi) bReAi.onclick = runAiFallback;
+    };
+
     document.getElementById('omr-bulk-key-file').onchange = async (e) => {
       const f = e.target.files[0]; if (!f) return;
+      lastFile = f;
+      lastRawText = '';
+      parsedKeys = null;
+      inspectCode = '';
       pv.innerHTML = `<div class="info-banner teal"><span class="spinner-sm" style="border-color:var(--bg-soft); border-top-color:var(--primary);"></span><div>Đang đọc bảng đáp án từ <strong>${NP.esc(f.name)}</strong>...</div></div>`;
       saveBtn.disabled = true;
       try {
-        parsedKeys = await parseBulkKeysFromFile(f);
-        const codes = Object.keys(parsedKeys).sort();
-        if (!codes.length) {
-          pv.innerHTML = `<div class="info-banner danger">Không nhận diện được mã đề nào trong tệp. Hãy tải <strong>Excel mẫu</strong> để đối chiếu bố cục bảng.</div>`;
+        const res = await parseBulkKeysFromFile(f);
+        lastRawText = res.rawText || '';
+        if (res.isImage) {
+          await runAiFallback();
           return;
         }
-        const first = parsedKeys[codes[0]];
-        const c1 = Object.keys(first.p1).length, c2 = Object.keys(first.p2).length, c3 = Object.keys(first.p3).length;
-        pv.innerHTML = `
-          <div class="info-banner success" style="margin-bottom:8px;">
-            ${NP.icon('check', 'ico-sm')}
-            <div>Đã đọc thành công <strong>${codes.length} mã đề</strong> (Mẫu mã ${codes[0]}: P1=${c1} câu • P2=${c2} câu • P3=${c3} câu)</div>
-          </div>
-          <div style="display:flex; flex-wrap:wrap; gap:5px; max-height:140px; overflow-y:auto; padding:8px; border:1px solid var(--border); border-radius:9px; background:var(--bg-main);">
-            ${codes.map((cd) => `<span class="badge badge-teal code-mono">${NP.esc(cd)}</span>`).join('')}
-          </div>`;
-        saveBtn.disabled = false;
+        parsedKeys = res.keys || {};
+        parseSourceLabel = 'Offline <0,5s';
+        inspectCode = Object.keys(parsedKeys).sort()[0] || '';
+        renderPreview();
       } catch (err) {
         pv.innerHTML = `<div class="info-banner danger">${NP.esc(err.message)}</div>`;
       }
@@ -736,502 +1248,6 @@
         saveBtn.textContent = 'Nạp & Lưu lên máy chủ';
       }
     };
-  }
-
-  // ===================================================================
-  // KHUNG 4 TAB NGANG HÀNG TRUNG TÂM CHẤM CAMERA (KIỂU APP THI ĐUA)
-  // ===================================================================
-  function renderCommandBar(activeMainTab) {
-    const s = OMR_UI.curSession;
-    const sessCnt = OMR_UI.sessions.length;
-    const codeCnt = s ? Object.keys(s.answer_keys || {}).length : 0;
-
-    return `
-      <div class="omr-cmd-shell">
-        <div class="omr-cmd-head">
-          <div class="omr-cmd-title">${NP.icon('camera', 'ico-sm')}<span>Chấm phiếu Camera OMR</span></div>
-          ${s ? `<span class="badge badge-teal" style="max-width:210px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${NP.esc(s.title)}</span>` : '<span class="badge badge-warm">Chưa chọn kỳ chấm</span>'}
-        </div>
-
-        <div class="omr-cmd-tabs">
-          <button type="button" class="omr-cmd-tab ${activeMainTab === 'list' ? 'active' : ''}" data-cmd-tab="list">
-            ${NP.icon('fileText')}<span>Kỳ chấm</span><span class="omr-cmd-badge">${sessCnt}</span>
-          </button>
-          <button type="button" class="omr-cmd-tab" data-cmd-tab="new">
-            ${NP.icon('plus')}<span>Kỳ mới</span>
-          </button>
-          <button type="button" class="omr-cmd-tab ${activeMainTab === 'keys' ? 'active' : ''}" data-cmd-tab="keys">
-            ${NP.icon('key')}<span>Đáp án</span>${codeCnt ? `<span class="omr-cmd-badge">${codeCnt}</span>` : ''}
-          </button>
-          <button type="button" class="omr-cmd-tab is-scan-hero ${activeMainTab === 'camera' ? 'active' : ''}" data-cmd-tab="camera">
-            ${NP.icon('camera')}<span>Chấm bài</span>
-          </button>
-        </div>
-
-        ${s ? `
-          <div class="omr-sess-strip">
-            <select id="omr-quick-sess-sel" class="form-control" style="width:auto; flex:1; min-width:160px; max-width:290px; height:32px; padding:3px 8px; font-size:12.2px; font-weight:700;">
-              ${OMR_UI.sessions.map((x) => `<option value="${x.id}" ${x.id === s.id ? 'selected' : ''}>${NP.esc(x.title)} (${x.scanned_count || 0} bài)</option>`).join('')}
-            </select>
-            <div class="omr-sub-pills">
-              <button type="button" class="omr-sub-pill ${OMR_UI.view === 'results' ? 'active' : ''}" data-sub-go="results">${NP.icon('fileText')} Bài đã chấm (${OMR_UI.results.length})</button>
-              <button type="button" class="omr-sub-pill ${OMR_UI.view === 'stats' ? 'active' : ''}" data-sub-go="stats">${NP.icon('chart')} Phổ điểm</button>
-              <button type="button" class="omr-sub-pill" data-sub-go="export">${NP.icon('download')} Xuất KQ</button>
-              <button type="button" class="omr-sub-pill ${OMR_UI.view === 'config' ? 'active' : ''}" data-sub-go="config">${NP.icon('settings')} Cấu hình</button>
-              <button type="button" class="omr-sub-pill" data-sub-go="print">${NP.icon('printer')} In phiếu</button>
-            </div>
-          </div>` : ''}
-      </div>`;
-  }
-
-  function bindCommandBar(container) {
-    container.querySelectorAll('[data-cmd-tab]').forEach((b) => {
-      b.onclick = async () => {
-        const t = b.dataset.cmdTab;
-        if (t === 'new') return openCreateSessionModal();
-        if (t === 'list') { OMR_UI.view = 'list'; renderCurrentView(); return; }
-        if (!OMR_UI.curSession) {
-          if (OMR_UI.sessions.length) {
-            OMR_UI.curSession = OMR_UI.sessions[0];
-            setPinnedSession(OMR_UI.curSession);
-            await loadResults(OMR_UI.curSession.id);
-          } else {
-            NP.toast('Tạo 1 kỳ chấm mới trước khi tiếp tục!', 'info');
-            return openCreateSessionModal();
-          }
-        }
-        OMR_UI.view = t;
-        renderCurrentView();
-      };
-    });
-
-    const qSel = container.querySelector('#omr-quick-sess-sel');
-    if (qSel) qSel.onchange = async (e) => {
-      const pick = OMR_UI.sessions.find((x) => x.id === e.target.value);
-      if (!pick) return;
-      OMR_UI.curSession = pick;
-      setPinnedSession(pick);
-      OMR_UI.activeKeyCode = '';
-      await loadResults(pick.id);
-      renderCurrentView();
-    };
-
-    container.querySelectorAll('[data-sub-go]').forEach((b) => {
-      b.onclick = () => {
-        const g = b.dataset.subGo;
-        if (g === 'export') return openExportHubModal();
-        if (g === 'print') return NP.CV1239.printSheetPdf({ includeBack: true });
-        OMR_UI.view = g;
-        renderCurrentView();
-      };
-    });
-  }
-
-  // ===================================================================
-  // 1. ĐIỂM VÀO CHÍNH & DANH SÁCH KỲ CHẤM PHIẾU
-  // ===================================================================
-  async function render(container) {
-    injectOmrStyles();
-    OMR_UI.container = container;
-    if (NP.OMR_CAM) NP.OMR_CAM.closeFullscreenCamera();
-    NP.setGhostFooterActions('');
-    container.innerHTML = `<div class="card"><div class="empty-state"><div class="spinner-ring" style="margin:0 auto 10px;"></div><p>Đang khởi động Chấm phiếu Camera OMR v4.0...</p></div></div>`;
-
-    try {
-      await Promise.all([ensureSheet(), ensureEngine(), ensureCamExp()]);
-      await loadSessions().catch((e) => { if (!OMR_UI.sessions.length && navigator.onLine !== false) throw e; });
-      OMR_UI.camCfg = NP.OMR_CAM.loadCamCfg();
-      if (NP.Roster?.syncFromCloud) NP.Roster.syncFromCloud(false).catch(() => {});
-      if (OMR_UI.curSession) {
-        const fresh = OMR_UI.sessions.find((s) => s.id === OMR_UI.curSession.id);
-        if (fresh) OMR_UI.curSession = fresh;
-        else { OMR_UI.curSession = null; OMR_UI.view = 'list'; }
-      } else if (OMR_UI.sessions.length) {
-        const pin = getPinnedSession();
-        OMR_UI.curSession = (pin && OMR_UI.sessions.find((s) => s.id === pin.id)) || OMR_UI.sessions[0];
-        if (OMR_UI.curSession) await loadResults(OMR_UI.curSession.id);
-      }
-      renderCurrentView();
-    } catch (err) {
-      NP.toast(err.message, 'error');
-      container.innerHTML = `<div class="card"><div class="empty-state"><div class="empty-ico">${NP.icon('alert', 'ico-lg')}</div><h3>Không thể khởi động OMR</h3><p>${NP.esc(err.message)}</p></div></div>`;
-    }
-  }
-
-  function renderCurrentView() {
-    if (NP.OMR_CAM) NP.OMR_CAM.closeFullscreenCamera();
-    const el = OMR_UI.container;
-    if (!el) return;
-    const bindPost = () => {
-      bindCommandBar(el);
-      const sb = document.getElementById('btn-omr-sync-off');
-      if (sb && OMR_UI.curSession) sb.onclick = () => syncSessionOfflineNow(OMR_UI.curSession.id);
-      if (window.NP_V35?.scrollToTopInstant) window.NP_V35.scrollToTopInstant();
-      else { try { window.scrollTo(0, 0); } catch (e) {} }
-      if (window.NP_V35?.applyAll) window.NP_V35.applyAll();
-    };
-    if (!OMR_UI.curSession || OMR_UI.view === 'list') { renderSessionList(el); bindPost(); return; }
-    if (OMR_UI.view === 'hub') { renderSessionHub(el); bindPost(); return; }
-    if (OMR_UI.view === 'keys') { renderKeysView(el); bindPost(); return; }
-    if (OMR_UI.view === 'camera') { renderCameraHubView(el); bindPost(); return; }
-    if (OMR_UI.view === 'results') { renderResultsView(el).then(bindPost); return; }
-    if (OMR_UI.view === 'stats') { renderStatsView(el); bindPost(); return; }
-    if (OMR_UI.view === 'config') { renderConfigView(el); bindPost(); return; }
-  }
-
-  function renderSessionList(container) {
-    const totalSheets = OMR_UI.sessions.reduce((s, x) => s + Number(x.scanned_count || 0), 0);
-    container.innerHTML = `
-      ${renderCommandBar('list')}
-      <div class="page-header">
-        <div>
-          <h1 class="page-title">Chấm phiếu Camera OMR</h1>
-          <p class="page-sub">Quét siêu tốc 4 khóa chống điểm ảo • Hỗ trợ cả SBD 8 số riêng &amp; Mã vnEdu • Xuất PDF Zalo &amp; Excel.</p>
-        </div>
-        <div class="toolbar-right">
-          <button class="btn btn-soft btn-sm" id="btn-omr-print-blank">${NP.icon('printer', 'ico-sm')} In phiếu tô</button>
-          <button class="btn btn-primary btn-sm" id="btn-omr-new-sess">${NP.icon('plus', 'ico-sm')} Tạo kỳ chấm</button>
-        </div>
-      </div>
-
-      <div class="stats-grid v4-stats-3">
-        <div class="stat-card"><div class="stat-ico teal">${NP.icon('camera', 'ico-lg')}</div><div><div class="stat-num">${OMR_UI.sessions.length}</div><div class="stat-label">Kỳ chấm phiếu</div></div></div>
-        <div class="stat-card"><div class="stat-ico success">${NP.icon('check', 'ico-lg')}</div><div><div class="stat-num">${totalSheets}</div><div class="stat-label">Phiếu đã chấm</div></div></div>
-        <div class="stat-card"><div class="stat-ico warm">${NP.icon('shield', 'ico-lg')}</div><div><div class="stat-num">Offline</div><div class="stat-label">Chấm không cần mạng</div></div></div>
-      </div>
-
-      ${!OMR_UI.sessions.length ? `
-        <div class="card"><div class="empty-state">
-          <div class="empty-ico">${NP.icon('camera', 'ico-lg')}</div>
-          <h3>Chưa có kỳ chấm phiếu nào</h3>
-          <p>Bấm <strong>Tạo kỳ chấm</strong> để cấu hình Phần I–II–III và nhập đáp án, hoặc đẩy 1 chạm từ mục Đảo đề trực tuyến.</p>
-          <button class="btn btn-primary btn-sm" id="btn-omr-empty-new">${NP.icon('plus', 'ico-sm')} Tạo kỳ chấm mới</button>
-        </div></div>
-      ` : `
-        <div class="exam-card-grid">
-          ${OMR_UI.sessions.map((s) => {
-            const st = getStruct(s), codeCount = Object.keys(s.answer_keys || {}).length;
-            return `
-              <div class="exam-card" style="cursor:pointer;" data-open-sess="${s.id}">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-                  <span class="badge badge-teal">${NP.esc(s.subject)} • K${s.grade}</span>
-                  <span class="badge ${codeCount ? 'badge-success' : 'badge-warm'}">${codeCount} mã đề • ${s.scanned_count || 0} phiếu</span>
-                </div>
-                <div style="font-size:15.5px; font-weight:900;">${NP.esc(s.title)}</div>
-                <div style="font-size:12px; color:var(--text-sub); background:var(--bg-main); padding:7px 9px; border-radius:8px; border:1px solid var(--border);">
-                  Cấu trúc: <strong>P1:${st.p1_count} • P2:${st.p2_count} • P3:${st.p3_count}</strong> • Đọc tên: <strong>${st.id_mode === 'sbd' ? 'SBD 8 số' : st.id_mode === 'vnedu' ? 'vnEdu' : 'Tự động'}</strong>
-                </div>
-                <div style="display:flex; gap:6px; margin-top:auto;">
-                  <button type="button" class="btn btn-primary btn-sm" data-fast-cam="${s.id}">${NP.icon('camera', 'ico-sm')} Chấm ngay</button>
-                  <button type="button" class="btn btn-soft btn-sm" data-open-sess="${s.id}">Mở kỳ chấm</button>
-                  <button type="button" class="btn-icon danger" style="margin-left:auto;" data-del-sess="${s.id}" title="Xóa kỳ chấm">${NP.icon('trash', 'ico-sm')}</button>
-                </div>
-              </div>`;
-          }).join('')}
-        </div>
-      `}
-    `;
-
-    document.getElementById('btn-omr-print-blank').onclick = () => NP.CV1239.printSheetPdf({ includeBack: true });
-    document.getElementById('btn-omr-new-sess').onclick = openCreateSessionModal;
-    const empNew = document.getElementById('btn-omr-empty-new');
-    if (empNew) empNew.onclick = openCreateSessionModal;
-
-    container.querySelectorAll('[data-open-sess]').forEach((el) => {
-      el.onclick = async (e) => {
-        if (e.target.closest('[data-del-sess]') || e.target.closest('[data-fast-cam]')) return;
-        const s = OMR_UI.sessions.find((x) => x.id === el.dataset.openSess);
-        if (!s) return;
-        OMR_UI.curSession = s; setPinnedSession(s); await loadResults(s.id); OMR_UI.view = 'hub'; renderCurrentView();
-      };
-    });
-    container.querySelectorAll('[data-fast-cam]').forEach((b) => {
-      b.onclick = async (e) => {
-        e.stopPropagation();
-        const s = OMR_UI.sessions.find((x) => x.id === b.dataset.fastCam);
-        if (!s) return;
-        OMR_UI.curSession = s; setPinnedSession(s); await loadResults(s.id); OMR_UI.view = 'camera'; renderCurrentView();
-      };
-    });
-    container.querySelectorAll('[data-del-sess]').forEach((b) => {
-      b.onclick = async (e) => {
-        e.stopPropagation();
-        if (!confirm('Xóa vĩnh viễn kỳ chấm phiếu này cùng toàn bộ điểm đã quét?')) return;
-        try {
-          if (NP.OMR?.ImageVault?.cleanSessionCloudImages) await NP.OMR.ImageVault.cleanSessionCloudImages(b.dataset.delSess, []).catch(() => {});
-          await NP.rpc('rpc_teacher_cleanup_data', { p_token: NP.state.session.token, p_action: 'clean_omr_session', p_target_id: b.dataset.delSess });
-          NP.toast('Đã xóa kỳ chấm phiếu.', 'success');
-          await loadSessions(); renderSessionList(container);
-        } catch (err) { NP.toast(err.message, 'error'); }
-      };
-    });
-  }
-
-  // ===================================================================
-  // 2. BIỂU MẪU PHÂN CẤP 3 KHỐI MÀU (TẠO MỚI & CẤU HÌNH KỲ CHẤM)
-  // ===================================================================
-  function buildSubjectSelectHtml(id, currentVal) {
-    const list = NP.PRESETS?.SUBJECTS || ['Vật lí', 'Toán học', 'Hóa học', 'Sinh học', 'Tiếng Anh'];
-    const cur = currentVal || 'Vật lí', hasCur = list.includes(cur);
-    return `<select id="${id}" class="form-control">
-      ${list.map((s) => `<option value="${NP.esc(s)}" ${s === cur ? 'selected' : ''}>${NP.esc(s)}</option>`).join('')}
-      ${!hasCur ? `<option value="${NP.esc(cur)}" selected>${NP.esc(cur)}</option>` : ''}
-      <option value="__other__">Môn khác (tự gõ)...</option>
-    </select>`;
-  }
-
-  function buildHierarchyFormHtml(pref, st) {
-    return `
-      <div class="omr-hier-wrap">
-        <div class="omr-hier-card">
-          <div class="omr-hier-head">
-            <span class="omr-hier-title">PHẦN I. Trắc nghiệm nhiều phương án lựa chọn</span>
-            <span class="omr-hier-pts" id="${pref}-sum-p1">0,00 đ</span>
-          </div>
-          <div class="omr-hier-sub">
-            <div class="omr-hier-field"><label>Số câu (tối đa 40)</label><input id="${pref}-p1c" class="form-control" type="number" min="0" max="40" value="${st.p1_count}" /></div>
-            <div class="omr-hier-field"><label>Điểm / câu</label><input id="${pref}-p1p" class="form-control" type="number" step="0.05" min="0" value="${st.p1_pts}" /></div>
-          </div>
-        </div>
-
-        <div class="omr-hier-card p2">
-          <div class="omr-hier-head">
-            <span class="omr-hier-title">PHẦN II. Trắc nghiệm Đúng – Sai</span>
-            <span class="omr-hier-pts" id="${pref}-sum-p2">0,00 đ</span>
-          </div>
-          <div class="omr-hier-sub">
-            <div class="omr-hier-field"><label>Số câu Đ/S (tối đa 8)</label><input id="${pref}-p2c" class="form-control" type="number" min="0" max="8" value="${st.p2_count}" /></div>
-            <div class="omr-hier-field">
-              <label>Thang điểm nhanh</label>
-              <div style="display:flex; gap:4px;">
-                <button type="button" class="btn btn-soft btn-sm" id="${pref}-tf-2018" style="flex:1; padding:5px 4px; font-size:11px;">GDPT 2018</button>
-                <button type="button" class="btn btn-outline btn-sm" id="${pref}-tf-eq" style="flex:1; padding:5px 4px; font-size:11px;">Chia đều</button>
-              </div>
-            </div>
-          </div>
-          <div class="omr-hier-sub cols-4">
-            <div class="omr-hier-field"><label>Đúng 1 ý</label><input id="${pref}-tf1" class="form-control" type="number" step="0.05" min="0" value="${st.p2_scale[0]}" /></div>
-            <div class="omr-hier-field"><label>Đúng 2 ý</label><input id="${pref}-tf2" class="form-control" type="number" step="0.05" min="0" value="${st.p2_scale[1]}" /></div>
-            <div class="omr-hier-field"><label>Đúng 3 ý</label><input id="${pref}-tf3" class="form-control" type="number" step="0.05" min="0" value="${st.p2_scale[2]}" /></div>
-            <div class="omr-hier-field"><label>Đúng 4 ý</label><input id="${pref}-tf4" class="form-control" type="number" step="0.05" min="0" value="${st.p2_scale[3]}" /></div>
-          </div>
-        </div>
-
-        <div class="omr-hier-card p3">
-          <div class="omr-hier-head">
-            <span class="omr-hier-title">PHẦN III. Trắc nghiệm Trả lời ngắn</span>
-            <span class="omr-hier-pts" id="${pref}-sum-p3">0,00 đ</span>
-          </div>
-          <div class="omr-hier-sub">
-            <div class="omr-hier-field"><label>Số câu TLN (tối đa 6)</label><input id="${pref}-p3c" class="form-control" type="number" min="0" max="6" value="${st.p3_count}" /></div>
-            <div class="omr-hier-field"><label>Điểm / câu</label><input id="${pref}-p3p" class="form-control" type="number" step="0.05" min="0" value="${st.p3_pts}" /></div>
-          </div>
-        </div>
-
-        <div class="omr-hier-total">
-          <span>Tổng Trắc nghiệm: <strong id="${pref}-tot-tn">0,00 đ</strong></span>
-          <span id="${pref}-tot-note"></span>
-        </div>
-      </div>`;
-  }
-
-  function bindHierarchyLiveCalc(pref) {
-    const val = (id) => { const n = parseFloat(String(document.getElementById(`${pref}-${id}`)?.value || '0').replace(',', '.')); return isNaN(n) ? 0 : n; };
-    const fmt = (n) => n.toFixed(2).replace('.', ',') + ' đ';
-    const recalc = () => {
-      const p1 = val('p1c') * val('p1p'), p2 = val('p2c') * val('tf4'), p3 = val('p3c') * val('p3p');
-      const tot = Math.round((p1 + p2 + p3) * 100) / 100;
-      const e1 = document.getElementById(`${pref}-sum-p1`); if (e1) e1.textContent = fmt(p1);
-      const e2 = document.getElementById(`${pref}-sum-p2`); if (e2) e2.textContent = fmt(p2);
-      const e3 = document.getElementById(`${pref}-sum-p3`); if (e3) e3.textContent = fmt(p3);
-      const et = document.getElementById(`${pref}-tot-tn`); if (et) et.textContent = fmt(tot);
-      const en = document.getElementById(`${pref}-tot-note`);
-      if (en) {
-        if (Math.abs(tot - 10) < 0.01) { en.textContent = '✓ Tròn 10,00 đ'; en.style.color = '#15803D'; }
-        else if (tot < 10) { en.textContent = `Phần IV Tự luận: ${fmt(10 - tot)}`; en.style.color = '#0369A1'; }
-        else { en.textContent = `⚠ Vượt 10đ (+${fmt(tot - 10)})`; en.style.color = '#DC2626'; }
-      }
-    };
-    ['p1c', 'p1p', 'p2c', 'tf1', 'tf2', 'tf3', 'tf4', 'p3c', 'p3p'].forEach((id) => {
-      const el = document.getElementById(`${pref}-${id}`);
-      if (el) { el.addEventListener('input', recalc); el.addEventListener('change', recalc); }
-    });
-    const b2018 = document.getElementById(`${pref}-tf-2018`);
-    if (b2018) b2018.onclick = () => {
-      document.getElementById(`${pref}-tf1`).value = 0.1; document.getElementById(`${pref}-tf2`).value = 0.25;
-      document.getElementById(`${pref}-tf3`).value = 0.5; document.getElementById(`${pref}-tf4`).value = 1.0;
-      recalc();
-    };
-    const bEq = document.getElementById(`${pref}-tf-eq`);
-    if (bEq) bEq.onclick = () => {
-      document.getElementById(`${pref}-tf1`).value = 0.25; document.getElementById(`${pref}-tf2`).value = 0.5;
-      document.getElementById(`${pref}-tf3`).value = 0.75; document.getElementById(`${pref}-tf4`).value = 1.0;
-      recalc();
-    };
-    recalc();
-    return recalc;
-  }
-
-  function bindSubjectOtherPrompt(selId) {
-    const sel = document.getElementById(selId);
-    if (!sel) return;
-    sel.addEventListener('change', () => {
-      if (sel.value === '__other__') {
-        const custom = prompt('Nhập tên môn thi:', '');
-        if (custom && custom.trim()) {
-          const opt = document.createElement('option');
-          opt.value = custom.trim(); opt.textContent = custom.trim();
-          sel.insertBefore(opt, sel.lastElementChild); sel.value = custom.trim();
-        } else sel.selectedIndex = 0;
-      }
-    });
-  }
-
-  function openCreateSessionModal() {
-    const u = NP.state?.session?.user || {}, st = defaultStructure();
-    NP.openModal({
-      title: 'Tạo kỳ chấm mới', icon: 'camera', size: 'lg',
-      bodyHtml: `
-        <div class="form-group"><label class="form-label">Tên kỳ chấm *</label><input id="ns-title" class="form-control" placeholder="VD: Cuối HKI — Vật lí 12" /></div>
-        <div class="form-grid-3">
-          <div class="form-group"><label class="form-label">Môn thi</label>${buildSubjectSelectHtml('ns-sub', u.subject_specialty || 'Vật lí')}</div>
-          <div class="form-group"><label class="form-label">Khối</label><select id="ns-grade" class="form-control"><option value="12">Khối 12</option><option value="11">Khối 11</option><option value="10">Khối 10</option></select></div>
-          <div class="form-group"><label class="form-label">Mẫu nhanh</label>
-            <select id="ns-preset" class="form-control">
-              <option value="7991">Chuẩn 3 phần (12; 2; 4 + TL)</option>
-              <option value="tn">Thi THPT (18; 4; 6)</option>
-              <option value="mcq40">40 câu ABCD (0,25đ)</option>
-              <option value="custom">Tùy chỉnh thủ công (Mọi môn)</option>
-            </select>
-          </div>
-        </div>
-        ${buildHierarchyFormHtml('ns', st)}
-        <div class="form-grid-2">
-          <div class="form-group"><label class="form-label">Chế độ đọc tên học sinh</label>
-            <select id="ns-idmode" class="form-control">
-              <option value="auto" selected>Tự động (SBD 8 số &amp; vnEdu)</option>
-              <option value="sbd">SBD 8 chữ số riêng (GK / CK)</option>
-              <option value="vnedu">8 số cuối mã vnEdu (Thường xuyên)</option>
-            </select>
-          </div>
-          <div class="form-group"><label class="form-label">Mã đề 4 số ban đầu</label><input id="ns-codes" class="form-control code-mono" value="0201, 0202, 0203, 0204" /></div>
-        </div>`,
-      footerHtml: `<button class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Hủy</button><button class="btn btn-primary btn-sm" id="ns-save">${NP.icon('check', 'ico-sm')} Tạo kỳ chấm</button>`
-    });
-
-    bindSubjectOtherPrompt('ns-sub');
-    const recalc = bindHierarchyLiveCalc('ns');
-    document.getElementById('ns-preset').onchange = (e) => {
-      const v = e.target.value;
-      if (v === '7991') {
-        document.getElementById('ns-p1c').value = 12; document.getElementById('ns-p1p').value = 0.25;
-        document.getElementById('ns-p2c').value = 2; document.getElementById('ns-p3c').value = 4; document.getElementById('ns-p3p').value = 0.5;
-      } else if (v === 'tn') {
-        document.getElementById('ns-p1c').value = 18; document.getElementById('ns-p1p').value = 0.25;
-        document.getElementById('ns-p2c').value = 4; document.getElementById('ns-p3c').value = 6; document.getElementById('ns-p3p').value = 0.25;
-      } else if (v === 'mcq40') {
-        document.getElementById('ns-p1c').value = 40; document.getElementById('ns-p1p').value = 0.25;
-        document.getElementById('ns-p2c').value = 0; document.getElementById('ns-p3c').value = 0;
-      }
-      recalc();
-    };
-
-    document.getElementById('ns-save').onclick = async () => {
-      const title = document.getElementById('ns-title').value.trim();
-      if (!title) return NP.toast('Vui lòng nhập tên kỳ chấm.', 'warn');
-      const codes = document.getElementById('ns-codes').value.split(/[\s,;|]+/).map((x) => x.trim()).filter(Boolean);
-      const answerKeys = {}; codes.forEach((c) => { answerKeys[c] = { p1: {}, p2: {}, p3: {} }; });
-      const idMode = document.getElementById('ns-idmode').value;
-      const p1c = Number(document.getElementById('ns-p1c').value) || 0, p1p = Number(document.getElementById('ns-p1p').value) || 0.25;
-      const p2c = Number(document.getElementById('ns-p2c').value) || 0, p3c = Number(document.getElementById('ns-p3c').value) || 0;
-      const p3p = Number(document.getElementById('ns-p3p').value) || 0.5, tf4 = Number(document.getElementById('ns-tf4').value) || 1.0;
-
-      try {
-        const res = await NP.rpc('rpc_omr_save_session', {
-          p_token: NP.state.session.token,
-          p_payload: {
-            title, subject: document.getElementById('ns-sub').value || 'Vật lí',
-            grade: Number(document.getElementById('ns-grade').value) || 12,
-            sheet_template: 'QM2025_CV1239', id_mode: idMode,
-            target_class_ids: (NP.state.classes || []).map((c) => c.id),
-            structure_config: {
-              parts: ['I', 'II', 'III', 'IV'], p1_count: p1c, p1_pts: p1p, p2_count: p2c,
-              p2_scale: [Number(document.getElementById('ns-tf1').value) || 0.1, Number(document.getElementById('ns-tf2').value) || 0.25, Number(document.getElementById('ns-tf3').value) || 0.5, tf4],
-              p3_count: p3c, p3_pts: p3p, p4_max: Math.max(0, Math.round((10 - (p1c * p1p + p2c * tf4 + p3c * p3p)) * 100) / 100),
-              scan_sbd: true, id_mode: idMode, grading_mode: 'tn_only'
-            },
-            answer_keys: answerKeys
-          }
-        });
-        NP.closeModal();
-        await loadSessions();
-        OMR_UI.curSession = OMR_UI.sessions.find((x) => x.id === res.id) || OMR_UI.sessions[0]; setPinnedSession(OMR_UI.curSession);
-        OMR_UI.results = []; OMR_UI.view = 'keys';
-        NP.toast('Đã tạo kỳ chấm phiếu mới!', 'success'); renderCurrentView();
-      } catch (err) { NP.toast(err.message, 'error'); }
-    };
-  }
-
-  // ===================================================================
-  // 3. HUB 6 CHỨC NĂNG (LƯỚI 2x3 TRỌN 1 MÀN HÌNH) & MỤC 1: ĐÁP ÁN
-  // ===================================================================
-  function renderHubHeader(title, showBackToHub = true) {
-    const s = OMR_UI.curSession;
-    const activeTop = OMR_UI.view === 'camera' ? 'camera' : OMR_UI.view === 'keys' ? 'keys' : (OMR_UI.view === 'list' ? 'list' : '');
-    return `${renderCommandBar(activeTop)}
-    <div class="page-header"><div>
-      <button class="btn btn-outline btn-sm" id="btn-omr-nav-back" style="margin-bottom:6px;">
-        ${NP.icon('arrowLeft', 'ico-sm')} ${showBackToHub ? `Về bảng điều khiển (${NP.esc(s.title)})` : 'Danh sách kỳ chấm'}
-      </button>
-      <h1 class="page-title">${NP.esc(title)}</h1>
-    </div></div>`;
-  }
-
-  function renderSessionHub(container) {
-    const s = OMR_UI.curSession, st = getStruct(s), codeCnt = Object.keys(s.answer_keys || {}).length;
-    const menus = [
-      { id: 'keys', ico: 'key', title: '1. Đáp án & Mã đề', desc: `${codeCnt} mã đề • Nhập nhanh / sửa câu`, tone: 'teal' },
-      { id: 'camera', ico: 'camera', title: '2. Chấm bài Camera', desc: 'Quét 4 khóa chống ảo + Ảnh chụp', tone: 'success' },
-      { id: 'results', ico: 'fileText', title: `3. Bài đã chấm (${OMR_UI.results.length})`, desc: 'Nhấn giữ chọn & Chia sẻ PDF Zalo', tone: 'warm' },
-      { id: 'export', ico: 'download', title: '4. Xuất & Chia sẻ', desc: 'Excel vnEdu, Google Sheets, PDF', tone: 'teal' },
-      { id: 'stats', ico: 'chart', title: '5. Phổ điểm & Đồ thị', desc: 'Đồ thị cột 10 khoảng & xếp loại', tone: 'success' },
-      { id: 'config', ico: 'settings', title: '6. Cấu hình kỳ chấm', desc: `P1:${st.p1_count} P2:${st.p2_count} P3:${st.p3_count} • ${st.id_mode === 'sbd' ? 'SBD 8 số' : st.id_mode === 'vnedu' ? 'vnEdu' : 'Tự động'}`, tone: 'warm' }
-    ];
-
-    container.innerHTML = `
-      ${renderHubHeader(s.title, false)}
-      ${buildOfflineBannerHtml(s.id)}
-      <div class="info-banner teal">${NP.icon('shield', 'ico-sm')}
-        <div><strong>${NP.esc(s.subject)} – Khối ${s.grade}</strong> • <strong>P1:${st.p1_count} | P2:${st.p2_count} | P3:${st.p3_count}</strong> • Định danh: <strong>${NP.esc(getIdModeLabel(st.id_mode))}</strong></div>
-      </div>
-      <div class="exam-card-grid v4-hub-grid">
-        ${menus.map((m) => `
-          <button type="button" class="exam-card" data-hub-go="${m.id}" style="text-align:left; cursor:pointer; flex-direction:row; align-items:center; gap:12px;">
-            <div class="stat-ico ${m.tone}">${NP.icon(m.ico, 'ico-lg')}</div>
-            <div style="flex:1; min-width:0;">
-              <div class="v4-hub-title" style="font-size:14.5px; font-weight:900; color:var(--text-main); margin-bottom:2px;">${m.title}</div>
-              <div class="v4-hub-desc" style="font-size:12px; color:var(--text-sub); line-height:1.35;">${m.desc}</div>
-            </div>
-            <span class="v4-hub-arrow" style="color:var(--text-muted);">${NP.icon('arrowRight', 'ico-sm')}</span>
-          </button>`).join('')}
-      </div>`;
-
-    document.getElementById('btn-omr-nav-back').onclick = () => { OMR_UI.view = 'list'; renderCurrentView(); };
-    container.querySelectorAll('[data-hub-go]').forEach((b) => {
-      b.onclick = () => { if (b.dataset.hubGo === 'export') return openExportHubModal(); OMR_UI.view = b.dataset.hubGo; renderCurrentView(); };
-    });
-  }
-
-  async function saveCurrentAnswerKeys(silent = false) {
-    const s = OMR_UI.curSession;
-    if (!s) return false;
-    try {
-      await NP.rpc('rpc_omr_save_session', { p_token: NP.state.session.token, p_payload: { id: s.id, title: s.title, answer_keys: s.answer_keys } });
-      saveSessionsCache(OMR_UI.sessions);
-      setKeysDirty(false);
-      if (!silent) NP.toast('Đã lưu bảng đáp án lên máy chủ & bộ đệm Offline!', 'success');
-      return true;
-    } catch (err) { NP.toast(err.message, 'error'); return false; }
   }
 
   function renderKeysView(container) {
