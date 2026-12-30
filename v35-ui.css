@@ -1875,3 +1875,85 @@ body.v61-cam-lock {
   box-shadow: 0 6px 18px rgba(245, 158, 11, 0.5);
   z-index: 12;
 }
+
+
+/* =====================================================================
+   NGỌC PHÚ PHYSICS V6.5.2 PRO — VÙNG KÉO THẢ & DÁN TỆP ĐÁP ÁN (.v65-dz)
+   ===================================================================== */
+
+.v65-dz {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+  padding: 18px 14px;
+  border: 2px dashed #07A4B5;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(7, 164, 181, 0.05), rgba(14, 165, 233, 0.03));
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.14s ease, box-shadow 0.16s ease;
+  outline: none;
+}
+.v65-dz:hover,
+.v65-dz:focus-visible {
+  border-color: #058391;
+  background: rgba(7, 164, 181, 0.09);
+  box-shadow: 0 0 0 3px rgba(7, 164, 181, 0.16);
+}
+.v65-dz.is-dragover {
+  border-color: #0284C7;
+  border-style: solid;
+  background: rgba(14, 165, 233, 0.14);
+  transform: scale(1.01);
+  box-shadow: 0 6px 20px rgba(7, 164, 181, 0.22);
+}
+.v65-dz.has-file {
+  padding: 13px 14px;
+  border-style: solid;
+  border-color: rgba(7, 164, 181, 0.55);
+}
+.v65-dz-ico {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: rgba(7, 164, 181, 0.14);
+  color: #058391;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.v65-dz.is-dragover .v65-dz-ico {
+  background: #07A4B5;
+  color: #FFFFFF;
+}
+.v65-dz-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text-main);
+}
+.v65-dz-sub {
+  font-size: 12px;
+  color: var(--text-sub);
+  line-height: 1.45;
+  max-width: 520px;
+}
+.v65-dz-file {
+  margin-top: 4px;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 12px;
+}
+.v65-dz-chg {
+  color: #058391;
+  font-weight: 800;
+  text-decoration: underline;
+  margin-left: 4px;
+}

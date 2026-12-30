@@ -398,18 +398,51 @@
     return m[1].padStart(4, '0');
   }
 
-  function parseTfCell(raw) {
-    const s = String(raw ?? '').normalize('NFC').toUpperCase().replace(/[^ĐSDTF]/g, '');
-    if (s.length !== 4) return null;
-    const obj = {};
-    ['a', 'b', 'c', 'd'].forEach((sub, i) => { obj[sub] = ['Đ', 'D', 'T'].includes(s[i]); });
-    return obj;
+  function parseSingleTfToken(raw) {
+    const s = String(raw ?? '').normalize('NFC').trim().toLowerCase()
+      .replace(/^[\s:.)=\-\u2013\u2014]+|[\s,;.)=\-\u2013\u2014]+$/g, '');
+    if (!s) return null;
+    if (/^(?:đúng|dung|true|đ|d|t)$/.test(s)) return true;
+    if (/^(?:sai|false|s|f)$/.test(s)) return false;
+    return null;
   }
 
-  function parseSingleTfToken(raw) {
-    const s = String(raw ?? '').normalize('NFC').toUpperCase().replace(/[^ĐSDTF]/g, '');
-    if (s.length !== 1) return null;
-    return ['Đ', 'D', 'T'].includes(s);
+  function parseTfCell(raw) {
+    const src = String(raw ?? '').normalize('NFC').trim();
+    if (!src) return null;
+    const low = src.toLowerCase();
+
+    // 1. V6.5.3: Hỗ trợ dạng có nhãn a, b, c, d: "a-Đ b-S c-Đ d-Đ", "a) Đ, b) S, c) Đ, d) Đ", "a: Đúng; b: Sai...", "a-D b-S c-D d-D"
+    //    (Không dùng \b sau chữ "đ" vì JS \b chỉ nhận ASCII; yêu cầu đủ cả 4 ý a, b, c, d để không nhầm với d-s-d-d!)
+    const labeled = {};
+    const reLbl = /(?:^|[\s,;/|.\-\u2013\u2014(])([a-d])(?:\s*[:.)=\-\u2013\u2014]\s*|\s+)(đúng|dung|sai|true|false|[đsdtf])(?=$|[\s,;/|.)\-\u2013\u2014])/g;
+    let m;
+    while ((m = reLbl.exec(low)) !== null) {
+      const k = m[1], v = m[2];
+      labeled[k] = (v === 'đúng' || v === 'dung' || v === 'true' || v === 'đ' || v === 'd' || v === 't');
+    }
+    if (Object.keys(labeled).length === 4) {
+      return { a: labeled.a, b: labeled.b, c: labeled.c, d: labeled.d };
+    }
+
+    // 2. Dạng 4 từ đầy đủ không nhãn: "Đúng, Sai, Đúng, Đúng" / "True - False - True - True"
+    const words = low.split(/[\s,;/|\-\u2013\u2014]+/).filter(Boolean);
+    if (words.length === 4) {
+      const vals = words.map((w) => parseSingleTfToken(w));
+      if (vals.every((v) => v !== null)) {
+        return { a: vals[0], b: vals[1], c: vals[2], d: vals[3] };
+      }
+    }
+
+    // 3. Dạng 4 ký tự truyền thống: "ĐSĐĐ", "DDDS", "Đ Đ S Đ", "D S D D", "d-s-d-d", "TFTT"
+    const compact = src.toUpperCase().replace(/[^ĐSDTF]/g, '');
+    const nonSepLen = src.replace(/[\s,;/|\-\u2013\u2014.()]+/g, '').length;
+    if (compact.length === 4 && nonSepLen === 4) {
+      const obj = {};
+      ['a', 'b', 'c', 'd'].forEach((sub, i) => { obj[sub] = ['Đ', 'D', 'T'].includes(compact[i]); });
+      return obj;
+    }
+    return null;
   }
 
   // Phân loại ngữ nghĩa tiêu đề phần (V6.5): Ưu tiên TỰ LUẬN trước để "PHẦN II. PHẦN TỰ LUẬN" không bao giờ bị nhầm thành Đúng-Sai!
@@ -537,86 +570,101 @@
 
       const c0 = row[0].text;
       const c0Code = normCodeTok(c0);
+      const isNumberedQRow = !isSecRow && /^(?:(?:P|PH[ẦA]N)\s*[1-3I]{1,3}\s*[.\-:\s]*)?(?:c[âa]u\s*)?\d+(?:\s*[.\-_)]?\s*[a-d]\)?)?\.?$/i.test(c0);
 
-      // 1. Hàng chữ cái ý con Phần II: a) b) c) d) [a) b) c) d)...] (không bắt đầu bằng mã đề!)
-      if (!c0Code) {
-        const validSubs = [];
-        for (let i = 0; i < row.length; i++) {
-          const sb = parseSubLetterHeader(row[i].text);
-          if (sb) validSubs.push({ t: row[i], sb });
-        }
-        if (isValidSubHeaderSequence(validSubs.map((x) => x.sb))) {
-          curSec = 2;
-          mode = 'horiz';
-          horizCols = [];
-          let qCounter = 0;
-          validSubs.forEach(({ t, sb }) => {
-            if (sb === 'a') qCounter++;
-            const qNum = (pendingGroupQs.length >= qCounter) ? pendingGroupQs[qCounter - 1].qNum : String(qCounter);
-            horizCols.push({ xMid: t.xMid, qNum, sub: sb });
-          });
-          pendingGroupQs = [];
-          continue;
-        }
-      }
+      // V6.5.2 FIX: Nếu đã khóa bảng DỌC (mode === 'vert' && vertCols.length > 0) và dòng bắt đầu bằng số câu ("Câu 1", "Câu 2"...)
+      // -> Chắc chắn là dòng dữ liệu dọc (P1/P2/P3), TUYỆT ĐỐI không cho rơi vào bộ nhận diện tiêu đề ngang!
+      const isVertDataRow = (mode === 'vert' && vertCols.length > 0 && isNumberedQRow);
 
-      // 2. Hàng tiêu đề gộp 2 tầng của Phần II: "Câu 1 (1,0 điểm) | Câu 2 (1,0 điểm)" (tự khử trùng lặp nếu Excel/Word đã bung ô gộp!)
-      if (curSec === 2 && !c0Code && !isSecRow) {
-        const grpQs = [];
-        for (let i = 0; i < row.length; i++) {
-          if (i === 0 && /^m[ãa]\s*[đd][ềe]/i.test(row[i].text)) continue;
-          const qh = parseQHeaderCell(row[i].text);
-          if (qh && !qh.sub && /c[âa]u|\(.*điểm/i.test(row[i].text)) {
-            const prev = grpQs[grpQs.length - 1];
-            if (prev && prev.qNum === qh.qNum) {
-              prev.xEnd = Math.max(prev.xEnd, row[i].xEnd);
-              prev.xMid = (prev.x + prev.xEnd) / 2;
-            } else {
-              grpQs.push({ x: row[i].x, xEnd: row[i].xEnd, xMid: row[i].xMid, qNum: qh.qNum });
-            }
+      if (!isVertDataRow) {
+        // 1. Hàng chữ cái ý con Phần II: a) b) c) d) [a) b) c) d)...] (không bắt đầu bằng mã đề!)
+        if (!c0Code) {
+          const validSubs = [];
+          for (let i = 0; i < row.length; i++) {
+            const sb = parseSubLetterHeader(row[i].text);
+            if (sb) validSubs.push({ t: row[i], sb });
           }
-        }
-        if (grpQs.length >= 1 && grpQs.length <= 8) {
-          pendingGroupQs = grpQs;
-          horizCols = grpQs.map((g) => ({ xMid: g.xMid, qNum: g.qNum, sub: '' }));
-          mode = 'horiz';
-          continue;
-        }
-      }
-
-      // 3. Hàng tiêu đề câu hỏi NGANG: "Mã đề \ Câu | 1 | 2 ... 12" hoặc "Mã đề | Câu 1 | Câu 2 | Câu 3 | Câu 4" hoặc "1a | 1b | 1c | 1d"
-      if (!isSecRow && !c0Code) {
-        const qCols = [];
-        for (let i = 0; i < row.length; i++) {
-          if (i === 0 && /m[ãa]\s*[đd][ềe]|c[âa]u\s*$|stt/i.test(row[i].text)) continue;
-          const qh = parseQHeaderCell(row[i].text);
-          if (qh) qCols.push({ xMid: row[i].xMid, qNum: qh.qNum, sub: qh.sub });
-        }
-        if (qCols.length >= 2) {
-          const firstN = parseInt(qCols[0].qNum, 10), lastN = parseInt(qCols[qCols.length - 1].qNum, 10);
-          if (firstN <= 2 && lastN >= firstN) {
+          if (isValidSubHeaderSequence(validSubs.map((x) => x.sb))) {
+            curSec = 2;
             mode = 'horiz';
-            horizCols = qCols;
+            horizCols = [];
+            let qCounter = 0;
+            validSubs.forEach(({ t, sb }) => {
+              if (sb === 'a') qCounter++;
+              const qNum = (pendingGroupQs.length >= qCounter) ? pendingGroupQs[qCounter - 1].qNum : String(qCounter);
+              horizCols.push({ xMid: t.xMid, qNum, sub: sb });
+            });
+            pendingGroupQs = [];
             continue;
           }
         }
-      }
 
-      // 4. Hàng tiêu đề mã đề DỌC: "PHẦN I | 0201 | 0202 | 0203 | 0204" hoặc "Câu | 0101 | 0102..."
-      //    Chặn tuyệt đối không nhận nhầm dòng "Câu 1 | 48 | 105 | 2,2 | 3,75" thành tiêu đề mã đề!
-      const isNumberedQRow = !isSecRow && /^(?:(?:P|PH[ẦA]N)\s*[1-3I]{1,3}\s*[.\-:\s]*)?(?:c[âa]u\s*)?\d+(?:\s*[.\-_)]?\s*[a-d]\)?)?\.?$/i.test(c0);
-      if (!isNumberedQRow) {
-        const vCodes = [];
-        for (let i = 0; i < row.length; i++) {
-          if (i === 0 && /^(c[âa]u|stt|b[àa]i|m[ãa]|ph[ầa]n)/i.test(row[i].text)) continue;
-          const cd = normCodeTok(row[i].text);
-          if (cd) vCodes.push({ xMid: row[i].xMid, code: cd });
+        // 2. Hàng tiêu đề gộp 2 tầng của Phần II: "Câu 1 (1,0 điểm) | Câu 2 (1,0 điểm)"
+        //    V6.5.2 FIX: Chặn nhận nhầm dòng dữ liệu dọc "Câu 1 | ĐSĐĐ | ĐĐSĐ..." thành tiêu đề ngang!
+        if (curSec === 2 && !c0Code && !isSecRow) {
+          const hasTfAnsInRow = row.slice(1).some((t) => parseTfCell(t.text) !== null);
+          if (!hasTfAnsInRow) {
+            const grpQs = [];
+            for (let i = 0; i < row.length; i++) {
+              if (i === 0 && /^m[ãa]\s*[đd][ềe]/i.test(row[i].text)) continue;
+              const qh = parseQHeaderCell(row[i].text);
+              if (qh && !qh.sub && /c[âa]u|\(.*điểm/i.test(row[i].text)) {
+                const prev = grpQs[grpQs.length - 1];
+                if (prev && prev.qNum === qh.qNum) {
+                  prev.xEnd = Math.max(prev.xEnd, row[i].xEnd);
+                  prev.xMid = (prev.x + prev.xEnd) / 2;
+                } else {
+                  grpQs.push({ x: row[i].x, xEnd: row[i].xEnd, xMid: row[i].xMid, qNum: qh.qNum });
+                }
+              }
+            }
+            if ((grpQs.length >= 2 || (grpQs.length === 1 && /\(.*điểm/i.test(joined))) && grpQs.length <= 8) {
+              pendingGroupQs = grpQs;
+              horizCols = grpQs.map((g) => ({ xMid: g.xMid, qNum: g.qNum, sub: '' }));
+              mode = 'horiz';
+              continue;
+            }
+          }
         }
-        const isHdrLbl = /^(c[âa]u\s*$|stt\s*$|b[àa]i\s*$|m[ãa]\s*[đd][ềe]|ph[ầa]n\b)/i.test(c0);
-        if (vCodes.length >= 2 || (vCodes.length === 1 && (isSecRow || isHdrLbl))) {
-          mode = 'vert';
-          vertCols = vCodes;
-          continue;
+
+        // 3. Hàng tiêu đề câu hỏi NGANG: "Mã đề \ Câu | 1 | 2 ... 12" hoặc "Mã đề | Câu 1 | Câu 2 | Câu 3 | Câu 4"
+        //    V6.5.2 FIX: Yêu cầu dãy số câu tăng đều liên tiếp (bước 0..2), KHÔNG nhận nhầm [Câu 1, 48] ở Phần III!
+        if (!isSecRow && !c0Code) {
+          const qCols = [];
+          for (let i = 0; i < row.length; i++) {
+            if (i === 0 && /m[ãa]\s*[đd][ềe]|c[âa]u\s*$|stt/i.test(row[i].text)) continue;
+            const qh = parseQHeaderCell(row[i].text);
+            if (qh) qCols.push({ xMid: row[i].xMid, qNum: qh.qNum, sub: qh.sub });
+          }
+          if (qCols.length >= 2) {
+            const nums = qCols.map((x) => parseInt(x.qNum, 10));
+            let isSeq = nums[0] <= 2 && (nums[nums.length - 1] > nums[0] || qCols.some((x) => !!x.sub));
+            for (let k = 1; isSeq && k < nums.length; k++) {
+              const diff = nums[k] - nums[k - 1];
+              if (diff < 0 || diff > 2) isSeq = false;
+            }
+            if (isSeq) {
+              mode = 'horiz';
+              horizCols = qCols;
+              continue;
+            }
+          }
+        }
+
+        // 4. Hàng tiêu đề mã đề DỌC: "PHẦN I | 0201 | 0202 | 0203 | 0204" hoặc "Câu | 0101 | 0102..."
+        if (!isNumberedQRow) {
+          const vCodes = [];
+          for (let i = 0; i < row.length; i++) {
+            if (i === 0 && /^(c[âa]u|stt|b[àa]i|m[ãa]|ph[ầa]n)/i.test(row[i].text)) continue;
+            const cd = normCodeTok(row[i].text);
+            if (cd) vCodes.push({ xMid: row[i].xMid, code: cd });
+          }
+          const isHdrLbl = /^(c[âa]u\s*$|stt\s*$|b[àa]i\s*$|m[ãa]\s*[đd][ềe]|ph[ầa]n\b)/i.test(c0);
+          if (vCodes.length >= 2 || (vCodes.length === 1 && (isSecRow || isHdrLbl))) {
+            mode = 'vert';
+            vertCols = vCodes;
+            continue;
+          }
         }
       }
 
@@ -721,10 +769,16 @@
           kObj.p1[String(parseInt(m[1], 10))] = m[2].toUpperCase();
         });
       } else if (curSec === 2) {
-        [...line.toUpperCase().matchAll(/(?:c[âa]u\s*)?(\d{1,2})\s*[:.\-]\s*([ĐSDTF\-\s]{4,12})/gi)].forEach((m) => {
-          const tf = parseTfCell(m[2]);
-          if (tf) kObj.p2[String(parseInt(m[1], 10))] = tf;
-        });
+        const wholeQ = line.match(/^(?:c[âa]u\s*)?(\d{1,2})\s*[:.)\-]\s*(.+)$/i);
+        const wholeTf = wholeQ ? parseTfCell(wholeQ[2]) : null;
+        if (wholeQ && wholeTf) {
+          kObj.p2[String(parseInt(wholeQ[1], 10))] = wholeTf;
+        } else {
+          [...line.toUpperCase().matchAll(/(?:c[âa]u\s*)?(\d{1,2})\s*[:.\-]\s*([ĐSDTF\-\s]{4,12})/gi)].forEach((m) => {
+            const tf = parseTfCell(m[2]);
+            if (tf) kObj.p2[String(parseInt(m[1], 10))] = tf;
+          });
+        }
       } else if (curSec === 3) {
         [...line.matchAll(/(?:c[âa]u\s*)?(\d{1,2})\s*[:=.\-]\s*(-?\d+(?:[.,]\d+)?)/gi)].forEach((m) => {
           kObj.p3[String(parseInt(m[1], 10))] = m[2].trim();
@@ -1090,33 +1144,47 @@
     let parsedKeys = null;
     let lastFile = null;
     let lastRawText = '';
-    let parseSourceLabel = 'Offline 0,1s';
+    let parseSourceLabel = 'Offline <0,5s';
     let inspectCode = '';
 
     NP.openModal({
-      title: `Import hàng loạt Đáp án Đa Tầng (24–48 mã đề)`, icon: 'upload', size: 'lg',
+      title: `Nạp Đáp án Thông minh (Excel • Word • PDF • Ảnh)`, icon: 'upload', size: 'lg',
       bodyHtml: `
-        <div class="info-banner teal" style="margin-bottom:10px; font-size:12.5px;">
-          ${NP.icon('fileText', 'ico-sm')}
-          <div>Hỗ trợ mọi kiểu bảng (dọc, ngang, ô gộp, kèm Tự luận): <strong>Excel (.xlsx/.xls)</strong>, <strong>Word (.docx)</strong>, <strong>PDF (.pdf)</strong> và <strong>Ảnh chụp Zalo (.jpg/.png)</strong> — đọc Offline tức thì kèm lưới an toàn <strong>AI Miễn phí</strong>!</div>
+        <div class="v65-dz" id="omr-key-dropzone" tabindex="0" role="button" aria-label="Kéo thả hoặc chọn tệp đáp án">
+          <input id="omr-bulk-key-file" type="file" accept=".xlsx,.xls,.docx,.pdf,.csv,image/*" style="display:none;" />
+          <div class="v65-dz-ico">${NP.icon('upload', 'ico-lg')}</div>
+          <div class="v65-dz-title" id="omr-dz-title">Kéo thả tệp đáp án vào đây hoặc bấm để chọn</div>
+          <div class="v65-dz-sub" id="omr-dz-sub">Hỗ trợ mọi kiểu bảng (dọc, ngang, ô gộp, kèm Tự luận): <strong>Excel (.xlsx/.xls)</strong>, <strong>Word (.docx)</strong>, <strong>PDF</strong> &amp; <strong>Ảnh chụp Zalo</strong> • Dán nhanh ảnh bằng <strong>Ctrl+V / Cmd+V</strong></div>
+          <div class="v65-dz-file" id="omr-dz-file" style="display:none;"></div>
         </div>
-        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px;">
-          <input id="omr-bulk-key-file" class="form-control" type="file" accept=".xlsx,.xls,.docx,.pdf,.csv,image/*" style="flex:1; min-width:200px;" />
+
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin:10px 0;">
+          <div style="display:flex; gap:12px; flex-wrap:wrap;">
+            <label style="display:inline-flex; align-items:center; gap:5px; font-size:12.5px; font-weight:700; cursor:pointer;"><input type="radio" name="bk-mode" value="merge" checked /> Gộp thêm vào các mã hiện có</label>
+            <label style="display:inline-flex; align-items:center; gap:5px; font-size:12.5px; font-weight:700; cursor:pointer;"><input type="radio" name="bk-mode" value="replace" /> Thay thế toàn bộ mã đề cũ</label>
+          </div>
           <button type="button" class="btn btn-soft btn-sm" id="btn-dl-key-sample">${NP.icon('download', 'ico-sm')} Tải Excel mẫu</button>
-        </div>
-        <div style="display:flex; gap:10px; margin-bottom:10px; flex-wrap:wrap;">
-          <label style="display:inline-flex; align-items:center; gap:5px; font-size:12.5px; font-weight:700; cursor:pointer;"><input type="radio" name="bk-mode" value="merge" checked /> Gộp thêm vào các mã hiện có</label>
-          <label style="display:inline-flex; align-items:center; gap:5px; font-size:12.5px; font-weight:700; cursor:pointer;"><input type="radio" name="bk-mode" value="replace" /> Thay thế toàn bộ mã đề cũ</label>
         </div>
         <div id="omr-bulk-key-preview"></div>`,
       footerHtml: `<button type="button" class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Đóng</button><button type="button" class="btn btn-primary btn-sm" id="btn-save-bulk-keys" disabled>${NP.icon('check', 'ico-sm')} Nạp &amp; Lưu lên máy chủ</button>`
     });
 
     document.getElementById('btn-dl-key-sample').onclick = () => downloadSampleBulkKeysExcel(st);
+    const dz = document.getElementById('omr-key-dropzone');
+    const fileInp = document.getElementById('omr-bulk-key-file');
+    const dzFileEl = document.getElementById('omr-dz-file');
     const pv = document.getElementById('omr-bulk-key-preview');
     const saveBtn = document.getElementById('btn-save-bulk-keys');
 
     const formatTfShort = (tf) => ['a', 'b', 'c', 'd'].map((sub) => (tf && typeof tf[sub] === 'boolean' ? (tf[sub] ? 'Đ' : 'S') : '?')).join('');
+    const fmtSize = (b) => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+    const fileBadge = (f) => {
+      const n = (f.name || '').toLowerCase();
+      if (/\.xlsx?$|\.csv$/i.test(n)) return 'EXCEL';
+      if (/\.docx$/i.test(n)) return 'WORD';
+      if (/\.pdf$/i.test(n)) return 'PDF';
+      return 'ẢNH';
+    };
 
     const runAiFallback = async () => {
       if (!lastFile) return;
@@ -1200,12 +1268,15 @@
       if (bReAi) bReAi.onclick = runAiFallback;
     };
 
-    document.getElementById('omr-bulk-key-file').onchange = async (e) => {
-      const f = e.target.files[0]; if (!f) return;
+    const handlePickedFile = async (f) => {
+      if (!f) return;
       lastFile = f;
       lastRawText = '';
       parsedKeys = null;
       inspectCode = '';
+      dz.classList.add('has-file');
+      dzFileEl.style.display = 'inline-flex';
+      dzFileEl.innerHTML = `<span class="badge badge-teal">${fileBadge(f)}</span><strong>${NP.esc(f.name)}</strong><span style="color:var(--text-muted);">(${fmtSize(f.size || 0)})</span><span class="v65-dz-chg">Đổi tệp khác</span>`;
       pv.innerHTML = `<div class="info-banner teal"><span class="spinner-sm" style="border-color:var(--bg-soft); border-top-color:var(--primary);"></span><div>Đang đọc bảng đáp án từ <strong>${NP.esc(f.name)}</strong>...</div></div>`;
       saveBtn.disabled = true;
       try {
@@ -1224,6 +1295,57 @@
       }
     };
 
+    // Bấm chọn tệp
+    dz.onclick = () => fileInp.click();
+    dz.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInp.click(); } };
+    fileInp.onchange = (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (f) handlePickedFile(f);
+    };
+
+    // Kéo thả tệp (Drag & Drop chuẩn ứng dụng web lớn)
+    let dragDepth = 0;
+    ['dragenter', 'dragover'].forEach((evName) => {
+      dz.addEventListener(evName, (e) => {
+        e.preventDefault(); e.stopPropagation();
+        if (evName === 'dragenter') dragDepth++;
+        dz.classList.add('is-dragover');
+      });
+    });
+    ['dragleave', 'drop'].forEach((evName) => {
+      dz.addEventListener(evName, (e) => {
+        e.preventDefault(); e.stopPropagation();
+        if (evName === 'dragleave') { dragDepth = Math.max(0, dragDepth - 1); if (dragDepth === 0) dz.classList.remove('is-dragover'); }
+        else { dragDepth = 0; dz.classList.remove('is-dragover'); }
+      });
+    });
+    dz.addEventListener('drop', (e) => {
+      const f = e.dataTransfer?.files?.[0];
+      if (f) handlePickedFile(f);
+    });
+
+    // Dán ảnh trực tiếp từ Clipboard (Ctrl+V / Cmd+V chụp màn hình hoặc copy từ Zalo!)
+    const onModalPaste = (e) => {
+      if (!document.getElementById('omr-key-dropzone')) {
+        window.removeEventListener('paste', onModalPaste);
+        return;
+      }
+      const items = e.clipboardData?.items || [];
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type && items[i].type.startsWith('image/')) {
+          const blob = items[i].getAsFile();
+          if (blob) {
+            e.preventDefault();
+            const pastedFile = new File([blob], `Anh_DapAn_Dan_${Date.now()}.png`, { type: blob.type || 'image/png' });
+            handlePickedFile(pastedFile);
+            break;
+          }
+        }
+      }
+    };
+    window.addEventListener('paste', onModalPaste);
+
     saveBtn.onclick = async () => {
       if (!parsedKeys) return;
       const mode = document.querySelector('input[name="bk-mode"]:checked')?.value || 'merge';
@@ -1239,6 +1361,7 @@
         s.answer_keys = nextKeys;
         saveSessionsCache(OMR_UI.sessions);
         OMR_UI.activeKeyCode = Object.keys(nextKeys).sort()[0] || '';
+        window.removeEventListener('paste', onModalPaste);
         NP.closeModal();
         NP.toast(`Đã nạp & lưu thành công ${Object.keys(parsedKeys).length} mã đề!`, 'success');
         renderCurrentView();
@@ -1766,7 +1889,7 @@
             return `<button class="class-pill ${c === curCode ? 'active' : ''}" data-kcode="${NP.esc(c)}">Mã ${NP.esc(c)}<span class="omr-code-dot ${ok ? 'ok' : 'miss'}" title="${ok ? 'Đủ đáp án' : 'Còn câu chưa điền'}"></span></button>`;
           }).join('')}
           <button class="btn btn-soft btn-sm" id="btn-add-kcode">${NP.icon('plus', 'ico-sm')} Thêm mã</button>
-          <button class="btn btn-warm btn-sm" id="btn-import-bulk-keys">${NP.icon('upload', 'ico-sm')} Import (48 mã)</button>
+          <button class="btn btn-warm btn-sm" id="btn-import-bulk-keys">${NP.icon('upload', 'ico-sm')} Nạp file / Ảnh</button>
         </div>
         <div class="toolbar-right" style="gap:6px;">
           ${curCode ? `<button class="btn btn-danger-soft btn-sm" id="btn-del-kcode">Xóa ${NP.esc(curCode)}</button>` : ''}
@@ -1774,7 +1897,7 @@
         </div>
       </div>
 
-      ${!curCode ? `<div class="card"><div class="empty-state"><h3>Chưa có mã đề nào</h3><p>Bấm <strong>Thêm mã</strong> để nhập tay hoặc <strong>Import (48 mã)</strong> từ Excel / Word / PDF.</p></div></div>` : `
+      ${!curCode ? `<div class="card"><div class="empty-state"><h3>Chưa có mã đề nào</h3><p>Bấm <strong>Thêm mã</strong> để nhập tay hoặc <strong>Nạp file / Ảnh</strong> từ Excel / Word / PDF.</p></div></div>` : `
         <div class="card"><div class="card-body">
           ${st.p1_count > 0 ? `
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:6px;">
