@@ -1,6 +1,6 @@
 {
-  "version": "V5.5.2",
-  "build": 552,
+  "version": "V5.6",
+  "build": 560,
   "released_at": "2026-12-30",
-  "notes": "V5.5.2 Pro: Chấm OMR Offline thật 100% (mở app lúc tắt mạng vẫn vào thẳng Trang chủ & đủ kỳ chấm/đáp án), bảo vệ đăng nhập di động (Zalo/Safari ẩn danh, tự thử lại 4G, thông báo lỗi mạng tiếng Việt, nhận diện chuẩn 3 số phiên bản)"
+  "notes": "V5.6 Pro — Lõi Camera OMR Ultra-Lock hiệu chuẩn đúng phiếu in thật QM 2025 CV 1239: BT.601 True Luma kháng đèn tuýp ám xanh, khóa tức thì từ 3/4 góc (tự suy góc 4 + lưới 29 mốc), khung đa giác AR trực tiếp, chạm màn hình lấy nét & chạy siêu mượt Dual-Canvas"
 }

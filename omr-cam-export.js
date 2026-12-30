@@ -143,23 +143,31 @@
     document.body.classList.remove('v35-omr-fullscreen');
   }
 
-  function computeVideoRois(videoEl, guideEl) {
+  function computeVideoRois(videoEl, guideEl, dstW = 0, dstH = 0) {
     const vw = videoEl.videoWidth, vh = videoEl.videoHeight;
     if (!vw || !vh || !guideEl) return null;
+    const tw = dstW || vw, th = dstH || vh;
+    const sx = tw / vw, sy = th / vh;
     const vR = videoEl.getBoundingClientRect(), gR = guideEl.getBoundingClientRect();
     const sc = Math.max(vR.width / vw, vR.height / vh);
     const offX = (vw * sc - vR.width) / 2, offY = (vh * sc - vR.height) / 2;
-    const map = (l, t, w, h) => ({
-      x: Math.max(0, (l - vR.left + offX) / sc),
-      y: Math.max(0, (t - vR.top + offY) / sc),
-      w: Math.min(vw, w / sc), h: Math.min(vh, h / sc)
-    });
-    const rw = gR.width * 0.30, rh = gR.height * 0.24;
+    const map = (l, t, w, h) => {
+      const x = Math.max(0, ((l - vR.left + offX) / sc) * sx);
+      const y = Math.max(0, ((t - vR.top + offY) / sc) * sy);
+      return {
+        x, y,
+        w: Math.min(tw - x, (w / sc) * sx),
+        h: Math.min(th - y, (h / sc) * sy)
+      };
+    };
+    // V5.6 Pro: Mở rộng nhẹ ra ngoài viền khung trắng (+7% mỗi chiều) để ô đen chạm mép vẫn khóa ngay!
+    const padX = gR.width * 0.07, padY = gR.height * 0.06;
+    const rw = gR.width * 0.35, rh = gR.height * 0.28;
     return {
-      tl: map(gR.left, gR.top, rw, rh),
-      tr: map(gR.left + gR.width - rw, gR.top, rw, rh),
-      bl: map(gR.left, gR.top + gR.height - rh, rw, rh),
-      br: map(gR.left + gR.width - rw, gR.top + gR.height - rh, rw, rh)
+      tl: map(gR.left - padX, gR.top - padY, rw, rh),
+      tr: map(gR.left + gR.width + padX - rw, gR.top - padY, rw, rh),
+      bl: map(gR.left - padX, gR.top + gR.height + padY - rh, rw, rh),
+      br: map(gR.left + gR.width + padX - rw, gR.top + gR.height + padY - rh, rw, rh)
     };
   }
 
@@ -277,7 +285,7 @@
     NP.OMR.unlockAudio();
     FS.open = true; FS.paused = false; FS.processing = false;
     FS.lastSig = ''; FS.sawBlank = true;
-    FS.stabilizer = NP.OMR.createCornerStabilizer(2, 0.036);
+    FS.stabilizer = NP.OMR.createCornerStabilizer(2, 0.048);
     document.body.classList.add('v35-omr-fullscreen');
 
     const s = ctx.session, st = ctx.struct, camCfg = ctx.camCfg;
@@ -286,6 +294,8 @@
     ov.className = 'omr-fs-ov';
     ov.innerHTML = `
       <video id="omr-fs-vid" class="omr-fs-vid" playsinline autoplay muted></video>
+      <canvas id="omr-fs-ar" class="omr-fs-ar"></canvas>
+      <div id="omr-fs-focus-ring" class="omr-fs-focus-ring"></div>
       <div class="omr-fs-hud">
         <div class="omr-fs-top">
           <span class="omr-fs-pill" id="fs-corner-pill">Canh 4 góc phiếu: 0/4</span>
@@ -317,12 +327,104 @@
     const cPill = ov.querySelector('#fs-corner-pill');
     const lPill = ov.querySelector('#fs-light-pill');
     const holdSlot = ov.querySelector('#omr-fs-hold-slot');
-    const workCanvas = document.createElement('canvas');
-    const workCtx = workCanvas.getContext('2d', { willReadFrequently: true });
+    const arCanvas = ov.querySelector('#omr-fs-ar');
+    const arCtx = arCanvas ? arCanvas.getContext('2d') : null;
+    const focusRing = ov.querySelector('#omr-fs-focus-ring');
+    // V5.6 Pro: Tách 2 canvas cố định (trackCanvas nhẹ 560px chạy mượt 12ms + hdCanvas chỉ vẽ khi chụp thật)
+    const trackCanvas = document.createElement('canvas');
+    const trackCtx = trackCanvas.getContext('2d', { willReadFrequently: true });
+    const hdCanvas = document.createElement('canvas');
+    const hdCtx = hdCanvas.getContext('2d', { willReadFrequently: true });
+    const hdCanvas2 = document.createElement('canvas');
+    const hdCtx2 = hdCanvas2.getContext('2d', { willReadFrequently: true });
+    let lastTrackW = 0, lastTrackH = 0;
+
+    const clearAr = () => {
+      if (arCanvas && arCtx) arCtx.clearRect(0, 0, arCanvas.width, arCanvas.height);
+    };
+
+    const drawArOverlay = (det, tW, tH) => {
+      if (!arCanvas || !arCtx || !videoEl.videoWidth || !tW || !tH) return;
+      const vR = videoEl.getBoundingClientRect();
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const cw = Math.max(1, Math.round(vR.width * dpr)), ch = Math.max(1, Math.round(vR.height * dpr));
+      if (arCanvas.width !== cw || arCanvas.height !== ch) { arCanvas.width = cw; arCanvas.height = ch; }
+      arCtx.clearRect(0, 0, cw, ch);
+      if (!det || !det.corners) return;
+
+      const vw = videoEl.videoWidth, vh = videoEl.videoHeight;
+      const sc = Math.max(vR.width / vw, vR.height / vh);
+      const offX = (vw * sc - vR.width) / 2, offY = (vh * sc - vR.height) / 2;
+      const toScreen = (pt) => pt ? {
+        x: ((pt.x * (vw / tW)) * sc - offX) * dpr,
+        y: ((pt.y * (vh / tH)) * sc - offY) * dpr,
+        inferred: !!pt.inferred
+      } : null;
+
+      const p = { tl: toScreen(det.corners.tl), tr: toScreen(det.corners.tr), br: toScreen(det.corners.br), bl: toScreen(det.corners.bl) };
+      if (det.foundAll && p.tl && p.tr && p.br && p.bl) {
+        const is3 = !!det.is3CornerLock;
+        arCtx.save();
+        arCtx.fillStyle = is3 ? 'rgba(245, 158, 11, 0.11)' : 'rgba(34, 197, 94, 0.14)';
+        arCtx.beginPath();
+        arCtx.moveTo(p.tl.x, p.tl.y); arCtx.lineTo(p.tr.x, p.tr.y);
+        arCtx.lineTo(p.br.x, p.br.y); arCtx.lineTo(p.bl.x, p.bl.y);
+        arCtx.closePath();
+        arCtx.fill();
+
+        const edges = [[p.tl, p.tr], [p.tr, p.br], [p.br, p.bl], [p.bl, p.tl]];
+        arCtx.lineWidth = 3 * dpr;
+        edges.forEach(([a, b]) => {
+          const isInfEdge = a.inferred || b.inferred;
+          arCtx.strokeStyle = isInfEdge ? '#F59E0B' : '#22C55E';
+          arCtx.setLineDash(isInfEdge ? [8 * dpr, 6 * dpr] : []);
+          arCtx.beginPath(); arCtx.moveTo(a.x, a.y); arCtx.lineTo(b.x, b.y); arCtx.stroke();
+        });
+        arCtx.setLineDash([]);
+        arCtx.restore();
+      }
+
+      ['tl', 'tr', 'bl', 'br'].forEach((k) => {
+        const pt = p[k];
+        if (!pt) return;
+        arCtx.save();
+        arCtx.beginPath();
+        arCtx.arc(pt.x, pt.y, (pt.inferred ? 9 : 7) * dpr, 0, Math.PI * 2);
+        arCtx.fillStyle = pt.inferred ? 'rgba(245, 158, 11, 0.35)' : 'rgba(34, 197, 94, 0.92)';
+        arCtx.fill();
+        arCtx.lineWidth = 2.5 * dpr;
+        arCtx.strokeStyle = pt.inferred ? '#F59E0B' : '#FFFFFF';
+        arCtx.stroke();
+        arCtx.restore();
+      });
+    };
+
+    // Chạm trực tiếp vào màn hình camera để lấy nét & đo sáng lại ngay
+    videoEl.addEventListener('pointerdown', async (ev) => {
+      if (FS.paused || FS.processing) return;
+      if (focusRing) {
+        focusRing.style.left = ev.clientX + 'px';
+        focusRing.style.top = ev.clientY + 'px';
+        focusRing.classList.remove('show');
+        void focusRing.offsetWidth;
+        focusRing.classList.add('show');
+      }
+      try {
+        const track = FS.stream?.getVideoTracks?.()[0];
+        const caps = track?.getCapabilities?.();
+        if (caps?.focusMode?.includes('single-shot')) {
+          await track.applyConstraints({ advanced: [{ focusMode: 'single-shot' }] }).catch(() => {});
+          setTimeout(() => {
+            if (caps.focusMode.includes('continuous')) track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+          }, 450);
+        }
+      } catch (e) {}
+    });
 
     const resumeScan = (waitRemoveOld = true) => {
       if (FS.holdTimer) { clearTimeout(FS.holdTimer); FS.holdTimer = null; }
       holdSlot.innerHTML = '';
+      clearAr();
       FS.paused = false;
       FS.stabilizer.reset();
       if (waitRemoveOld) FS.sawBlank = false;
@@ -497,76 +599,108 @@
 
     const tickFrame = async (manual = false) => {
       if (!FS.open || FS.paused || FS.processing || !videoEl.videoWidth) return;
-      workCanvas.width = videoEl.videoWidth; workCanvas.height = videoEl.videoHeight;
-      workCtx.drawImage(videoEl, 0, 0, workCanvas.width, workCanvas.height);
+      const vw = videoEl.videoWidth, vh = videoEl.videoHeight;
+      const tScale = Math.min(1, 560 / Math.max(vw, vh));
+      const tw = Math.max(160, Math.round(vw * tScale)), th = Math.max(160, Math.round(vh * tScale));
+      if (lastTrackW !== tw || lastTrackH !== th) {
+        trackCanvas.width = tw; trackCanvas.height = th;
+        lastTrackW = tw; lastTrackH = th;
+      }
+      trackCtx.drawImage(videoEl, 0, 0, tw, th);
 
-      const rois = computeVideoRois(videoEl, guideEl);
-      const det = NP.OMR.detectFourCorners(workCanvas, rois);
+      const trackRois = computeVideoRois(videoEl, guideEl, tw, th);
+      const det = NP.OMR.detectFourCorners(trackCanvas, trackRois);
+      drawArOverlay(det, tw, th);
+
       ['tl', 'tr', 'bl', 'br'].forEach((k) => {
         const el = ov.querySelector(`#fsc-${k}`);
-        if (el) el.classList.toggle('hit', !!(det.corners && det.corners[k]));
+        if (!el) return;
+        const cPt = det.corners && det.corners[k];
+        el.classList.toggle('hit', !!(cPt && !cPt.inferred));
+        el.classList.toggle('inferred', !!(cPt && cPt.inferred));
       });
-      lPill.style.display = det.lighting === 'too_dark' ? 'inline-flex' : 'none';
+      lPill.style.display = (det.lighting === 'too_dark' || det.lighting === 'dim') ? 'inline-flex' : 'none';
+      lPill.textContent = det.lighting === 'too_dark' ? 'Quá tối — Bật Đèn Flash' : 'Hơi thiếu sáng — Có thể bật Flash';
 
       if (!det.foundAll) {
         FS.sawBlank = true;
         cPill.className = 'omr-fs-pill';
-        cPill.textContent = det.lighting === 'too_dark' ? 'Đưa vào tờ phiếu đủ sáng' : `Canh 4 góc phiếu: ${det.foundCount}/4`;
+        cPill.textContent = det.lighting === 'too_dark' ? 'Đưa vào tờ phiếu đủ sáng' : `Canh góc phiếu: ${det.foundCount}/4`;
         FS.stabilizer.reset();
         if (manual) {
           if (camCfg.beep) NP.OMR.playBeep('error');
-          NP.toast(`Chưa khớp 4 góc mẫu phiếu (${det.foundCount}/4). Đặt phẳng tờ phiếu thật!`, 'warn');
+          NP.toast(`Mới thấy ${det.foundCount}/4 góc phiếu — đưa tối thiểu 3 ô đen vào khung trắng!`, 'warn');
         }
         return;
       }
 
       const stab = FS.stabilizer.push(det);
       cPill.className = 'omr-fs-pill ok';
-      cPill.textContent = stab.ready ? '✓ Đang xác thực mẫu phiếu...' : `✓ Khớp 4 góc — Giữ yên (${stab.streak}/2)`;
+      if (stab.ready || manual) {
+        cPill.textContent = det.is3CornerLock ? '✓ Khóa 3/4 góc — Đang chấm...' : '✓ Khóa 4/4 góc — Đang chấm...';
+      } else {
+        cPill.textContent = det.is3CornerLock
+          ? `✓ Khớp 3/4 góc (tự suy góc 4) — Giữ yên (${stab.streak}/2)`
+          : `✓ Khớp 4/4 góc — Giữ yên (${stab.streak}/2)`;
+      }
       if (!manual && !stab.ready) return;
 
       FS.processing = true;
       try {
-        let primaryCanvas = workCanvas;
+        // Chuyển sang chụp HD (tái sử dụng hdCanvas, không cấp phát lại bộ nhớ!)
+        if (hdCanvas.width !== vw || hdCanvas.height !== vh) { hdCanvas.width = vw; hdCanvas.height = vh; }
+        hdCtx.drawImage(videoEl, 0, 0, vw, vh);
+
+        const invX = vw / tw, invY = vh / th;
+        const scalePt = (pt) => pt ? { x: pt.x * invX, y: pt.y * invY, inferred: !!pt.inferred } : null;
+        const hdHintCorners = {
+          tl: scalePt(det.corners.tl), tr: scalePt(det.corners.tr),
+          bl: scalePt(det.corners.bl), br: scalePt(det.corners.br)
+        };
+        const hdRois = computeVideoRois(videoEl, guideEl, vw, vh);
+
+        let primaryCanvas = hdCanvas;
         const extraCanvases = [];
         if (!manual && videoEl.videoWidth) {
-          const sh1 = NP.OMR.measureCanvasSharpness ? NP.OMR.measureCanvasSharpness(workCanvas, det.corners) : 10;
-          await new Promise((r) => setTimeout(r, 60));
+          const sh1 = NP.OMR.measureCanvasSharpness ? NP.OMR.measureCanvasSharpness(hdCanvas, hdHintCorners) : 10;
+          await new Promise((r) => setTimeout(r, 55));
           if (FS.open && !FS.paused && videoEl.videoWidth) {
-            const c2 = document.createElement('canvas');
-            c2.width = videoEl.videoWidth; c2.height = videoEl.videoHeight;
-            c2.getContext('2d').drawImage(videoEl, 0, 0, c2.width, c2.height);
-            const sh2 = NP.OMR.measureCanvasSharpness ? NP.OMR.measureCanvasSharpness(c2, det.corners) : 10;
+            if (hdCanvas2.width !== vw || hdCanvas2.height !== vh) { hdCanvas2.width = vw; hdCanvas2.height = vh; }
+            hdCtx2.drawImage(videoEl, 0, 0, vw, vh);
+            const sh2 = NP.OMR.measureCanvasSharpness ? NP.OMR.measureCanvasSharpness(hdCanvas2, hdHintCorners) : 10;
             if (sh2 > sh1 * 1.08) {
-              primaryCanvas = c2;
-              if (sh1 >= sh2 * 0.80) extraCanvases.push(workCanvas);
+              primaryCanvas = hdCanvas2;
+              if (sh1 >= sh2 * 0.80) extraCanvases.push(hdCanvas);
             } else if (sh2 >= sh1 * 0.80) {
-              extraCanvases.push(c2);
+              extraCanvases.push(hdCanvas2);
             }
           }
         }
+
         const out = NP.OMR.processCanvas(primaryCanvas, {
           structure: st, answerKeys: s.answer_keys || {},
           forcedExamCode: ctx.forcedExamCode || '',
           sensitivity: camCfg.sensitivity || 'normal',
           idMode: st.id_mode || 'auto',
           preferredClassIds: (NP.state.classes || []).map((c) => c.code),
-          rois, requireValidExamCode: true, extraCanvases
+          rois: hdRois, hintCorners: hdHintCorners,
+          requireValidExamCode: true, extraCanvases
         });
         if (!out.ok) {
           if (out.reason === 'invalid_exam_code') {
+            clearAr();
             showInvalidCodePause(out);
           } else if (out.reason === 'not_authentic_sheet' || out.reason === 'not_cv1239_sheet') {
             cPill.className = 'omr-fs-pill warn';
-            cPill.textContent = 'Không đúng mẫu phiếu — Đặt tờ phiếu thật';
+            cPill.textContent = `Chưa rõ mẫu phiếu (${out.verifiedAnchors || 0}/29 mốc) — Giữ phẳng hơn`;
             FS.stabilizer.reset();
             if (manual) {
               if (camCfg.beep) NP.OMR.playBeep('error');
-              NP.toast(`Không đúng mẫu phiếu (${out.verifiedAnchors || 0}/29 mốc nội bộ).`, 'warn');
+              NP.toast(`Chưa nhận đủ mốc nội bộ (${out.verifiedAnchors || 0}/29). Giữ tờ phiếu phẳng & đủ sáng!`, 'warn');
             }
           } else if (manual) {
             if (camCfg.beep) NP.OMR.playBeep('error');
-            NP.toast('Chưa nhận đủ 4 góc mẫu phiếu.', 'warn');
+            NP.toast('Chưa khóa được mẫu phiếu — đưa 3 hoặc 4 ô đen góc vào khung trắng.', 'warn');
           }
           return;
         }
@@ -575,6 +709,7 @@
           cPill.textContent = 'Tờ này vừa chấm xong — Đặt tờ mới!';
           return;
         }
+        clearAr();
         if (camCfg.requireSbdMatch && !out.studentMatch?.matched) {
           showConfirmSbdPause(out);
           return;
@@ -611,7 +746,7 @@
     try {
       const cam = await NP.OMR.openRearCamera(videoEl, { width: 1920, height: 1080 });
       FS.stream = cam.stream;
-      FS.timer = setInterval(() => tickFrame(false), 120);
+      FS.timer = setInterval(() => tickFrame(false), 105);
     } catch (err) {
       closeFullscreenCamera();
       NP.toast(err.message, 'error');

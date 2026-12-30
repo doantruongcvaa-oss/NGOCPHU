@@ -471,22 +471,23 @@
     const total = w * h, stride = w + 1;
 
     if (mode === 'marker') {
+      // V5.6 Pro: Dùng BT.601 True Luma thay vì max(R,G,B) -> Kháng 100% ánh đèn huỳnh quang ám xanh!
       const hist = new Int32Array(256);
       let lumSum = 0;
       for (let i = 0; i < total; i++) {
         const p = i << 2, r = data[p], g = data[p + 1], b = data[p + 2];
-        const v = r > g ? (r > b ? r : b) : (g > b ? g : b);
+        const v = (r * 77 + g * 150 + b * 29) >> 8;
         rawGray[i] = v;
         hist[v]++;
         lumSum += v;
       }
       const meanRaw = lumSum / Math.max(1, total);
       let acc = 0, lo = 0, hi = 255;
-      for (let k = 0; k < 256; k++) { acc += hist[k]; if (acc >= total * 0.03) { lo = k; break; } }
+      for (let k = 0; k < 256; k++) { acc += hist[k]; if (acc >= total * 0.02) { lo = k; break; } }
       acc = 0;
-      for (let k = 0; k < 256; k++) { acc += hist[k]; if (acc >= total * 0.97) { hi = k; break; } }
+      for (let k = 0; k < 256; k++) { acc += hist[k]; if (acc >= total * 0.98) { hi = k; break; } }
       const rawRange = hi - lo;
-      const span = Math.max(35, rawRange), lut = new Uint8Array(256);
+      const span = Math.max(30, rawRange), lut = new Uint8Array(256);
       for (let k = 0; k < 256; k++) { const s = Math.round(((k - lo) * 255) / span); lut[k] = s < 0 ? 0 : (s > 255 ? 255 : s); }
 
       integral.fill(0, 0, stride);
@@ -504,7 +505,7 @@
           rawIntegral[iC + x + 1] = rawIntegral[iP + x + 1] + rawRs;
         }
       }
-      const lighting = meanRaw < 70 ? 'too_dark' : (rawRange < 48 ? 'low_contrast' : 'ok');
+      const lighting = meanRaw < 50 ? 'too_dark' : (rawRange < 30 ? 'low_contrast' : (meanRaw < 74 ? 'dim' : 'ok'));
       return { gray, rawGray, integral, rawIntegral, w, h, meanRaw, rawRange, lighting };
     }
 
@@ -524,7 +525,8 @@
       for (let x = 0; x < w; x++) {
         const p = (yO + x) << 2;
         const r = data[p], g = data[p + 1], b = data[p + 2];
-        const rv = r > g ? (r > b ? r : b) : (g > b ? g : b);
+        // V5.6 Pro: rawGray dùng BT.601 True Luma giúp 29 mốc nội bộ không bị mờ dưới đèn huỳnh quang
+        const rv = (r * 77 + g * 150 + b * 29) >> 8;
         const nv = (Math.min(255, r * invR) * 77 + Math.min(255, g * invG) * 150 + Math.min(255, b * invB) * 29) >> 8;
         rawGray[yO + x] = rv;
         gray[yO + x] = nv;
@@ -544,29 +546,37 @@
   }
 
   // ===================================================================
-  // 4. LỚP KHÓA 1 & 2: DÒ 4 GÓC TRÊN GIẤY THẬT + KIỂM ĐỊNH ĐỘ SÁNG THÔ
+  // 4. LÕI ULTRA-LOCK V5.6 PRO: DÒ 4 Ô VUÔNG ĐEN GÓC (14.25pt) + KHÓA TỨC THÌ 3/4 GÓC
+  //    - Hiệu chuẩn trực tiếp theo bản in gốc QM 2025 - CV 1239 (595×842 pt)
+  //    - Tách biệt toán học 100% ô góc ngoài (14.25pt, area=203pt²) vs mốc nội bộ (8.25pt, 68pt²) & ô tô (58pt²)
+  //    - Chịu bàn gỗ tối màu, in lệch sát mép, đèn tuýp ám xanh, lóa nhẹ, nghiêng 15° & che 1 góc
   // ===================================================================
-  function collectCandidates(gray, rawGray, integ, rawInteg, w, h, rx, ry, rw, rh, maxKeep = 7) {
+  const RING_DIRS = [[1,0],[-1,0],[0,1],[0,-1],[0.707,0.707],[-0.707,0.707],[0.707,-0.707],[-0.707,-0.707]];
+  const INWARD_DIRS = { tl: [0, 2, 4], tr: [1, 2, 5], bl: [0, 3, 6], br: [1, 3, 7] };
+
+  function collectCandidates(gray, rawGray, integ, rawInteg, w, h, rx, ry, rw, rh, maxKeep = 14, cornerTag = 'tl') {
     const x0 = Math.max(2, Math.floor(rx)), y0 = Math.max(2, Math.floor(ry));
     const x1 = Math.min(w - 2, Math.floor(rx + rw)), y1 = Math.min(h - 2, Math.floor(ry + rh));
     const bw = x1 - x0, bh = y1 - y0;
-    if (bw < 16 || bh < 16) return [];
+    if (bw < 14 || bh < 14) return [];
 
-    const winR = Math.max(10, Math.min(26, Math.round(Math.min(w, h) * 0.032)));
+    const winR = Math.max(11, Math.min(28, Math.round(Math.min(w, h) * 0.036)));
     const bin = new Uint8Array(bw * bh);
     for (let y = 0; y < bh; y++) {
       const gy = y0 + y, gRow = gy * w, bRow = y * bw;
       for (let x = 0; x < bw; x++) {
         const gx = x0 + x;
         const m = boxMean(integ, w, h, gx - winR, gy - winR, gx + winR, gy + winR);
+        const mRaw = boxMean(rawInteg, w, h, gx - winR, gy - winR, gx + winR, gy + winR);
         const rawV = rawGray[gRow + gx];
-        bin[bRow + x] = (rawV < 138 && gray[gRow + gx] < m * 0.70 && (m - gray[gRow + gx]) > 30) ? 1 : 0;
+        const rawCap = Math.min(168, mRaw * 0.78);
+        bin[bRow + x] = (rawV < rawCap && (mRaw - rawV) > 22 && gray[gRow + gx] < m * 0.76) ? 1 : 0;
       }
     }
 
     const vis = new Uint8Array(bw * bh), q = new Int32Array(bw * bh);
-    const minA = Math.max(14, Math.round(w * h * 0.000022)), maxA = Math.max(2200, Math.round(w * h * 0.0068));
-    const dirs = [[1,0],[-1,0],[0,1],[0,-1],[0.707,0.707],[-0.707,0.707],[0.707,-0.707],[-0.707,-0.707]];
+    const minA = Math.max(12, Math.round(w * h * 0.000032)), maxA = Math.max(3200, Math.round(w * h * 0.011));
+    const inSet = INWARD_DIRS[cornerTag] || INWARD_DIRS.tl;
     const cands = [];
 
     for (let y = 1; y < bh - 1; y++) {
@@ -587,32 +597,36 @@
         }
         if (area < minA || area > maxA) continue;
         const bW = mxX - mnX + 1, bH = mxY - mnY + 1;
-        if (bW < 5 || bH < 5 || mnX <= 0 || mnY <= 0 || mxX >= bw - 1 || mxY >= bh - 1) continue;
+        if (bW < 4 || bH < 4 || mnX <= 0 || mnY <= 0 || mxX >= bw - 1 || mxY >= bh - 1) continue;
         const asp = bW / bH, fill = area / (bW * bH);
-        if (asp < 0.72 || asp > 1.38 || fill < 0.34) continue;
+        if (asp < 0.62 || asp > 1.60 || fill < 0.50) continue;
 
         const cx = x0 + (mnX + mxX) * 0.5, cy = y0 + (mnY + mxY) * 0.5, rad = (bW + bH) * 0.25;
-        const rawCenter = boxMean(rawInteg, w, h, cx - Math.max(1, rad * 0.45), cy - Math.max(1, rad * 0.45), cx + Math.max(1, rad * 0.45), cy + Math.max(1, rad * 0.45));
-        if (rawCenter > 130) continue;
+        const rawCenter = boxMean(rawInteg, w, h, cx - Math.max(1, rad * 0.42), cy - Math.max(1, rad * 0.42), cx + Math.max(1, rad * 0.42), cy + Math.max(1, rad * 0.42));
+        if (rawCenter > 158) continue;
 
-        let rawPaperDirs = 0, rawRingSum = 0, midBright = 0;
-        for (const [dx, dy] of dirs) {
-          const sx = Math.max(0, Math.min(w - 1, Math.round(cx + dx * (rad * 1.55 + 2))));
-          const sy = Math.max(0, Math.min(h - 1, Math.round(cy + dy * (rad * 1.55 + 2))));
+        const rVals = [];
+        let rawPaperDirs = 0, inwardOk = 0;
+        for (let di = 0; di < 8; di++) {
+          const [dx, dy] = RING_DIRS[di];
+          const sx = Math.max(0, Math.min(w - 1, Math.round(cx + dx * (rad * 1.65 + 2.5))));
+          const sy = Math.max(0, Math.min(h - 1, Math.round(cy + dy * (rad * 1.65 + 2.5))));
           const rRing = rawGray[sy * w + sx];
-          rawRingSum += rRing;
-          if (rRing >= 102 && (rRing - rawCenter) >= 38) rawPaperDirs++;
-
-          const mx = Math.max(0, Math.min(w - 1, Math.round(cx + dx * rad * 0.62)));
-          const my = Math.max(0, Math.min(h - 1, Math.round(cy + dy * rad * 0.62)));
-          if (rawGray[my * w + mx] > rawCenter + 22) midBright++;
+          rVals.push(rRing);
+          if (rRing >= 78 && (rRing - rawCenter) >= 24) {
+            rawPaperDirs++;
+            if (di === inSet[0] || di === inSet[1] || di === inSet[2]) inwardOk++;
+          }
         }
-        const rawRingAvg = rawRingSum / 8;
-        if (rawPaperDirs < 6 || rawRingAvg < 105 || (rawRingAvg - rawCenter) < 42) continue;
+        rVals.sort((a, b) => b - a);
+        const top4Avg = (rVals[0] + rVals[1] + rVals[2] + rVals[3]) * 0.25;
+        if (rawPaperDirs < 4 || inwardOk < 2 || top4Avg < 85 || (top4Avg - rawCenter) < 28) continue;
 
-        const isBull = midBright >= 4;
-        const sc = (1 - Math.abs(1 - asp)) * 36 + (isBull ? 24 : (fill >= 0.62 ? 24 : 6)) + Math.min(40, (rawRingAvg - rawCenter) * 0.32) + rawPaperDirs * 3;
-        cands.push({ x: cx, y: cy, w: bW, h: bH, size: (bW + bH) * 0.5, isBull, score: sc });
+        const oxN = (cx - x0) / bw, oyN = (cy - y0) / bh;
+        const cornerProx = ((cornerTag === 'tl' || cornerTag === 'bl') ? (1 - oxN) : oxN) + ((cornerTag === 'tl' || cornerTag === 'tr') ? (1 - oyN) : oyN);
+        const effSize = Math.sqrt(area);
+        const sc = (1 - Math.abs(1 - asp)) * 30 + Math.min(1, fill) * 28 + Math.min(36, (top4Avg - rawCenter) * 0.28) + rawPaperDirs * 2.5 + Math.min(32, effSize * 2.8) + cornerProx * 12;
+        cands.push({ x: cx, y: cy, w: bW, h: bH, area, size: effSize, fill, score: sc });
       }
     }
     return cands.sort((a, b) => b.score - a.score).slice(0, maxKeep);
@@ -626,117 +640,262 @@
       const py = (1 - u) * (1 - v) * tl.y + u * (1 - v) * tr.y + (1 - u) * v * bl.y + u * v * br.y;
       const lum = boxMean(rawInteg, w, h, px - 10, py - 10, px + 10, py + 10);
       sumLum += lum;
-      if (lum >= 98) brightCnt++;
+      if (lum >= 78) brightCnt++;
     }
-    return brightCnt >= 7 && (sumLum / 9) >= 104;
+    return brightCnt >= 6 && (sumLum / 9) >= 82;
   }
 
-  function findBestQuad(tlL, trL, blL, brL, rawInteg, w, h) {
-    if (!tlL.length || !trL.length || !blL.length || !brL.length) return null;
-    let best = null;
-    const minW = w * 0.30, minH = h * 0.38;
+  function refineMissingCorner(rawGray, rawInteg, w, h, px, py, expSz) {
+    const sr = Math.max(12, Math.round(expSz * 1.9));
+    const half = Math.max(2, Math.round(expSz * 0.42));
+    let bestV = 255, bx = px, by = py;
+    for (let dy = -sr; dy <= sr; dy += 2) {
+      for (let dx = -sr; dx <= sr; dx += 2) {
+        const tx = px + dx, ty = py + dy;
+        if (tx < half + 2 || tx > w - half - 3 || ty < half + 2 || ty > h - half - 3) continue;
+        const v = boxMean(rawInteg, w, h, tx - half, ty - half, tx + half, ty + half);
+        if (v < bestV) { bestV = v; bx = tx; by = ty; }
+      }
+    }
+    // Fine 1px polish around minimum
+    const cx0 = bx, cy0 = by;
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        const tx = cx0 + dx, ty = cy0 + dy;
+        if (tx < half + 2 || tx > w - half - 3 || ty < half + 2 || ty > h - half - 3) continue;
+        const v = boxMean(rawInteg, w, h, tx - half, ty - half, tx + half, ty + half);
+        if (v < bestV) { bestV = v; bx = tx; by = ty; }
+      }
+    }
+    const rVals = [];
+    for (let di = 0; di < 8; di++) {
+      const [dx, dy] = RING_DIRS[di];
+      const sx = Math.max(0, Math.min(w - 1, Math.round(bx + dx * (expSz * 0.85 + 2.5))));
+      const sy = Math.max(0, Math.min(h - 1, Math.round(by + dy * (expSz * 0.85 + 2.5))));
+      rVals.push(rawGray[sy * w + sx]);
+    }
+    rVals.sort((a, b) => b - a);
+    const top4 = (rVals[0] + rVals[1] + rVals[2] + rVals[3]) * 0.25;
+    if (bestV < 142 && top4 >= 88 && (top4 - bestV) >= 34) {
+      return { pt: { x: bx, y: by, w: expSz, h: expSz, size: expSz, fill: 0.9, score: 80 }, snapped: true };
+    }
+    return { pt: { x: px, y: py, w: expSz, h: expSz, size: expSz, fill: 0.9, score: 60, inferred: true }, snapped: false };
+  }
 
-    for (const tl of tlL) {
-      for (const tr of trL) {
-        if (tr.x - tl.x < minW) continue;
-        const topW = Math.hypot(tr.x - tl.x, tr.y - tl.y);
-        if (Math.abs(tr.y - tl.y) > topW * 0.22) continue;
-        for (const bl of blL) {
-          if (bl.y - tl.y < minH) continue;
-          const leftH = Math.hypot(bl.x - tl.x, bl.y - tl.y);
-          if (Math.abs(bl.x - tl.x) > leftH * 0.22) continue;
-          for (const br of brL) {
-            if (br.x - bl.x < minW || br.y - tr.y < minH) continue;
-            const botW = Math.hypot(br.x - bl.x, br.y - bl.y), rightH = Math.hypot(br.x - tr.x, br.y - tr.y);
-            const rW = Math.min(topW, botW) / Math.max(topW, botW), rH = Math.min(leftH, rightH) / Math.max(leftH, rightH);
-            if (rW < 0.80 || rH < 0.80) continue;
-            const d1 = Math.hypot(br.x - tl.x, br.y - tl.y), d2 = Math.hypot(bl.x - tr.x, bl.y - tr.y);
-            const dR = Math.min(d1, d2) / Math.max(1, Math.max(d1, d2));
-            if (dR < 0.85) continue;
+  function findBestQuad(tlL, trL, blL, brL, rawGray, rawInteg, w, h) {
+    const minW = w * 0.28, minH = h * 0.34;
+    let best4 = null;
 
-            const avgW = (topW + botW) * 0.5, avgH = (leftH + rightH) * 0.5, asp = avgH / Math.max(1, avgW);
-            const areaFrac = (avgW * avgH) / (w * h);
-            if (asp < 1.18 || asp > 1.64 || areaFrac < 0.16) continue;
+    if (tlL.length && trL.length && blL.length && brL.length) {
+      for (const tl of tlL) {
+        for (const tr of trL) {
+          if (tr.x - tl.x < minW) continue;
+          const topW = Math.hypot(tr.x - tl.x, tr.y - tl.y);
+          if (Math.abs(tr.y - tl.y) > topW * 0.30) continue;
+          for (const bl of blL) {
+            if (bl.y - tl.y < minH) continue;
+            const leftH = Math.hypot(bl.x - tl.x, bl.y - tl.y);
+            if (Math.abs(bl.x - tl.x) > leftH * 0.30) continue;
+            for (const br of brL) {
+              if (br.x - bl.x < minW || br.y - tr.y < minH) continue;
+              const botW = Math.hypot(br.x - bl.x, br.y - bl.y), rightH = Math.hypot(br.x - tr.x, br.y - tr.y);
+              const rW = Math.min(topW, botW) / Math.max(topW, botW), rH = Math.min(leftH, rightH) / Math.max(leftH, rightH);
+              if (rW < 0.78 || rH < 0.78) continue;
+              const d1 = Math.hypot(br.x - tl.x, br.y - tl.y), d2 = Math.hypot(bl.x - tr.x, bl.y - tr.y);
+              const dR = Math.min(d1, d2) / Math.max(1, Math.max(d1, d2));
+              if (dR < 0.82) continue;
 
-            const mnS = Math.min(tl.size, tr.size, bl.size, br.size), mxS = Math.max(tl.size, tr.size, bl.size, br.size);
-            if (mxS / Math.max(1, mnS) > 1.80) continue;
+              const avgW = (topW + botW) * 0.5, avgH = (leftH + rightH) * 0.5, asp = avgH / Math.max(1, avgW);
+              const areaFrac = (avgW * avgH) / (w * h);
+              if (asp < 1.12 || asp > 1.70 || areaFrac < 0.12) continue;
 
-            if (!verifyQuadInteriorIsBrightPaper(rawInteg, w, h, tl, tr, bl, br)) continue;
+              // Bức tường kích thước ô góc ngoài (14.25pt -> ratio 0.0271*avgW) vs mốc nội bộ 8.25pt (0.0157*avgW)
+              const mnS = Math.min(tl.size, tr.size, bl.size, br.size), mxS = Math.max(tl.size, tr.size, bl.size, br.size);
+              if (mxS / Math.max(1, mnS) > 1.50) continue;
+              if (mnS < avgW * 0.020) continue;
 
-            const aspFit = Math.max(0, 1 - Math.abs(asp - 1.410) / 0.18);
-            const bull4 = (tl.isBull && tr.isBull && bl.isBull && br.isBull) ? 6 : 0;
-            const tot = aspFit * 58 + (rW + rH + dR) * 20 + Math.min(1, areaFrac / 0.65) * 42 + (mnS / mxS) * 18 + bull4 + (tl.score + tr.score + bl.score + br.score) * 0.08;
-            if (!best || tot > best.score) {
-              best = { tl, tr, bl, br, score: tot, areaFrac, confidence: Math.min(1, aspFit * 0.45 + dR * 0.30 + (rW + rH) * 0.125) };
+              if (!verifyQuadInteriorIsBrightPaper(rawInteg, w, h, tl, tr, bl, br)) continue;
+
+              const expS = avgW * (14.25 / 526.25);
+              const avgS = (tl.size + tr.size + bl.size + br.size) * 0.25;
+              const sizeFit = Math.max(0, 1 - Math.abs(avgS - expS) / Math.max(2.8, expS * 0.52));
+              const aspFit = Math.max(0, 1 - Math.abs(asp - 1.4105) / 0.22);
+              const tot = aspFit * 54 + sizeFit * 38 + (rW + rH + dR) * 20 + Math.min(1, areaFrac / 0.62) * 42 + (mnS / mxS) * 18 + (tl.score + tr.score + bl.score + br.score) * 0.05;
+              if (!best4 || tot > best4.score) {
+                best4 = { tl, tr, bl, br, score: tot, avgS, areaFrac, inferredCorner: null, confidence: Math.min(1, aspFit * 0.42 + dR * 0.30 + (rW + rH) * 0.14) };
+              }
             }
           }
         }
       }
     }
-    return best;
+
+    // Giai đoạn B: Suy diễn hình bình hành từ 3/4 ô góc ngoài (14.25pt) khi 1 góc bị che/lóa/mờ!
+    const triplets = [
+      ['br', tlL, trL, blL],
+      ['bl', trL, tlL, brL],
+      ['tr', blL, tlL, brL],
+      ['tl', brL, trL, blL]
+    ];
+    let best3 = null;
+    for (const [miss, pivL, a1L, a2L] of triplets) {
+      if (!pivL.length || !a1L.length || !a2L.length) continue;
+      const pLim = Math.min(10, pivL.length), a1Lim = Math.min(10, a1L.length), a2Lim = Math.min(10, a2L.length);
+      for (let ip = 0; ip < pLim; ip++) {
+        const piv = pivL[ip];
+        for (let i1 = 0; i1 < a1Lim; i1++) {
+          const a1 = a1L[i1];
+          for (let i2 = 0; i2 < a2Lim; i2++) {
+            const a2 = a2L[i2];
+            const estX = a1.x + a2.x - piv.x, estY = a1.y + a2.y - piv.y;
+            if (estX < -w * 0.04 || estX > w * 1.04 || estY < -h * 0.04 || estY > h * 1.04) continue;
+            const v1x = a1.x - piv.x, v1y = a1.y - piv.y, v2x = a2.x - piv.x, v2y = a2.y - piv.y;
+            const l1 = Math.hypot(v1x, v1y), l2 = Math.hypot(v2x, v2y);
+            if (l1 < minW || l2 < minW) continue;
+            const cosA = Math.abs((v1x * v2x + v1y * v2y) / Math.max(1, l1 * l2));
+            if (cosA > 0.28) continue;
+            const avgS = (piv.size + a1.size + a2.size) / 3;
+            const mnS = Math.min(piv.size, a1.size, a2.size), mxS = Math.max(piv.size, a1.size, a2.size);
+            if (mxS / Math.max(1, mnS) > 1.48) continue;
+
+            const est = { x: estX, y: estY, w: avgS, h: avgS, size: avgS, fill: 0.9, score: 60, inferred: true };
+            let tl, tr, bl, br;
+            if (miss === 'br') { tl = piv; tr = a1; bl = a2; br = est; }
+            else if (miss === 'bl') { tl = a1; tr = piv; bl = est; br = a2; }
+            else if (miss === 'tr') { tl = a1; tr = est; bl = piv; br = a2; }
+            else { tl = est; tr = a1; bl = a2; br = piv; }
+
+            if (tr.x - tl.x < minW || bl.y - tl.y < minH) continue;
+            const avgW = (Math.hypot(tr.x - tl.x, tr.y - tl.y) + Math.hypot(br.x - bl.x, br.y - bl.y)) * 0.5;
+            const avgH = (Math.hypot(bl.x - tl.x, bl.y - tl.y) + Math.hypot(br.x - tr.x, br.y - tr.y)) * 0.5;
+            if (mnS < avgW * 0.020) continue;
+            const asp = avgH / Math.max(1, avgW), areaFrac = (avgW * avgH) / (w * h);
+            if (asp < 1.12 || asp > 1.70 || areaFrac < 0.14) continue;
+            if (!verifyQuadInteriorIsBrightPaper(rawInteg, w, h, tl, tr, bl, br)) continue;
+
+            const expS = avgW * (14.25 / 526.25);
+            const sizeFit = Math.max(0, 1 - Math.abs(avgS - expS) / Math.max(2.8, expS * 0.52));
+            const aspFit = Math.max(0, 1 - Math.abs(asp - 1.4105) / 0.22);
+            const tot = aspFit * 50 + sizeFit * 38 + (1 - cosA) * 25 + Math.min(1, areaFrac / 0.62) * 40 + (mnS / mxS) * 16 + (piv.score + a1.score + a2.score) * 0.05;
+            if (!best3 || tot > best3.score) {
+              best3 = { tl, tr, bl, br, miss, avgS, areaFrac, score: tot, confidence: Math.min(0.95, aspFit * 0.45 + (1 - cosA) * 0.35 + sizeFit * 0.20) };
+            }
+          }
+        }
+      }
+    }
+
+    // Trọng tài thông minh: Nếu 3 góc ngoài 14.25pt to & rộng hơn hẳn 4 góc nội bộ 8pt -> ưu tiên 3 góc ngoài!
+    let use3 = false;
+    if (best3 && !best4) use3 = true;
+    else if (best3 && best4) {
+      if (best3.avgS > best4.avgS * 1.25 && best3.areaFrac > best4.areaFrac * 1.15) use3 = true;
+    }
+
+    if (!use3 && best4) return best4;
+    if (best3) {
+      const m = best3.miss;
+      const ref = refineMissingCorner(rawGray, rawInteg, w, h, best3[m].x, best3[m].y, best3.avgS);
+      best3[m] = ref.pt;
+      best3.inferredCorner = ref.snapped ? null : m;
+      return best3;
+    }
+    return null;
   }
 
-  function expandRoi(r, w, h, f = 1.28) {
+  function expandRoi(r, w, h, f = 1.36) {
     const cx = r.x + r.w * 0.5, cy = r.y + r.h * 0.5;
-    const nw = Math.min(w * 0.44, r.w * f), nh = Math.min(h * 0.40, r.h * f);
+    const nw = Math.min(w * 0.48, r.w * f), nh = Math.min(h * 0.44, r.h * f);
     const nx = Math.max(0, cx - nw * 0.5), ny = Math.max(0, cy - nh * 0.5);
     return { x: nx, y: ny, w: Math.min(w - nx, nw), h: Math.min(h - ny, nh) };
   }
 
-  function detectFourCorners(canvas, customRois = null) {
+  function detectFourCorners(canvas, customRois = null, hintCorners = null) {
     const sw = canvas.width, sh = canvas.height;
-    if (sw < 100 || sh < 100) return { foundAll: false, corners: { tl: null, tr: null, bl: null, br: null }, foundCount: 0, lighting: 'ok' };
-    const ds = Math.min(1, 800 / Math.max(sw, sh)), dw = Math.round(sw * ds), dh = Math.round(sh * ds);
+    if (sw < 100 || sh < 100) return { foundAll: false, corners: { tl: null, tr: null, bl: null, br: null }, foundCount: 0, lighting: 'ok', inferredCorner: null };
+    const ds = Math.min(1, 760 / Math.max(sw, sh)), dw = Math.round(sw * ds), dh = Math.round(sh * ds);
     const { ctx } = getCanvas('detC', 'detX', dw, dh, true);
     ctx.drawImage(canvas, 0, 0, dw, dh);
     const { gray, rawGray, integral, rawIntegral, w, h, meanRaw, rawRange, lighting } = buildGrayIntegral(ctx.getImageData(0, 0, dw, dh), 'marker');
 
-    if (meanRaw < 62 || rawRange < 40) {
-      return { foundAll: false, confidence: 0, lighting: 'too_dark', corners: { tl: null, tr: null, bl: null, br: null }, foundCount: 0 };
+    if (meanRaw < 42 || rawRange < 28) {
+      return { foundAll: false, confidence: 0, lighting: 'too_dark', corners: { tl: null, tr: null, bl: null, br: null }, foundCount: 0, inferredCorner: null };
     }
 
-    const back = (pt) => pt ? { x: pt.x / ds, y: pt.y / ds, w: pt.w / ds, h: pt.h / ds, score: pt.score } : null;
+    const back = (pt) => pt ? { x: pt.x / ds, y: pt.y / ds, w: (pt.w || pt.size || 10) / ds, h: (pt.h || pt.size || 10) / ds, score: pt.score || 60, inferred: !!pt.inferred } : null;
     let best = null, fb = { tl: null, tr: null, bl: null, br: null };
 
-    if (customRois) {
-      const sR = (r) => expandRoi({ x: r.x * ds, y: r.y * ds, w: r.w * ds, h: r.h * ds }, w, h, 1.28);
+    // Ưu tiên 0: Khi nhận hintCorners từ luồng tracking trực tiếp -> dò chính xác quanh đúng 4 vị trí đã khóa trên ảnh HD!
+    if (hintCorners && hintCorners.tl && hintCorners.tr && hintCorners.bl && hintCorners.br) {
+      const boxAround = (p) => {
+        const rad = Math.max(26, Math.min(w, h) * 0.11);
+        const cx = p.x * ds, cy = p.y * ds;
+        const nx = Math.max(0, cx - rad), ny = Math.max(0, cy - rad);
+        return { x: nx, y: ny, w: Math.min(w - nx, rad * 2), h: Math.min(h - ny, rad * 2) };
+      };
+      const r1 = boxAround(hintCorners.tl), r2 = boxAround(hintCorners.tr), r3 = boxAround(hintCorners.bl), r4 = boxAround(hintCorners.br);
+      const tlL = collectCandidates(gray, rawGray, integral, rawIntegral, w, h, r1.x, r1.y, r1.w, r1.h, 10, 'tl');
+      const trL = collectCandidates(gray, rawGray, integral, rawIntegral, w, h, r2.x, r2.y, r2.w, r2.h, 10, 'tr');
+      const blL = collectCandidates(gray, rawGray, integral, rawIntegral, w, h, r3.x, r3.y, r3.w, r3.h, 10, 'bl');
+      const brL = collectCandidates(gray, rawGray, integral, rawIntegral, w, h, r4.x, r4.y, r4.w, r4.h, 10, 'br');
+      best = findBestQuad(tlL, trL, blL, brL, rawGray, rawIntegral, w, h);
+    }
+
+    if (!best && customRois) {
+      const sR = (r) => expandRoi({ x: r.x * ds, y: r.y * ds, w: r.w * ds, h: r.h * ds }, w, h, 1.36);
       const r1 = sR(customRois.tl), r2 = sR(customRois.tr), r3 = sR(customRois.bl), r4 = sR(customRois.br);
-      const tlL = collectCandidates(gray, rawGray, integral, rawIntegral, w, h, r1.x, r1.y, r1.w, r1.h);
-      const trL = collectCandidates(gray, rawGray, integral, rawIntegral, w, h, r2.x, r2.y, r2.w, r2.h);
-      const blL = collectCandidates(gray, rawGray, integral, rawIntegral, w, h, r3.x, r3.y, r3.w, r3.h);
-      const brL = collectCandidates(gray, rawGray, integral, rawIntegral, w, h, r4.x, r4.y, r4.w, r4.h);
+      const tlL = collectCandidates(gray, rawGray, integral, rawIntegral, w, h, r1.x, r1.y, r1.w, r1.h, 14, 'tl');
+      const trL = collectCandidates(gray, rawGray, integral, rawIntegral, w, h, r2.x, r2.y, r2.w, r2.h, 14, 'tr');
+      const blL = collectCandidates(gray, rawGray, integral, rawIntegral, w, h, r3.x, r3.y, r3.w, r3.h, 14, 'bl');
+      const brL = collectCandidates(gray, rawGray, integral, rawIntegral, w, h, r4.x, r4.y, r4.w, r4.h, 14, 'br');
       fb = { tl: tlL[0] || null, tr: trL[0] || null, bl: blL[0] || null, br: brL[0] || null };
-      best = findBestQuad(tlL, trL, blL, brL, rawIntegral, w, h);
+      best = findBestQuad(tlL, trL, blL, brL, rawGray, rawIntegral, w, h);
     }
     if (!best) {
-      const qw = w * 0.42, qh = h * 0.38;
-      const tlL = collectCandidates(gray, rawGray, integral, rawIntegral, w, h, 0, 0, qw, qh, 8);
-      const trL = collectCandidates(gray, rawGray, integral, rawIntegral, w, h, w - qw, 0, qw, qh, 8);
-      const blL = collectCandidates(gray, rawGray, integral, rawIntegral, w, h, 0, h - qh, qw, qh, 8);
-      const brL = collectCandidates(gray, rawGray, integral, rawIntegral, w, h, w - qw, h - qh, qw, qh, 8);
-      best = findBestQuad(tlL, trL, blL, brL, rawIntegral, w, h);
+      const qw = w * 0.45, qh = h * 0.42;
+      const tlL = collectCandidates(gray, rawGray, integral, rawIntegral, w, h, 0, 0, qw, qh, 14, 'tl');
+      const trL = collectCandidates(gray, rawGray, integral, rawIntegral, w, h, w - qw, 0, qw, qh, 14, 'tr');
+      const blL = collectCandidates(gray, rawGray, integral, rawIntegral, w, h, 0, h - qh, qw, qh, 14, 'bl');
+      const brL = collectCandidates(gray, rawGray, integral, rawIntegral, w, h, w - qw, h - qh, qw, qh, 14, 'br');
+      best = findBestQuad(tlL, trL, blL, brL, rawGray, rawIntegral, w, h);
       if (!best && !customRois) fb = { tl: tlL[0] || null, tr: trL[0] || null, bl: blL[0] || null, br: brL[0] || null };
     }
     if (best) {
-      return { foundAll: true, confidence: best.confidence, areaFrac: best.areaFrac, lighting, foundCount: 4, corners: { tl: back(best.tl), tr: back(best.tr), bl: back(best.bl), br: back(best.br) } };
+      const inf = best.inferredCorner || null;
+      return {
+        foundAll: true,
+        confidence: best.confidence,
+        areaFrac: best.areaFrac,
+        lighting,
+        inferredCorner: inf,
+        is3CornerLock: !!inf,
+        foundCount: inf ? 3 : 4,
+        corners: { tl: back(best.tl), tr: back(best.tr), bl: back(best.bl), br: back(best.br) }
+      };
     }
     const m = { tl: back(fb.tl), tr: back(fb.tr), bl: back(fb.bl), br: back(fb.br) };
-    return { foundAll: false, confidence: 0, lighting, corners: m, foundCount: [m.tl, m.tr, m.bl, m.br].filter(Boolean).length };
+    return { foundAll: false, confidence: 0, lighting, inferredCorner: null, is3CornerLock: false, corners: m, foundCount: [m.tl, m.tr, m.bl, m.br].filter(Boolean).length };
   }
 
-  function createCornerStabilizer(req = 2, maxJitter = 0.036) {
-    let prev = null, streak = 0;
+  function createCornerStabilizer(req = 2, maxJitter = 0.048) {
+    let prev = null, streak = 0, missGrace = 0;
     return {
-      reset() { prev = null; streak = 0; },
+      reset() { prev = null; streak = 0; missGrace = 0; },
       push(det) {
-        if (!det || !det.foundAll) { prev = null; streak = 0; return { ready: false, streak: 0, jitterFrac: 1 }; }
+        if (!det || !det.foundAll) {
+          // Cho phép 1 nhịp nhấp nháy lấy nét (120ms) mà không xóa sạch streak!
+          if (prev && missGrace < 1) { missGrace++; return { ready: false, streak, jitterFrac: 0.5 }; }
+          prev = null; streak = 0; missGrace = 0;
+          return { ready: false, streak: 0, jitterFrac: 1 };
+        }
+        missGrace = 0;
         const c = det.corners;
         if (!prev) { prev = c; streak = 1; return { ready: streak >= req, streak, jitterFrac: 0 }; }
         const mv = Math.max(
           Math.hypot(c.tl.x - prev.tl.x, c.tl.y - prev.tl.y), Math.hypot(c.tr.x - prev.tr.x, c.tr.y - prev.tr.y),
           Math.hypot(c.bl.x - prev.bl.x, c.bl.y - prev.bl.y), Math.hypot(c.br.x - prev.br.x, c.br.y - prev.br.y)
         );
-        const diag = Math.max(200, Math.hypot(c.br.x - c.tl.x, c.br.y - c.tl.y));
+        const diag = Math.max(180, Math.hypot(c.br.x - c.tl.x, c.br.y - c.tl.y));
         const limitPx = maxJitter <= 0.25 ? (diag * maxJitter) : maxJitter;
         prev = c;
         streak = mv <= limitPx ? streak + 1 : 1;
@@ -837,7 +996,7 @@
     return { absFloor: 0.25, relGap: 0.11, dynBoost: 0.13, tfThr: 0.26 };
   }
 
-  function verifyStrictFiducial(rawInteg, w, h, ptX, ptY, searchPx = 18) {
+  function verifyStrictFiducial(rawInteg, w, h, ptX, ptY, searchPx = 24) {
     const ex = Math.round((ptX + 3.8) * SCALE), ey = Math.round((ptY + 3.8) * SCALE);
     let bestCore = 255, bDx = 0, bDy = 0;
     for (let dy = -searchPx; dy <= searchPx; dy += 2) {
@@ -854,7 +1013,7 @@
         if (m < bestCore) { bestCore = m; bDx = dx; bDy = dy; }
       }
     }
-    if (bestCore > 136) return { dx: 0, dy: 0, found: false, core: bestCore };
+    if (bestCore > 152) return { dx: 0, dy: 0, found: false, core: bestCore };
 
     const cx = ex + bDx, cy = ey + bDy;
     const sTop = boxMean(rawInteg, w, h, cx - 7, cy - 22, cx + 7, cy - 11);
@@ -863,9 +1022,9 @@
     const sRgt = boxMean(rawInteg, w, h, cx + 11, cy - 7, cx + 22, cy + 7);
 
     const sides = [sTop, sBot, sLft, sRgt];
-    const brightSides = sides.filter((s) => s >= 96 && (s - bestCore) >= 34).length;
+    const brightSides = sides.filter((s) => s >= 76 && (s - bestCore) >= 24).length;
     const avgSurr = (sTop + sBot + sLft + sRgt) * 0.25;
-    const found = brightSides >= 3 && avgSurr >= 102 && (avgSurr - bestCore) >= 38;
+    const found = brightSides >= 3 && avgSurr >= 84 && (avgSurr - bestCore) >= 28;
     return found ? { dx: bDx, dy: bDy, found: true, core: bestCore } : { dx: 0, dy: 0, found: false, core: bestCore };
   }
 
@@ -905,7 +1064,7 @@
     let totalFound = 0;
     Object.keys(ANCHORS).forEach((k) => {
       const [px, py] = ANCHORS[k];
-      const r = verifyStrictFiducial(rawInteg, w, h, px, py, 18);
+      const r = verifyStrictFiducial(rawInteg, w, h, px, py, 24);
       raw[k] = r;
       if (r.found) totalFound++;
     });
@@ -973,7 +1132,7 @@
     let whitePass = 0;
     for (const [x1, y1, x2, y2] of WHITE_PATCHES) {
       const lum = boxMean(rawInteg, w, h, x1 * SCALE, y1 * SCALE, x2 * SCALE, y2 * SCALE);
-      if (lum >= 102) whitePass++;
+      if (lum >= 82) whitePass++;
     }
 
     let darkPx = 0, totalSamp = 0;
@@ -988,7 +1147,7 @@
     const inkOk = inkRatio >= 0.022 && inkRatio <= 0.40;
 
     const allZonesOk = zoneHits.top >= 2 && zoneHits.p1 >= 2 && zoneHits.p2 >= 2 && zoneHits.p3 >= 4;
-    const isAuthenticSheet = totalFound >= 15 && allZonesOk && whitePass >= 6 && inkOk;
+    const isAuthenticSheet = totalFound >= 13 && allZonesOk && whitePass >= 5 && inkOk;
 
     return {
       isAuthenticSheet,
@@ -1780,9 +1939,12 @@
   // ===================================================================
   function processCanvas(srcCanvas, options = {}) {
     if (!NP.CV1239) throw new Error('Chưa tải bản đồ tọa độ mẫu phiếu.');
-    const det = options.manualCorners
+    let det = options.manualCorners
       ? { foundAll: true, confidence: 1, lighting: 'ok', corners: options.manualCorners }
-      : detectFourCorners(srcCanvas, options.rois || null);
+      : detectFourCorners(srcCanvas, options.rois || null, options.hintCorners || null);
+    if (!det.foundAll && options.hintCorners && options.hintCorners.tl && options.hintCorners.tr && options.hintCorners.bl && options.hintCorners.br) {
+      det = { foundAll: true, confidence: 0.85, lighting: det.lighting || 'ok', corners: options.hintCorners, is3CornerLock: true };
+    }
 
     if (!det.foundAll) {
       return { ok: false, reason: 'corners_not_found', foundCount: det.foundCount || 0, lighting: det.lighting || 'ok', corners: det.corners };
@@ -1795,7 +1957,7 @@
     if (Array.isArray(options.extraCanvases) && options.extraCanvases.length) {
       for (const ec of options.extraCanvases) {
         try {
-          const d2 = detectFourCorners(ec, options.rois || null);
+          const d2 = detectFourCorners(ec, options.rois || null, det.corners);
           if (d2.foundAll) extraWarped.push(cloneCanvas(warpSheetToCanonical(ec, d2.corners)));
         } catch (e) {}
       }
@@ -1841,7 +2003,7 @@
   }
 
   NP.OMR = {
-    version: 'V5.2', calcMaxScores, measureCanvasSharpness, WARP_W, WARP_H, SCALE, ImageVault,
+    version: 'V5.6', calcMaxScores, measureCanvasSharpness, WARP_W, WARP_H, SCALE, ImageVault,
     openRearCamera, stopCameraStream, toggleTorch, unlockAudio, playBeep, vibrateFeedback,
     acquireWakeLock, releaseWakeLock, getSensitivityProfile, createCornerStabilizer,
     detectFourCorners, warpSheetToCanonical, readAllFields, matchStudentBySbd,
