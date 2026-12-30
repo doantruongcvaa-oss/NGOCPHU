@@ -1,14 +1,14 @@
 // NGỌC PHÚ PHYSICS — v5.1 Pro: sw.js (Cache-First Siêu Tốc + Tự Báo Cập Nhật)
-const CACHE_NAME = 'np-physics-V62';
+const CACHE_NAME = 'np-physics-V63';
 const CORE_ASSETS = [
   './',
   './index.html',
   './styles.css?v=5.1',
-  './v35-ui.css?v=6.2',
+  './v35-ui.css?v=6.3',
   './logo.png?v=5.1',
   './manifest.webmanifest?v=5.1',
   './app-core.js?v=6.0',
-  './v35-ui.js?v=6.2',
+  './v35-ui.js?v=6.3',
   './roster-hybrid.js?v=5.1',
   './docx-parser.js?v=5.1',
   './module-exams.js?v=5.3',
@@ -22,8 +22,8 @@ const CORE_ASSETS = [
   './module-gradebook.js?v=5.5',
   './module-student-hub.js?v=5.5',
   './module-drive-vault.js?v=5.5.1',
-  './essay-engine.js?v=6.2',
-  './module-essay.js?v=6.2',
+  './essay-engine.js?v=6.3',
+  './module-essay.js?v=6.3',
   './voice-assistant.js?v=5.1',
   './v35-exam-patch.js?v=5.1',
   './v35-export-work.js?v=5.1',

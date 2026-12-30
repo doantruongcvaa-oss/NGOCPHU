@@ -1455,7 +1455,8 @@
     rec.id = saved.id;
 
     if (rawPages && rawPages.length) {
-      const rendered = await E().renderAnnotatedEssayPages(rawPages, rec.score_breakdown_json, s, rec, { showRedInk: true, marginSide: 'left' });
+      const rOpts = Object.assign({ showRedInk: true, fillPaperForm: true, showWhiteCard: false, marginSide: 'left' }, rec.score_breakdown_json?._renderOpts || {});
+      const rendered = await E().renderAnnotatedEssayPages(rawPages, rec.score_breakdown_json, s, rec, rOpts);
       await E().EssayVault.putPages(rec.id, rawPages, rendered.annotatedUrls, rendered.reportPageUrl);
     }
 
@@ -1487,8 +1488,12 @@
       if (cached && cached.rawPages && cached.rawPages.length) rawPages = cached.rawPages;
     }
 
-    let showRedInk = true;
-    let marginSide = 'left';
+    const initOpts = Object.assign({ showRedInk: true, fillPaperForm: true, showWhiteCard: false, marginSide: 'left' }, graded._renderOpts || {});
+    let showRedInk = initOpts.showRedInk !== false;
+    let fillPaperForm = initOpts.fillPaperForm !== false;
+    let showWhiteCard = !!initOpts.showWhiteCard;
+    let marginSide = initOpts.marginSide === 'right' ? 'right' : 'left';
+    let dragMode = false;
     let activeImgIdx = 0; // 0..N-1 = Trang bài làm, N = Phiếu A4 Thông tư 22
     let lastRendered = null;
 
@@ -1501,7 +1506,8 @@
       rec.score_p2 = summary.p2;
 
       if (rawPages && rawPages.length) {
-        lastRendered = await E().renderAnnotatedEssayPages(rawPages, graded, s, rec, { showRedInk, marginSide });
+        graded._renderOpts = { showRedInk, fillPaperForm, showWhiteCard, marginSide };
+        lastRendered = await E().renderAnnotatedEssayPages(rawPages, graded, s, rec, graded._renderOpts);
       } else {
         const rep = E().renderPedagogicalReportPage(summary, graded, s, rec);
         lastRendered = { annotatedUrls: [], reportPageUrl: rep, summary };
@@ -1524,14 +1530,27 @@
                   ${lastRendered.annotatedUrls.map((_, pi) => `<button type="button" class="btn btn-sm ${activeImgIdx === pi ? 'btn-primary' : 'btn-outline'}" data-rv-pg="${pi}" style="padding:3px 8px; font-size:11.5px;">Trang ${pi + 1}</button>`).join('')}
                   <button type="button" class="btn btn-sm ${activeImgIdx === lastRendered.annotatedUrls.length ? 'btn-primary' : 'btn-outline'}" data-rv-pg="${lastRendered.annotatedUrls.length}" style="padding:3px 8px; font-size:11.5px;">Phiếu TT 22</button>
                 </div>
-                <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
-                  <button type="button" class="btn btn-outline btn-sm" id="btn-rv-tog-ink" style="padding:3px 8px; font-size:11px;">${showRedInk ? 'Ẩn mực đỏ' : 'Hiện mực đỏ'}</button>
-                  <button type="button" class="btn btn-outline btn-sm" id="btn-rv-side" style="padding:3px 8px; font-size:11px;">Lề: ${marginSide === 'left' ? 'Trái' : 'Phải'}</button>
-                  ${rawPages && rawPages.length ? `<button type="button" class="btn btn-soft btn-sm" id="btn-rv-regrade" style="padding:3px 8px; font-size:11px;" title="Chấm lại bài này bằng Gemini 3.5 Flash chuyên sâu">↻ Chấm lại (3.5 Flash)</button>` : ''}
+                <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-sm ${fillPaperForm ? 'btn-soft' : 'btn-outline'}" id="btn-rv-form" style="padding:3px 7px; font-size:11px;" title="Điền điểm đỏ trực tiếp vào ô Bằng số, Bằng chữ, Phần I &amp; II trên Trang 1">${fillPaperForm ? '✓ Ô giấy thi' : 'Ô giấy thi'}</button>
+                  <button type="button" class="btn btn-sm ${showWhiteCard ? 'btn-soft' : 'btn-outline'}" id="btn-rv-card" style="padding:3px 7px; font-size:11px;" title="Bật/tắt khung tóm tắt bảng trắng ở góc trên">${showWhiteCard ? '✓ Bảng trắng' : 'Bảng trắng'}</button>
+                  <button type="button" class="btn btn-sm ${dragMode ? 'btn-primary' : 'btn-outline'}" id="btn-rv-drag" style="padding:3px 7px; font-size:11px;" title="Chạm kéo các nhãn điểm mực đỏ đến vị trí mong muốn">${dragMode ? '✓ Đang kéo nhãn' : '✋ Kéo mực đỏ'}</button>
+                  ${dragMode ? `<button type="button" class="btn btn-outline btn-sm" id="btn-rv-reset-pos" style="padding:3px 7px; font-size:11px;" title="Đưa tất cả nhãn mực đỏ về vị trí tự động">↺ Đặt lại</button>` : ''}
+                  <button type="button" class="btn btn-outline btn-sm" id="btn-rv-tog-ink" style="padding:3px 7px; font-size:11px;">${showRedInk ? 'Ẩn đỏ' : 'Hiện đỏ'}</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="btn-rv-side" style="padding:3px 7px; font-size:11px;">Lề: ${marginSide === 'left' ? 'Trái' : 'Phải'}</button>
+                  ${rawPages && rawPages.length ? `<button type="button" class="btn btn-soft btn-sm" id="btn-rv-regrade" style="padding:3px 7px; font-size:11px;" title="Chấm lại bằng Gemini 3.5 Flash chuyên sâu">↻ Chấm lại</button>` : ''}
                 </div>
               </div>
+              ${dragMode && activeImgIdx < lastRendered.annotatedUrls.length ? `<div style="font-size:11.5px; color:var(--primary-hover); font-weight:700; margin-bottom:5px;">✋ Chạm giữ &amp; kéo trực tiếp vào các khung nét đứt màu xanh trên ảnh để di chuyển nhãn mực đỏ!</div>` : ''}
               <div class="v60-rev-img-box">
-                <img src="${curPreviewSrc}" alt="Bài làm đã chấm" style="width:100%; border-radius:10px; border:1px solid var(--border); display:block;" />
+                <div class="v63-drag-stage" id="v63-drag-stage">
+                  <img src="${curPreviewSrc}" alt="Bài làm đã chấm" draggable="false" style="width:100%; border-radius:8px; border:1px solid var(--border); display:block; user-select:none;" />
+                  ${dragMode && activeImgIdx < lastRendered.annotatedUrls.length ? (lastRendered.labelLayout || []).filter((lb) => lb.pageIdx === activeImgIdx).map((lb) => `
+                    <div class="v63-drag-handle" data-drag-id="${NP.esc(lb.id)}" data-drag-kind="${lb.kind}" data-drag-q="${lb.flatIdx}"
+                         style="left:${lb.xPct}%; top:${lb.yPct}%; width:${Math.max(12, lb.wPct + 2)}%; height:${Math.max(4.2, lb.hPct + 1.2)}%;"
+                         title="Kéo để di chuyển: ${NP.esc(lb.text)}">
+                      <span>${NP.esc(lb.text)}</span>
+                    </div>`).join('') : ''}
+                </div>
               </div>
             </div>
 
@@ -1645,6 +1664,64 @@
       });
       document.getElementById('btn-rv-tog-ink').onclick = () => { syncInputsToRec(); showRedInk = !showRedInk; drawModalContent(); };
       document.getElementById('btn-rv-side').onclick = () => { syncInputsToRec(); marginSide = (marginSide === 'left' ? 'right' : 'left'); drawModalContent(); };
+      const bForm = document.getElementById('btn-rv-form');
+      if (bForm) bForm.onclick = () => { syncInputsToRec(); fillPaperForm = !fillPaperForm; drawModalContent(); };
+      const bCard = document.getElementById('btn-rv-card');
+      if (bCard) bCard.onclick = () => { syncInputsToRec(); showWhiteCard = !showWhiteCard; drawModalContent(); };
+      const bDrag = document.getElementById('btn-rv-drag');
+      if (bDrag) bDrag.onclick = () => { syncInputsToRec(); dragMode = !dragMode; drawModalContent(); };
+      const bResPos = document.getElementById('btn-rv-reset-pos');
+      if (bResPos) bResPos.onclick = () => {
+        syncInputsToRec();
+        summary.flatQuestions.forEach((it) => { delete it.q.custom_pos; });
+        delete graded._cont_pos;
+        NP.toast('Đã đưa tất cả nhãn mực đỏ về vị trí tự động chuẩn!', 'info');
+        drawModalContent();
+      };
+
+      // Gắn sự kiện kéo thả mượt (Chuột + Cảm ứng Pointer Events) cho từng nhãn mực đỏ
+      const stageEl = document.getElementById('v63-drag-stage');
+      if (dragMode && stageEl) {
+        stageEl.querySelectorAll('.v63-drag-handle').forEach((hd) => {
+          hd.addEventListener('pointerdown', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            hd.setPointerCapture?.(ev.pointerId);
+            hd.classList.add('is-moving');
+            const rect = stageEl.getBoundingClientRect();
+            let lastX = parseFloat(hd.style.left) || 10;
+            let lastY = parseFloat(hd.style.top) || 30;
+
+            const onMove = (mv) => {
+              const nx = Math.max(4, Math.min(96, ((mv.clientX - rect.left) / Math.max(1, rect.width)) * 100));
+              const ny = Math.max(4, Math.min(96, ((mv.clientY - rect.top) / Math.max(1, rect.height)) * 100));
+              lastX = nx; lastY = ny;
+              hd.style.left = nx.toFixed(2) + '%';
+              hd.style.top = ny.toFixed(2) + '%';
+            };
+            const onUp = () => {
+              hd.classList.remove('is-moving');
+              window.removeEventListener('pointermove', onMove);
+              window.removeEventListener('pointerup', onUp);
+              window.removeEventListener('pointercancel', onUp);
+              syncInputsToRec();
+              const kind = hd.dataset.dragKind;
+              const dId = hd.dataset.dragId;
+              const qIdx = Number(hd.dataset.dragQ);
+              if (kind === 'cont') {
+                if (!graded._cont_pos) graded._cont_pos = {};
+                graded._cont_pos[dId] = { x_pct: E().r2(lastX), y_pct: E().r2(lastY) };
+              } else if (summary.flatQuestions[qIdx]) {
+                summary.flatQuestions[qIdx].q.custom_pos = { x_pct: E().r2(lastX), y_pct: E().r2(lastY) };
+              }
+              drawModalContent();
+            };
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', onUp);
+            window.addEventListener('pointercancel', onUp);
+          });
+        });
+      }
 
       document.querySelectorAll('[data-st-idx]').forEach((b) => {
         b.onclick = () => {
@@ -1984,7 +2061,7 @@
   }
 
   NP.Modules.essay = {
-    version: 'V6.2',
+    version: 'V6.3',
     render,
     switchSubView,
     openAiSettingsModal,

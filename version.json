@@ -1,6 +1,6 @@
 {
-  "version": "V6.2",
-  "build": 620,
+  "version": "V6.3",
+  "build": 630,
   "released_at": "2026-12-30",
-  "notes": "V6.2 Pro (Giai đoạn 2 Chấm Ngữ văn): Hiệu chuẩn Lõi Chấm Mở 2 nhịp neo bằng chứng (bắt lỗi ngược nghĩa phủ định, kiểm định trích dẫn thơ/nghệ thuật/chính tả, chống lạm phát điểm), chỉnh điểm sâu từng tiêu chí a–e và nút Chấm lại bằng 3.5 Flash Chuyên sâu"
+  "notes": "V6.3 Pro (Giai đoạn 3 Chấm Ngữ văn): Tự động nhận diện khung tờ giấy thi; điền điểm mực đỏ bằng số, bằng chữ & từng câu trực tiếp vào đúng ô giấy thi Trang 1; đặt nhãn mực đỏ bám sát lề chữ viết (bỏ qua cột gạch chéo Trang 2/4); hiện nhãn tiếp nối trên mọi trang & kéo thả trực tiếp vị trí mực đỏ trước khi xuất PDF"
 }

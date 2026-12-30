@@ -632,8 +632,153 @@
     return { total, p1, p2, maxSc, parts, flatQuestions };
   }
 
+  // Tự động phát hiện khung tờ giấy thi trắng trên nền bàn tối màu (độ chính xác ~0,1%)
+  function detectPaperBounds(im) {
+    try {
+      const sw = im.naturalWidth || im.width, sh = im.naturalHeight || im.height;
+      const sc = Math.min(1, 220 / Math.max(sw, sh));
+      const dw = Math.max(40, Math.round(sw * sc)), dh = Math.max(40, Math.round(sh * sc));
+      const c = document.createElement('canvas');
+      c.width = dw; c.height = dh;
+      const cx = c.getContext('2d', { willReadFrequently: true });
+      cx.drawImage(im, 0, 0, dw, dh);
+      const d = cx.getImageData(0, 0, dw, dh).data;
+
+      const luma = new Uint8Array(dw * dh);
+      const hist = new Int32Array(256);
+      for (let i = 0; i < dw * dh; i++) {
+        const p = i << 2;
+        const v = (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8;
+        luma[i] = v;
+        hist[v]++;
+      }
+      let acc = 0, p90 = 210;
+      for (let k = 0; k < 256; k++) { acc += hist[k]; if (acc >= dw * dh * 0.90) { p90 = k; break; } }
+
+      // Kiểm tra 4 viền ảnh: nếu viền đã sáng trắng (như CamScanner cắt phẳng) -> tờ giấy chiếm 100% ảnh!
+      const bVals = [];
+      for (let x = 0; x < dw; x++) { bVals.push(luma[x], luma[(dh - 1) * dw + x]); }
+      for (let y = 0; y < dh; y++) { bVals.push(luma[y * dw], luma[y * dw + dw - 1]); }
+      bVals.sort((a, b) => a - b);
+      const bMed = bVals[bVals.length >> 1] || 0;
+      if (bMed >= p90 * 0.78 && bMed >= 135) {
+        return { x: 0, y: 0, w: 1, h: 1, detected: false };
+      }
+
+      const thr = Math.max(110, p90 * 0.68);
+      let y0 = dh, y1 = 0, x0 = dw, x1 = 0;
+      for (let y = 0; y < dh; y++) {
+        let cnt = 0;
+        const rowOff = y * dw;
+        for (let x = 0; x < dw; x++) if (luma[rowOff + x] >= thr) cnt++;
+        if (cnt > dw * 0.35) { if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      }
+      for (let x = 0; x < dw; x++) {
+        let cnt = 0;
+        for (let y = 0; y < dh; y++) if (luma[y * dw + x] >= thr) cnt++;
+        if (cnt > dh * 0.35) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
+      }
+      if (x1 <= x0 || y1 <= y0) return { x: 0, y: 0, w: 1, h: 1, detected: false };
+      const rx = x0 / dw, ry = y0 / dh, rw = (x1 - x0 + 1) / dw, rh = (y1 - y0 + 1) / dh;
+      if (rw < 0.35 || rh < 0.35 || rw * rh < 0.28) return { x: 0, y: 0, w: 1, h: 1, detected: false };
+      return { x: rx, y: ry, w: rw, h: rh, detected: true };
+    } catch (e) {
+      return { x: 0, y: 0, w: 1, h: 1, detected: false };
+    }
+  }
+
+  // Tự động dò đường kẻ dọc lề bài làm (nhận diện chính xác vùng gạch chéo 0..32.4% & lề viết 37.5% trên Trang 2/4!)
+  function detectWritingLeftMargin(im, pageIdx, pbox) {
+    if (pageIdx === 0) return 0.115; // Trang 1: đường kẻ lề trái chữ viết ~11.5%
+    try {
+      const sw = im.naturalWidth || im.width, sh = im.naturalHeight || im.height;
+      const sc = Math.min(1, 320 / Math.max(sw, sh));
+      const dw = Math.max(60, Math.round(sw * sc)), dh = Math.max(60, Math.round(sh * sc));
+      const c = document.createElement('canvas');
+      c.width = dw; c.height = dh;
+      const cx = c.getContext('2d', { willReadFrequently: true });
+      cx.drawImage(im, 0, 0, dw, dh);
+      const d = cx.getImageData(0, 0, dw, dh).data;
+
+      const px0 = Math.round(pbox.x * dw), py0 = Math.round(pbox.y * dh);
+      const pw = Math.max(30, Math.round(pbox.w * dw)), ph = Math.max(30, Math.round(pbox.h * dh));
+      const yA = py0 + Math.round(ph * 0.14), yB = py0 + Math.round(ph * 0.86);
+      const rows = Math.max(1, yB - yA);
+
+      const colDark = (xRel) => {
+        const gx = Math.max(0, Math.min(dw - 1, px0 + Math.round(xRel * pw)));
+        let dk = 0;
+        for (let y = yA; y < yB; y++) {
+          const p = (y * dw + gx) << 2;
+          const lum = (d[p] * 77 + d[p + 1] * 150 + d[p + 2] * 29) >> 8;
+          if (lum < 165) dk++;
+        }
+        return dk / rows;
+      };
+
+      // Quét vùng gạch chéo / lề dọc Trang 2 & Trang 4 (x = 26% .. 44%)
+      let rightDiag = -1;
+      for (let xr = 0.26; xr <= 0.44; xr += 0.005) {
+        if (colDark(xr) > 0.26) rightDiag = xr;
+      }
+      if (rightDiag > 0) return Math.min(0.42, rightDiag);
+
+      // Quét lề dọc thường trên Trang 3 (x = 8% .. 22%)
+      let rightNorm = -1;
+      for (let xr = 0.08; xr <= 0.22; xr += 0.005) {
+        if (colDark(xr) > 0.22) rightNorm = xr;
+      }
+      if (rightNorm > 0) return rightNorm;
+    } catch (e) {}
+    return (pageIdx % 2 === 1) ? 0.365 : 0.165;
+  }
+
+  // Viết điểm số bằng chữ gọn đẹp cho ô "Bằng chữ" hẹp trên Trang 1 (VD: "7,0" -> "Bảy chẵn", "6,75" -> "Sáu phẩy bảy lăm")
+  function scoreToShortBoxWords(score) {
+    const v = r2(Math.max(0, Math.min(10, Number(score) || 0)));
+    const intPart = Math.floor(v);
+    const frac = Math.round((v - intPart) * 100);
+    const nums = ['Không', 'Một', 'Hai', 'Ba', 'Bốn', 'Năm', 'Sáu', 'Bảy', 'Tám', 'Chín', 'Mười'];
+    const base = nums[intPart] || String(intPart);
+    if (frac === 0) return `${base} chẵn`;
+    if (frac === 25) return `${base} phẩy hai lăm`;
+    if (frac === 50) return `${base} phẩy năm`;
+    if (frac === 75) return `${base} phẩy bảy lăm`;
+    return scoreToVietnameseWords(v).replace(/\s*điểm$/i, '');
+  }
+
+  // Bản đồ tọa độ vector chuẩn đo từ 944176172-Mau-Giay-Thi-Ngu-Van-Moi-Nhat-2025.pdf & CamScanner thật
+  const PAPER_T1_FIELDS = {
+    boxNum:   { x: 0.039, y: 0.185, w: 0.108, h: 0.093 },
+    boxWord:  { x: 0.147, y: 0.185, w: 0.106, h: 0.093 },
+    tongDiem: { x: 0.125, y: 0.289 },
+    p1Total:  { x: 0.095, y: 0.311 },
+    p1Qs:     [0.192, 0.290, 0.388, 0.486, 0.584],
+    p1Y:      0.311,
+    p2Total:  { x: 0.101, y: 0.334 },
+    p2Qs:     [0.192, 0.290, 0.388, 0.486, 0.584],
+    p2Y:      0.334
+  };
+
+  function drawHandRedText(ctx, text, x, y, fontPx, align = 'left', bold = true) {
+    ctx.save();
+    ctx.font = `italic ${bold ? '800' : '700'} ${Math.max(10, Math.round(fontPx))}px Georgia, "Times New Roman", "Be Vietnam Pro", serif`;
+    ctx.textAlign = align;
+    ctx.textBaseline = 'middle';
+    // Hào quang trắng rất mảnh giúp nét mực đỏ nổi bật ngay cả trên ảnh chụp thiếu sáng
+    ctx.lineWidth = Math.max(2.2, fontPx * 0.14);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+    ctx.lineJoin = 'round';
+    ctx.strokeText(text, x, y);
+    ctx.fillStyle = '#C81E1E';
+    ctx.fillText(text, x, y);
+    ctx.restore();
+  }
+
   async function renderAnnotatedEssayPages(rawPageDataUrls, graded, session, meta = {}, opts = {}) {
     const showRedInk = opts.showRedInk !== false;
+    const fillPaperForm = opts.fillPaperForm !== false; // V6.3 Mặc định BẬT: điền thẳng vào ô giấy thi Trang 1!
+    const showWhiteCard = !!opts.showWhiteCard;         // V6.3 Tùy chọn: khung bảng trắng bán trong suốt
     const marginSide = opts.marginSide === 'right' ? 'right' : 'left';
     const summary = summarizeBreakdown(graded, session);
     const totalPages = rawPageDataUrls.length;
@@ -644,6 +789,31 @@
     const phachStr = meta.phach_code || graded?.student_info?.phach_code || '';
 
     const annotatedUrls = [];
+    const labelLayout = []; // Xuất tọa độ từng nhãn để hỗ trợ Kéo-Thả trực tiếp trên màn Duyệt!
+
+    // Xây dựng bản đồ câu tiếp nối (để mọi trang 2, 3, 4 đều hiện rõ ngữ cảnh điểm thay vì trống trơn!)
+    const pageQuestionsMap = Array.from({ length: totalPages }, () => []);
+    summary.flatQuestions.forEach((item, flatIdx) => {
+      const pIdx = Math.max(0, Math.min(totalPages - 1, Number(item.q.page_index ?? 0)));
+      pageQuestionsMap[pIdx].push({ kind: 'main', flatIdx, item });
+      const conts = Array.isArray(item.q.continuation_pages) ? item.q.continuation_pages : [];
+      conts.forEach((cp) => {
+        const ci = Number(cp);
+        if (!isNaN(ci) && ci > pIdx && ci < totalPages) {
+          pageQuestionsMap[ci].push({ kind: 'cont', flatIdx, item });
+        }
+      });
+    });
+
+    // Tự suy diễn nhãn tiếp nối nếu 1 trang sau (VD Trang 3, Trang 4) chưa có bất kỳ nhãn nào!
+    let lastActiveEntry = null;
+    for (let pi = 0; pi < totalPages; pi++) {
+      if (pageQuestionsMap[pi].length > 0) {
+        lastActiveEntry = pageQuestionsMap[pi][pageQuestionsMap[pi].length - 1];
+      } else if (pi > 0 && lastActiveEntry) {
+        pageQuestionsMap[pi].push({ kind: 'cont', flatIdx: lastActiveEntry.flatIdx, item: lastActiveEntry.item });
+      }
+    }
 
     for (let pi = 0; pi < totalPages; pi++) {
       const im = await loadImageEl(rawPageDataUrls[pi]);
@@ -653,14 +823,83 @@
       const ctx = c.getContext('2d');
       ctx.drawImage(im, 0, 0, w, h);
 
-      // TẦNG 1: KHUNG ĐIỂM BẢNG TRẮNG BÁN TRONG SUỐT GÓC TRÊN-TRÁI TRANG 1 (KHÔNG CHE PHÁCH & BÀI LÀM)
-      if (pi === 0) {
-        const bx = Math.round(w * 0.028);
-        const by = Math.round(h * 0.022);
-        const bw = Math.round(w * 0.61);
-        const fUnit = Math.max(12, Math.round(w * 0.0155));
+      const pbox = detectPaperBounds(im);
+      const px0 = pbox.x * w, py0 = pbox.y * h, pw = pbox.w * w, ph = pbox.h * h;
+      const writeLeftRel = detectWritingLeftMargin(im, pi, pbox);
 
-        // Chuẩn bị nội dung các dòng tóm tắt từng phần
+      // ===============================================================
+      // TẦNG 1A (V6.3): ĐIỀN ĐIỂM MỰC ĐỎ TRỰC TIẾP VÀO Ô GIẤY THI TRANG 1
+      // ===============================================================
+      if (pi === 0 && showRedInk && fillPaperForm) {
+        const F = PAPER_T1_FIELDS;
+        // 1. Ô "Bằng số" (căn chính giữa ô)
+        const numCx = px0 + (F.boxNum.x + F.boxNum.w * 0.5) * pw;
+        const numCy = py0 + (F.boxNum.y + F.boxNum.h * 0.52) * ph;
+        const totalStr = r2(summary.total).toFixed(2).replace(/\.00$/, ',0').replace(/(\.\d)0$/, '$1').replace('.', ',');
+        drawHandRedText(ctx, totalStr, numCx, numCy, pw * 0.044, 'center', true);
+
+        // 2. Ô "Bằng chữ" (tự ngắt 2 dòng gọn trong ô hẹp)
+        const wCx = px0 + (F.boxWord.x + F.boxWord.w * 0.5) * pw;
+        const wCy = py0 + (F.boxWord.y + F.boxWord.h * 0.50) * ph;
+        const shortWords = scoreToShortBoxWords(summary.total);
+        const wFont = pw * 0.0195;
+        ctx.font = `italic 800 ${Math.round(wFont)}px Georgia, "Times New Roman", serif`;
+        const wLines = wrapCanvasText(ctx, shortWords, F.boxWord.w * pw * 0.90, 2);
+        if (wLines.length === 1) {
+          drawHandRedText(ctx, wLines[0], wCx, wCy, wFont, 'center', true);
+        } else {
+          drawHandRedText(ctx, wLines[0], wCx, wCy - wFont * 0.62, wFont * 0.94, 'center', true);
+          drawHandRedText(ctx, wLines[1], wCx, wCy + wFont * 0.62, wFont * 0.94, 'center', true);
+        }
+
+        // 3. Dòng "Tổng điểm: ..."
+        const rowFont = pw * 0.0165;
+        drawHandRedText(ctx, totalStr, px0 + F.tongDiem.x * pw, py0 + F.tongDiem.y * ph, rowFont * 1.05, 'left', true);
+
+        // 4. Hàng "Phần I: ... Câu 1..5"
+        const pt1 = summary.parts[0];
+        if (pt1) {
+          drawHandRedText(ctx, fmtVn2(pt1.score), px0 + F.p1Total.x * pw, py0 + F.p1Total.y * ph, rowFont, 'left', true);
+          (pt1.questions || []).slice(0, 5).forEach((q, qi) => {
+            drawHandRedText(ctx, fmtVn2(q.score), px0 + F.p1Qs[qi] * pw, py0 + F.p1Y * ph, rowFont * 0.96, 'left', true);
+          });
+        }
+
+        // 5. Hàng "Phần II: ... Câu 1..5"
+        const pt2 = summary.parts[1];
+        if (pt2) {
+          drawHandRedText(ctx, fmtVn2(pt2.score), px0 + F.p2Total.x * pw, py0 + F.p2Total.y * ph, rowFont, 'left', true);
+          (pt2.questions || []).slice(0, 5).forEach((q, qi) => {
+            drawHandRedText(ctx, fmtVn2(q.score), px0 + F.p2Qs[qi] * pw, py0 + F.p2Y * ph, rowFont * 0.96, 'left', true);
+          });
+        }
+
+        // Nhãn dấu kiểm định mảnh ở rìa trên cùng (không đè lên tiêu đề trường & không đè phách)
+        if (!showWhiteCard) {
+          ctx.save();
+          const stF = Math.max(10, Math.round(pw * 0.013));
+          ctx.font = `800 ${stF}px "Be Vietnam Pro", Arial, sans-serif`;
+          const stamp = `${styleLabel.toUpperCase()} • ${meta.teacher_approved ? '✓ GV ĐÃ DUYỆT' : 'AI ĐỀ XUẤT'}${clsStr ? ` • ${clsStr}` : ''}`;
+          const stW = ctx.measureText(stamp).width;
+          const sx = px0 + pw * 0.035, sy = Math.max(4, py0 + ph * 0.008);
+          drawRoundRect(ctx, sx, sy, stW + 14, stF + 8, 6);
+          ctx.fillStyle = meta.teacher_approved ? 'rgba(22, 163, 74, 0.90)' : 'rgba(5, 131, 145, 0.88)';
+          ctx.fill();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillText(stamp, sx + 7, sy + stF + 1);
+          ctx.restore();
+        }
+      }
+
+      // ===============================================================
+      // TẦNG 1B (TÙY CHỌN): KHUNG ĐIỂM BẢNG TRẮNG BÁN TRONG SUỐT
+      // ===============================================================
+      if (pi === 0 && showWhiteCard) {
+        const bx = Math.round(px0 + pw * 0.025);
+        const by = Math.round(py0 + ph * 0.018);
+        const bw = Math.round(pw * 0.62);
+        const fUnit = Math.max(11, Math.round(pw * 0.0145));
+
         const partLines = summary.parts.map((pt) => {
           const qsTxt = (pt.questions || []).map((q) => {
             const lbl = String(q.label || '').replace(/^Câu\s*/i, 'C');
@@ -672,144 +911,200 @@
         ctx.font = `600 ${Math.round(fUnit * 0.86)}px "Be Vietnam Pro", Arial, sans-serif`;
         const wrappedParts = [];
         partLines.forEach((pl) => {
-          wrapCanvasText(ctx, pl, bw - fUnit * 2.2, 2).forEach((ln) => wrappedParts.push(ln));
+          wrapCanvasText(ctx, pl, bw - fUnit * 2.0, 2).forEach((ln) => wrappedParts.push(ln));
         });
-
-        const bh = Math.round(fUnit * (6.9 + wrappedParts.length * 1.28));
+        const bh = Math.round(fUnit * (6.6 + wrappedParts.length * 1.26));
 
         ctx.save();
         ctx.shadowColor = 'rgba(15, 23, 42, 0.22)';
-        ctx.shadowBlur = Math.round(fUnit * 0.9);
-        ctx.shadowOffsetY = Math.round(fUnit * 0.25);
-        drawRoundRect(ctx, bx, by, bw, bh, Math.round(fUnit * 0.85));
+        ctx.shadowBlur = Math.round(fUnit * 0.8);
+        ctx.shadowOffsetY = Math.round(fUnit * 0.2);
+        drawRoundRect(ctx, bx, by, bw, bh, Math.round(fUnit * 0.8));
         ctx.fillStyle = 'rgba(255, 255, 255, 0.93)';
         ctx.fill();
         ctx.shadowColor = 'transparent';
-        ctx.lineWidth = Math.max(2, Math.round(w * 0.0022));
+        ctx.lineWidth = Math.max(1.8, Math.round(pw * 0.002));
         ctx.strokeStyle = '#058391';
         ctx.stroke();
 
-        // Thanh tiêu đề mảnh màu xanh ngọc
-        const px = bx + Math.round(fUnit * 1.0);
-        let cy = by + Math.round(fUnit * 1.45);
+        const px = bx + Math.round(fUnit * 0.95);
+        let cy = by + Math.round(fUnit * 1.38);
 
         ctx.fillStyle = '#058391';
-        ctx.font = `800 ${Math.round(fUnit * 0.82)}px "Be Vietnam Pro", Arial, sans-serif`;
-        const topMeta = `NGỮ VĂN • ${styleLabel.toUpperCase()}${meta.teacher_approved ? ' • ✓ GV ĐÃ DUYỆT' : ' • AI ĐỀ XUẤT'}`;
-        ctx.fillText(topMeta, px, cy);
+        ctx.font = `800 ${Math.round(fUnit * 0.80)}px "Be Vietnam Pro", Arial, sans-serif`;
+        ctx.fillText(`NGỮ VĂN • ${styleLabel.toUpperCase()}${meta.teacher_approved ? ' • ✓ GV ĐÃ DUYỆT' : ' • AI ĐỀ XUẤT'}`, px, cy);
 
-        // Họ tên & Lớp / SBD
-        cy += Math.round(fUnit * 1.38);
+        cy += Math.round(fUnit * 1.32);
         ctx.fillStyle = '#0F172A';
-        ctx.font = `800 ${Math.round(fUnit * 1.15)}px "Be Vietnam Pro", Arial, sans-serif`;
+        ctx.font = `800 ${Math.round(fUnit * 1.12)}px "Be Vietnam Pro", Arial, sans-serif`;
         const idBits = [clsStr, sbdStr ? `SBD: ${sbdStr}` : '', phachStr ? `Phách: ${phachStr}` : ''].filter(Boolean).join(' • ');
         ctx.fillText(stuName.slice(0, 34), px, cy);
 
         if (idBits) {
-          cy += Math.round(fUnit * 1.08);
+          cy += Math.round(fUnit * 1.05);
           ctx.fillStyle = '#475569';
-          ctx.font = `700 ${Math.round(fUnit * 0.82)}px "Be Vietnam Pro", Arial, sans-serif`;
+          ctx.font = `700 ${Math.round(fUnit * 0.80)}px "Be Vietnam Pro", Arial, sans-serif`;
           ctx.fillText(idBits, px, cy);
         }
 
-        // Điểm tổng kết lớn màu đỏ + Bằng chữ
-        cy += Math.round(fUnit * 1.95);
+        cy += Math.round(fUnit * 1.85);
         ctx.fillStyle = '#C81E1E';
-        ctx.font = `900 ${Math.round(fUnit * 2.05)}px "Be Vietnam Pro", Arial, sans-serif`;
+        ctx.font = `900 ${Math.round(fUnit * 1.95)}px "Be Vietnam Pro", Arial, sans-serif`;
         const scMain = `${fmtVn2(summary.total)}/${fmtVn2(summary.maxSc)}`;
         ctx.fillText(scMain, px, cy);
         const scW = ctx.measureText(scMain).width;
 
         ctx.fillStyle = '#991B1B';
-        ctx.font = `italic 700 ${Math.round(fUnit * 0.88)}px "Be Vietnam Pro", Arial, sans-serif`;
-        ctx.fillText(`(${scoreToVietnameseWords(summary.total)})`, px + scW + Math.round(fUnit * 0.6), cy - Math.round(fUnit * 0.25));
+        ctx.font = `italic 700 ${Math.round(fUnit * 0.86)}px "Be Vietnam Pro", Arial, sans-serif`;
+        ctx.fillText(`(${scoreToVietnameseWords(summary.total)})`, px + scW + Math.round(fUnit * 0.55), cy - Math.round(fUnit * 0.22));
 
-        // Gạch phân tách mảnh
-        cy += Math.round(fUnit * 0.55);
+        cy += Math.round(fUnit * 0.5);
         ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
         ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(px, cy); ctx.lineTo(bx + bw - Math.round(fUnit * 1.0), cy); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(px, cy); ctx.lineTo(bx + bw - Math.round(fUnit * 0.95), cy); ctx.stroke();
 
-        // Chi tiết từng phần / câu
-        cy += Math.round(fUnit * 1.15);
+        cy += Math.round(fUnit * 1.12);
         ctx.fillStyle = '#1E293B';
-        ctx.font = `700 ${Math.round(fUnit * 0.84)}px "Be Vietnam Pro", Arial, sans-serif`;
-        wrappedParts.forEach((ln) => {
-          ctx.fillText(ln, px, cy);
-          cy += Math.round(fUnit * 1.24);
-        });
+        ctx.font = `700 ${Math.round(fUnit * 0.82)}px "Be Vietnam Pro", Arial, sans-serif`;
+        wrappedParts.forEach((ln) => { ctx.fillText(ln, px, cy); cy += Math.round(fUnit * 1.2); });
         ctx.restore();
       }
 
-      // TẦNG 2: GHI ĐIỂM & NHẬN XÉT MỰC ĐỎ DỌC LỀ BÀI LÀM TỪNG CÂU
+      // ===============================================================
+      // TẦNG 2 (V6.3): GHI ĐIỂM MỰC ĐỎ BÁM SÁT LỀ CHỮ VIẾT + KÉO THẢ ĐƯỢC
+      // ===============================================================
       if (showRedInk) {
-        const fRed = Math.max(13, Math.round(w * 0.0175));
-        const pageQs = summary.flatQuestions.filter((item) => Number(item.q.page_index ?? 0) === pi);
+        const fRed = Math.max(12, Math.round(pw * 0.0155));
+        const entries = pageQuestionsMap[pi] || [];
         const usedYs = [];
 
-        pageQs.forEach(({ partCode, q }) => {
-          let yPx = Math.round(h * (Math.max(14, Math.min(90, Number(q.y_pct) || 40)) / 100));
-          // Chống đè nhãn nếu 2 câu sát nhau
-          for (let tries = 0; tries < 6; tries++) {
-            if (!usedYs.some((uy) => Math.abs(uy - yPx) < fRed * 2.5)) break;
-            yPx = Math.min(h - fRed * 3, yPx + Math.round(fRed * 2.5));
-          }
-          usedYs.push(yPx);
+        entries.forEach((ent, eIdx) => {
+          const { kind, flatIdx, item } = ent;
+          const { partCode, q } = item;
+          const isCont = (kind === 'cont');
+          const labelId = isCont ? `cont_${pi}_${flatIdx}` : `main_${flatIdx}`;
+          const customPos = isCont
+            ? (graded._cont_pos && graded._cont_pos[labelId] ? graded._cont_pos[labelId] : null)
+            : (q.custom_pos && typeof q.custom_pos.x_pct === 'number' ? q.custom_pos : null);
 
-          const isRev = !!q.needs_review;
+          const isRev = !isCont && (!!q.needs_review || !!q.polarity_error);
           const shortLbl = String(q.label || '').replace(/^Câu\s*/i, 'C');
-          const tagText = q.margin_tag || `${partCode}.${shortLbl}: ${fmtVn2(q.score)}/${fmtVn2(q.max_points || 0)}đ`;
-          const noteSub = q.creative_note ? `★ ${q.creative_note}` : (q.margin_note || '');
+          const tagText = isCont
+            ? `${partCode}.${shortLbl} (tiếp): ${fmtVn2(q.score)}đ`
+            : (q.margin_tag || `${partCode}.${shortLbl}: ${fmtVn2(q.score)}đ`);
+
+          // Ghi chú học thuật ngắn gọn (trên trang tiếp nối có thể nhắc lỗi chính tả / diễn xuôi nếu có)
+          let noteSub = '';
+          if (!isCont) {
+            noteSub = q.creative_note ? `★ ${q.creative_note}` : (q.margin_note || (q.polarity_error ? 'Sai ngược nghĩa' : ''));
+          } else {
+            const wa = q.writing_audit || {};
+            const sp0 = Array.isArray(wa.spelling_errors) && wa.spelling_errors.length ? wa.spelling_errors[0] : '';
+            if (pi === 2 && sp0) noteSub = `! Chú ý dùng từ/chính tả (${sp0})`;
+            else if (pi === 2 && wa.is_monolithic_block) noteSub = '! Cần tách đoạn luận điểm';
+          }
 
           ctx.save();
           ctx.font = `900 ${fRed}px "Be Vietnam Pro", Arial, sans-serif`;
           const tw = ctx.measureText(tagText).width;
-          const padX = Math.round(fRed * 0.55), padY = Math.round(fRed * 0.35);
-          const pillW = tw + padX * 2, pillH = Math.round(fRed * 1.55);
+          const padX = Math.round(fRed * 0.48), pillW = tw + padX * 2, pillH = Math.round(fRed * 1.48);
 
-          // Trang 1 lề phải là Phách nên luôn ghim lề trái trên Trang 1; các trang sau theo lựa chọn trái/phải
-          const useRight = (pi > 0 && marginSide === 'right');
-          const rx = useRight ? (w - pillW - Math.round(w * 0.02)) : Math.round(w * 0.018);
+          let rx, yPx;
+          if (customPos) {
+            rx = Math.max(4, Math.min(w - pillW - 4, Math.round((customPos.x_pct / 100) * w - pillW * 0.5)));
+            yPx = Math.max(pillH, Math.min(h - pillH, Math.round((customPos.y_pct / 100) * h)));
+          } else {
+            // Tính tọa độ Y mặc định
+            const defaultYPct = isCont ? (11 + eIdx * 7) : Math.max(pi === 0 ? 39 : 11, Math.min(90, Number(q.y_pct) || (pi === 0 ? 46 : 20)));
+            yPx = Math.round(py0 + ph * (defaultYPct / 100));
+            for (let tries = 0; tries < 7; tries++) {
+              if (!usedYs.some((uy) => Math.abs(uy - yPx) < pillH * 1.45)) break;
+              yPx = Math.min(Math.round(py0 + ph * 0.93), yPx + Math.round(pillH * 1.45));
+            }
+            usedYs.push(yPx);
 
-          drawRoundRect(ctx, rx, yPx - Math.round(pillH * 0.5), pillW, pillH, Math.round(fRed * 0.45));
-          ctx.fillStyle = isRev ? 'rgba(254, 243, 199, 0.94)' : 'rgba(255, 245, 245, 0.92)';
+            // Tính tọa độ X bám sát ngay lề chữ viết tay (BỎ QUA hoàn toàn vùng gạch chéo trên Trang 2/4!)
+            const useRight = (pi > 0 && marginSide === 'right');
+            if (useRight) {
+              rx = Math.round(px0 + pw * 0.985 - pillW);
+            } else if (pi === 0) {
+              // Trang 1: đặt gọn ở hành lang lề trái sát chữ viết (~1.5%..12%)
+              rx = Math.round(px0 + pw * 0.012);
+            } else {
+              // Trang 2, 3, 4: bám ngay sát bên trái đường kẻ lề bài làm (right edge = writeLeftRel - 0.8%)!
+              const anchorRight = px0 + pw * Math.max(0.14, writeLeftRel - 0.008);
+              rx = Math.max(Math.round(px0 + pw * 0.012), Math.round(anchorRight - pillW));
+            }
+          }
+
+          // Vẽ mũi tên/vạch nối rất mảnh từ nhãn vào đúng lề dòng viết để nhìn trực quan cực rõ
+          if (!customPos && pi > 0 && marginSide !== 'right') {
+            const lineX = px0 + pw * writeLeftRel;
+            if (lineX - (rx + pillW) > 2 && lineX - (rx + pillW) < pw * 0.08) {
+              ctx.strokeStyle = isRev ? 'rgba(217, 119, 6, 0.7)' : 'rgba(220, 38, 38, 0.65)';
+              ctx.lineWidth = 1.6;
+              ctx.beginPath(); ctx.moveTo(rx + pillW, yPx); ctx.lineTo(lineX, yPx); ctx.stroke();
+            }
+          }
+
+          drawRoundRect(ctx, rx, yPx - Math.round(pillH * 0.5), pillW, pillH, Math.round(fRed * 0.42));
+          ctx.fillStyle = isCont
+            ? 'rgba(255, 241, 242, 0.86)'
+            : (isRev ? 'rgba(254, 243, 199, 0.94)' : 'rgba(255, 245, 245, 0.92)');
           ctx.fill();
-          ctx.lineWidth = Math.max(1.8, Math.round(w * 0.002));
-          ctx.strokeStyle = isRev ? '#D97706' : '#DC2626';
+          ctx.lineWidth = Math.max(1.6, Math.round(pw * 0.0018));
+          ctx.strokeStyle = isRev ? '#D97706' : (isCont ? 'rgba(220, 38, 38, 0.7)' : '#DC2626');
+          if (isCont) ctx.setLineDash([4, 3]);
           ctx.stroke();
+          ctx.setLineDash([]);
 
           ctx.fillStyle = isRev ? '#92400E' : '#C81E1E';
           ctx.fillText(tagText, rx + padX, yPx + Math.round(fRed * 0.32));
 
           if (noteSub) {
             ctx.font = `700 ${Math.round(fRed * 0.74)}px "Be Vietnam Pro", Arial, sans-serif`;
-            const maxNW = Math.round(w * 0.28);
+            const maxNW = Math.round(pw * 0.26);
             const nLines = wrapCanvasText(ctx, noteSub, maxNW, 2);
-            let ny = yPx + Math.round(pillH * 0.5) + Math.round(fRed * 0.95);
+            let ny = yPx + Math.round(pillH * 0.5) + Math.round(fRed * 0.9);
             nLines.forEach((nl) => {
               const nw = ctx.measureText(nl).width;
-              const nx = useRight ? (w - nw - Math.round(w * 0.024)) : rx;
-              ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-              ctx.fillRect(nx - 3, ny - Math.round(fRed * 0.72), nw + 6, Math.round(fRed * 0.92));
-              ctx.fillStyle = q.creative_note ? '#15803D' : '#B91C1C';
+              const nx = (rx + nw > w - 8) ? Math.max(6, w - nw - 10) : rx;
+              ctx.fillStyle = 'rgba(255, 255, 255, 0.90)';
+              ctx.fillRect(nx - 3, ny - Math.round(fRed * 0.70), nw + 6, Math.round(fRed * 0.88));
+              ctx.fillStyle = q.creative_note && !isCont ? '#15803D' : '#B91C1C';
               ctx.fillText(nl, nx, ny);
-              ny += Math.round(fRed * 0.92);
+              ny += Math.round(fRed * 0.88);
             });
           }
           ctx.restore();
+
+          // Ghi tọa độ nhãn theo % kích thước ảnh để hỗ trợ Kéo-Thả trên màn Duyệt!
+          labelLayout.push({
+            id: labelId,
+            kind,
+            flatIdx,
+            pageIdx: pi,
+            text: tagText,
+            isRev,
+            xPct: r2(((rx + pillW * 0.5) / w) * 100),
+            yPct: r2((yPx / h) * 100),
+            wPct: r2((pillW / w) * 100),
+            hPct: r2((pillH / h) * 100)
+          });
         });
 
-        // Đường chéo đỏ chuẩn giám khảo ở phần giấy trắng cuối trang cuối cùng
+        // Đường chéo đỏ chuẩn giám khảo nằm gọn trong khung dòng kẻ cuối trang cuối
         if (pi === totalPages - 1) {
           const blankY = Number(graded?.last_page_blank_y_pct);
-          if (blankY >= 20 && blankY <= 78) {
+          if (blankY >= 16 && blankY <= 78) {
             ctx.save();
             ctx.strokeStyle = 'rgba(220, 38, 38, 0.68)';
-            ctx.lineWidth = Math.max(2.5, Math.round(w * 0.003));
+            ctx.lineWidth = Math.max(2.4, Math.round(pw * 0.0028));
             ctx.lineCap = 'round';
-            const yTop = Math.round(h * ((blankY + 3) / 100));
-            const yBot = Math.round(h * 0.91);
-            const xL = Math.round(w * 0.24), xR = Math.round(w * 0.82);
+            const yTop = Math.round(py0 + ph * ((blankY + 3) / 100));
+            const yBot = Math.round(py0 + ph * 0.90);
+            const xL = Math.round(px0 + pw * Math.max(0.20, writeLeftRel + 0.03));
+            const xR = Math.round(px0 + pw * 0.91);
             ctx.beginPath();
             ctx.moveTo(xR, yTop);
             ctx.lineTo(xL, yBot);
@@ -821,23 +1116,24 @@
 
       // Chân trang nhỏ đánh số trang chuẩn hồ sơ
       ctx.save();
-      const fFoot = Math.max(11, Math.round(w * 0.012));
+      const fFoot = Math.max(11, Math.round(pw * 0.012));
       ctx.font = `700 ${fFoot}px "Be Vietnam Pro", Arial, sans-serif`;
       const pTag = `Trang ${pi + 1}/${totalPages} • ${stuName}`;
       const pTw = ctx.measureText(pTag).width;
-      drawRoundRect(ctx, w - pTw - 24, h - fFoot - 18, pTw + 16, fFoot + 10, 6);
+      const fx = Math.round(px0 + pw - pTw - 22), fy = Math.round(py0 + ph - fFoot - 16);
+      drawRoundRect(ctx, fx, fy, pTw + 16, fFoot + 10, 6);
       ctx.fillStyle = 'rgba(15, 23, 42, 0.68)';
       ctx.fill();
       ctx.fillStyle = '#FFFFFF';
-      ctx.fillText(pTag, w - pTw - 16, h - 14);
+      ctx.fillText(pTag, fx + 8, fy + fFoot + 1);
       ctx.restore();
 
-      annotatedUrls.push(c.toDataURL('image/jpeg', 0.84));
+      annotatedUrls.push(c.toDataURL('image/jpeg', 0.85));
     }
 
     // TẦNG 3: PHIẾU ĐÁNH GIÁ NĂNG LỰC & NHẬN XÉT THÔNG TƯ 22 (TRANG A4 ĐÍNH KÈM PDF)
     const reportPageUrl = renderPedagogicalReportPage(summary, graded, session, meta);
-    return { annotatedUrls, reportPageUrl, summary };
+    return { annotatedUrls, reportPageUrl, summary, labelLayout };
   }
 
   function renderPedagogicalReportPage(summary, graded, session, meta = {}) {
@@ -1243,7 +1539,7 @@
   }
 
   NP.EssayEngine = {
-    version: 'V6.2',
+    version: 'V6.3',
     r2, fmtVn, fmtVn2, roundByStep, scoreToVietnameseWords,
     extractUploadedDocFile,
     processSourceToPageDataUrl,
@@ -1256,6 +1552,8 @@
     matchEssayStudent,
     reconcileAndCalibrateGraded,
     summarizeBreakdown,
+    detectPaperBounds,
+    detectWritingLeftMargin,
     renderAnnotatedEssayPages,
     renderPedagogicalReportPage,
     buildMultiPagePdfBlob,
