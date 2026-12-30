@@ -261,17 +261,32 @@
             </div>
           </div>
           <div class="form-group">
-            <label class="form-label" for="reg-pw">Mã PIN / Mật khẩu (6–9 ký tự: số hoặc chữ) *</label>
+            <label class="form-label" for="reg-pw">Mật khẩu (6–12 ký tự, cho phép mọi ký tự) *</label>
             <div class="input-with-icon">
-              <input id="reg-pw" class="form-control v51-auth-inp has-right" type="password" minlength="6" maxlength="9" placeholder="VD: 123456 hoặc an2026" required autocomplete="new-password" />
+              <input id="reg-pw" class="form-control v51-auth-inp has-right" type="password" minlength="6" maxlength="12" placeholder="Nhập 6–12 ký tự tùy chọn" required autocomplete="new-password" />
               <button type="button" class="input-eye-btn" data-eye-target="reg-pw" title="Hiện / Ẩn">${NP.icon('eye', 'ico-sm')}</button>
             </div>
+            <div class="v66-pw-meter" id="reg-pw-meter" style="display:none;">
+              <div class="v66-pw-track"><div class="v66-pw-fill" id="reg-pw-fill"></div></div>
+              <div class="v66-pw-meta"><span id="reg-pw-lbl"></span><span id="reg-pw-len">0/12</span></div>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="reg-pw2">Xác nhận lại mật khẩu *</label>
+            <div class="input-with-icon">
+              <input id="reg-pw2" class="form-control v51-auth-inp has-right" type="password" minlength="6" maxlength="12" placeholder="Nhập lại đúng mật khẩu ở trên" required autocomplete="new-password" />
+              <button type="button" class="input-eye-btn" data-eye-target="reg-pw2" title="Hiện / Ẩn">${NP.icon('eye', 'ico-sm')}</button>
+            </div>
+            <div class="v66-pw-match-msg" id="reg-pw2-msg"></div>
           </div>
           <div class="v51-auth-row2">
             <div class="form-group">
               <label class="form-label" for="reg-subject">Môn giảng dạy</label>
-              <input id="reg-subject" class="form-control v51-auth-inp" list="subject-preset-list" value="Vật lí" />
-              <datalist id="subject-preset-list">${NP.PRESETS.SUBJECTS.map((s) => `<option value="${NP.esc(s)}"></option>`).join('')}</datalist>
+              <select id="reg-subject" class="form-control v51-auth-inp">
+                ${NP.PRESETS.SUBJECTS.map((s) => `<option value="${NP.esc(s)}" ${s === 'Vật lí' ? 'selected' : ''}>${NP.esc(s)}</option>`).join('')}
+                <option value="__other__">Môn khác (tự nhập)...</option>
+              </select>
+              <input id="reg-subject-other" class="form-control v51-auth-inp" placeholder="Nhập tên môn (VD: GDTC, Âm nhạc...)" style="display:none; margin-top:6px;" />
             </div>
             <div class="form-group">
               <label class="form-label" for="reg-school">Trường công tác</label>
@@ -330,8 +345,48 @@
 
     if (tab === 'register') {
       const phInp = document.getElementById('reg-phone'), unInp = document.getElementById('reg-username'), scInp = document.getElementById('reg-school');
+      const pwInp = document.getElementById('reg-pw'), pw2Inp = document.getElementById('reg-pw2');
+      const pwMeter = document.getElementById('reg-pw-meter'), pwFill = document.getElementById('reg-pw-fill');
+      const pwLbl = document.getElementById('reg-pw-lbl'), pwLen = document.getElementById('reg-pw-len'), pw2Msg = document.getElementById('reg-pw2-msg');
+      const subSel = document.getElementById('reg-subject'), subOther = document.getElementById('reg-subject-other');
+
       phInp.addEventListener('blur', () => { if (!unInp.value.trim() && phInp.value.trim()) unInp.value = phInp.value.replace(/\D/g, ''); });
       scInp.addEventListener('blur', () => { if (scInp.value.trim()) scInp.value = NP.normalizeSchoolName(scInp.value); });
+      subSel.addEventListener('change', () => {
+        const isOth = subSel.value === '__other__';
+        subOther.style.display = isOth ? 'block' : 'none';
+        if (isOth) subOther.focus();
+      });
+
+      const syncPwFeedback = () => {
+        const v1 = pwInp.value || '', v2 = pw2Inp.value || '';
+        if (!v1.length) {
+          pwMeter.style.display = 'none';
+        } else {
+          const st = NP.evalPasswordStrength(v1);
+          pwMeter.style.display = 'block';
+          pwFill.style.width = st.pct + '%';
+          pwFill.style.background = st.color;
+          pwLbl.textContent = st.label;
+          pwLbl.style.color = st.color;
+          pwLen.textContent = `${v1.length}/12`;
+        }
+        pw2Inp.classList.remove('is-pw-match', 'is-pw-mismatch');
+        pw2Msg.className = 'v66-pw-match-msg';
+        if (!v2.length) {
+          pw2Msg.textContent = '';
+        } else if (v1 === v2 && NP.checkSimplePin(v1).valid) {
+          pw2Inp.classList.add('is-pw-match');
+          pw2Msg.classList.add('is-ok');
+          pw2Msg.textContent = '✓ Mật khẩu trùng khớp';
+        } else {
+          pw2Inp.classList.add('is-pw-mismatch');
+          pw2Msg.classList.add('is-err');
+          pw2Msg.textContent = v1 !== v2 ? 'Mật khẩu xác nhận chưa trùng khớp' : 'Mật khẩu cần từ 6–12 ký tự (không dấu cách đầu/cuối)';
+        }
+      };
+      pwInp.addEventListener('input', syncPwFeedback);
+      pw2Inp.addEventListener('input', syncPwFeedback);
 
       document.getElementById('register-form').onsubmit = async (e) => {
         e.preventDefault();
@@ -340,22 +395,27 @@
         const fullName = document.getElementById('reg-name').value.trim();
         const phone = phInp.value.replace(/\s+/g, '').trim();
         const username = unInp.value.trim().toLowerCase().replace(/\s+/g, '');
-        const pin = document.getElementById('reg-pw').value;
+        const pin = pwInp.value;
+        const pin2 = pw2Inp.value;
         const schoolNorm = NP.normalizeSchoolName(scInp.value);
         scInp.value = schoolNorm;
+        const subj = subSel.value === '__other__' ? (subOther.value.trim() || 'Vật lí') : (subSel.value || 'Vật lí');
 
         if (!phone || phone.replace(/\D/g, '').length < 9) { errBox.innerHTML = `${NP.icon('alert', 'ico-sm')}<div>Vui lòng nhập số điện thoại hợp lệ (9–11 chữ số).</div>`; errBox.style.display = 'flex'; return; }
         if (!username || username.length < 3 || !/^[a-z0-9._-]+$/i.test(username)) { errBox.innerHTML = `${NP.icon('alert', 'ico-sm')}<div>Tên đăng nhập tối thiểu 3 ký tự viết liền không dấu.</div>`; errBox.style.display = 'flex'; return; }
-        if (!NP.checkSimplePin(pin).valid) { errBox.innerHTML = `${NP.icon('alert', 'ico-sm')}<div>Mã PIN cần từ 6–9 ký tự (toàn số hoặc toàn chữ đều được, không dấu tiếng Việt và không dấu cách).</div>`; errBox.style.display = 'flex'; return; }
+        if (!NP.checkSimplePin(pin).valid) { errBox.innerHTML = `${NP.icon('alert', 'ico-sm')}<div>Mật khẩu cần từ 6–12 ký tự (cho phép mọi ký tự, không để dấu cách ở đầu hoặc cuối).</div>`; errBox.style.display = 'flex'; pwInp.focus(); return; }
+        if (pin !== pin2) { errBox.innerHTML = `${NP.icon('alert', 'ico-sm')}<div>Mật khẩu nhập lại lần 2 chưa trùng khớp. Vui lòng kiểm tra lại!</div>`; errBox.style.display = 'flex'; syncPwFeedback(); pw2Inp.focus(); return; }
 
         btn.disabled = true; btn.innerHTML = `<span class="spinner-sm"></span> Đang gửi...`;
         try {
           const res = await NP.rpc('rpc_register_teacher', {
             p_email: username, p_password: pin, p_full_name: fullName,
-            p_school_name: schoolNorm, p_subject: document.getElementById('reg-subject').value.trim() || 'Vật lí', p_phone: phone
+            p_school_name: schoolNorm, p_subject: subj, p_phone: phone
           });
           okBox.innerHTML = `${NP.icon('check', 'ico-sm')}<div>${NP.esc(res.message || 'Đăng ký thành công! Vui lòng chờ Admin phê duyệt.')}</div>`;
-          okBox.style.display = 'flex'; document.getElementById('register-form').reset(); scInp.value = NP.CONFIG.SCHOOL_NAME;
+          okBox.style.display = 'flex'; document.getElementById('register-form').reset();
+          scInp.value = NP.CONFIG.SCHOOL_NAME; subSel.value = 'Vật lí'; subOther.style.display = 'none';
+          syncPwFeedback();
           NP.toast('Đã gửi đăng ký tài khoản!', 'success');
         } catch (err) {
           errBox.innerHTML = `${NP.icon('alert', 'ico-sm')}<div>${NP.esc(err.message)}</div>`; errBox.style.display = 'flex';
@@ -491,10 +551,10 @@
     NP.openModal({
       title: forced ? 'Đổi mật khẩu bảo mật (Bắt buộc)' : (isStu ? 'Đổi mật khẩu tài khoản' : 'Đổi Mã PIN / Mật khẩu'), icon: 'key',
       bodyHtml: `
-        <div class="info-banner teal">${NP.icon('shield', 'ico-sm')}<div>${isStu ? 'Mật khẩu mới dài <strong>8–12 ký tự</strong>, gồm chữ HOA, thường, số, ký tự đặc biệt và không dấu TV/cách.' : 'Mã PIN giáo viên đơn giản từ <strong>6–9 ký tự</strong> (toàn số hoặc toàn chữ đều được, không dấu tiếng Việt và không dấu cách).'}</div></div>
+        <div class="info-banner teal">${NP.icon('shield', 'ico-sm')}<div>${isStu ? 'Mật khẩu mới dài <strong>8–12 ký tự</strong>, gồm chữ HOA, thường, số, ký tự đặc biệt và không dấu TV/cách.' : 'Mật khẩu giáo viên dài từ <strong>6–12 ký tự</strong> (cho phép mọi loại ký tự, không để dấu cách đầu/cuối).'}</div></div>
         <div id="cpw-err" class="info-banner danger" style="display:none;"></div>
         <div class="form-group"><label class="form-label">Mật khẩu / Mã PIN hiện tại</label><div class="input-with-icon"><input id="cpw-old" class="form-control has-right" type="password" placeholder="${isStu ? 'Mật khẩu cũ hoặc 8 số ngày sinh' : 'Mã PIN hiện tại'}" /><button type="button" class="input-eye-btn" data-eye-target="cpw-old">${NP.icon('eye', 'ico-sm')}</button></div></div>
-        <div class="form-group"><label class="form-label">${isStu ? 'Mật khẩu mới (8–12 ký tự)' : 'Mã PIN mới (6–9 ký tự)'}</label><div class="input-with-icon"><input id="cpw-new" class="form-control has-right" type="password" maxlength="${isStu ? 12 : 9}" placeholder="${isStu ? 'VD: VatLy@2026' : 'VD: 123456 hoặc an2026'}" /><button type="button" class="input-eye-btn" data-eye-target="cpw-new">${NP.icon('eye', 'ico-sm')}</button></div></div>
+        <div class="form-group"><label class="form-label">${isStu ? 'Mật khẩu mới (8–12 ký tự)' : 'Mật khẩu mới (6–12 ký tự)'}</label><div class="input-with-icon"><input id="cpw-new" class="form-control has-right" type="password" maxlength="12" placeholder="${isStu ? 'VD: VatLy@2026' : 'VD: 123456 hoặc an2026'}" /><button type="button" class="input-eye-btn" data-eye-target="cpw-new">${NP.icon('eye', 'ico-sm')}</button></div></div>
         ${isStu ? `<div class="pw-rules" id="cpw-rules">
           <div class="pw-rule" data-r="lengthOk">${NP.icon('check', 'ico-sm')} 8–12 ký tự</div>
           <div class="pw-rule" data-r="hasUpper">${NP.icon('check', 'ico-sm')} Chữ HOA</div>
@@ -527,7 +587,7 @@
       const errEl = document.getElementById('cpw-err'); errEl.style.display = 'none';
       const oldPw = document.getElementById('cpw-old').value, newPw = newInp.value, cfPw = document.getElementById('cpw-confirm').value;
       const validPw = isStu ? NP.checkStrongPassword(newPw).valid : NP.checkSimplePin(newPw).valid;
-      if (!validPw) { errEl.innerHTML = `${NP.icon('alert', 'ico-sm')}<div>${isStu ? 'Mật khẩu mới chưa đạt đủ 6 tiêu chí.' : 'Mã PIN cần 6–9 ký tự (toàn số hoặc chữ, không dấu cách/tiếng Việt).'}</div>`; errEl.style.display = 'flex'; return; }
+      if (!validPw) { errEl.innerHTML = `${NP.icon('alert', 'ico-sm')}<div>${isStu ? 'Mật khẩu mới chưa đạt đủ 6 tiêu chí.' : 'Mật khẩu cần từ 6–12 ký tự (không để dấu cách ở đầu/cuối).'}</div>`; errEl.style.display = 'flex'; return; }
       if (newPw !== cfPw) { errEl.innerHTML = `${NP.icon('alert', 'ico-sm')}<div>Xác nhận mật khẩu chưa khớp.</div>`; errEl.style.display = 'flex'; return; }
       try {
         await NP.rpc('rpc_change_password', { p_token: state.session.token, p_old_password: oldPw, p_new_password: newPw });
@@ -611,7 +671,6 @@
       <div class="app-layout">
         <header class="topbar no-print">
           <div class="topbar-left">
-            <button class="btn-icon" id="btn-toggle-sidebar" type="button" title="Mở danh mục">${NP.icon('menu')}</button>
             <div class="topbar-logo">${NP.icon('logo')}</div>
             <div class="topbar-brand-text">
               <div class="topbar-title brand-wordmark">${NP.CONFIG.APP_NAME}</div>
@@ -651,18 +710,24 @@
     const tp = document.getElementById('btn-top-profile');
     if (tp) tp.onclick = () => { state.teacherTab = 'profile'; renderTeacherShell(); };
 
-    document.getElementById('btn-toggle-sidebar').onclick = () => {
+    const toggleTeacherSidebar = () => {
+      const sb = document.getElementById('teacher-sidebar');
+      const bd = document.getElementById('sidebar-backdrop');
+      if (!sb) return;
       if (window.innerWidth <= 860) {
         state.mobileSidebarOpen = !state.mobileSidebarOpen;
-        document.getElementById('teacher-sidebar').classList.toggle('open', state.mobileSidebarOpen);
-        document.getElementById('sidebar-backdrop').classList.toggle('show', state.mobileSidebarOpen);
+        sb.classList.toggle('open', state.mobileSidebarOpen);
+        if (bd) bd.classList.toggle('show', state.mobileSidebarOpen);
       } else {
         state.sidebarCollapsed = !state.sidebarCollapsed;
         safeSetLS(NP.CONFIG.SIDEBAR_PREF_KEY, state.sidebarCollapsed ? '1' : '0');
-        document.getElementById('teacher-sidebar').classList.toggle('collapsed', state.sidebarCollapsed);
+        sb.classList.toggle('collapsed', state.sidebarCollapsed);
         document.body.classList.toggle('v35-sb-collapsed', state.sidebarCollapsed);
       }
     };
+    NP.toggleTeacherSidebar = toggleTeacherSidebar;
+    const oldSbBtn = document.getElementById('btn-toggle-sidebar');
+    if (oldSbBtn) oldSbBtn.onclick = toggleTeacherSidebar;
     document.getElementById('sidebar-backdrop').onclick = () => {
       state.mobileSidebarOpen = false;
       document.getElementById('teacher-sidebar').classList.remove('open');
@@ -1029,7 +1094,7 @@
           <div class="v57-sync-meta">
             ${needSync
               ? `<span class="v53-sync-badge is-warn">Chưa chọn lớp • Chạm để đồng bộ ngay</span>`
-              : `<span class="v53-sync-badge is-ok">Đã sẵn sàng • ${myClassesCount} lớp • ${activeStudents.length} HS</span> <span>Đệm trường: <strong>${rosterSum.total_students || activeStudents.length} HS</strong></span>`}
+              : `<span class="v53-sync-badge is-ok">Đã sẵn sàng · ${myClassesCount} lớp · ${activeStudents.length.toLocaleString('vi-VN')} HS</span> <span>Đệm trường: <strong>${(rosterSum.total_students || activeStudents.length).toLocaleString('vi-VN')} HS</strong></span>`}
           </div>
         </div>
         <div class="v53-sync-cta">
@@ -1040,11 +1105,11 @@
     container.innerHTML = `
       <div class="v53-home-wrap">
         <div class="v53-home-head">
-          <div>
+          <div class="v66-home-top">
             <div class="v53-home-hello">Xin chào, <strong>${NP.esc(u.full_name || 'Thầy/Cô')}</strong></div>
-            <div class="v53-home-meta">${NP.esc(u.school_name || NP.CONFIG.SCHOOL_NAME)} • Môn <strong>${NP.esc(u.subject_specialty || 'Vật lí')}</strong></div>
+            <span class="badge badge-teal v66-role-badge">${isAdmin ? 'Quản trị viên' : 'Giáo viên'}</span>
           </div>
-          <span class="badge badge-teal">${isAdmin ? 'Quản trị viên' : 'Giáo viên'} • ${NP.esc(NP.CONFIG.APP_VERSION || 'V5.3')}</span>
+          <div class="v53-home-meta">${NP.esc(NP.formatSchoolDisplay(u.school_name || NP.CONFIG.SCHOOL_NAME))} · Môn <strong>${NP.esc(u.subject_specialty || 'Vật lí')}</strong></div>
         </div>
 
         ${(state.isOfflineMode || navigator.onLine === false) ? `
@@ -1871,10 +1936,10 @@
           <div class="form-group"><label class="form-label">Tên đăng nhập *</label><input id="adm-tf-user" class="form-control code-mono" value="${NP.esc(teacher?.username || teacher?.email || '')}" placeholder="SĐT hoặc tên ngắn" /></div>
         </div>
         <div class="form-grid-2">
-          <div class="form-group"><label class="form-label">Môn giảng dạy</label><input id="adm-tf-sub" class="form-control" list="adm-sub-list" value="${NP.esc(teacher?.subject_specialty || 'Vật lí')}" /><datalist id="adm-sub-list">${NP.PRESETS.SUBJECTS.map((s) => `<option value="${NP.esc(s)}"></option>`).join('')}</datalist></div>
+          <div class="form-group"><label class="form-label">Môn giảng dạy</label><select id="adm-tf-sub" class="form-control">${(() => { const curS = teacher?.subject_specialty || 'Vật lí'; const opts = NP.PRESETS.SUBJECTS.includes(curS) ? NP.PRESETS.SUBJECTS : [curS, ...NP.PRESETS.SUBJECTS]; return opts.map((s) => `<option value="${NP.esc(s)}" ${s === curS ? 'selected' : ''}>${NP.esc(s)}</option>`).join(''); })()}</select></div>
           <div class="form-group"><label class="form-label">Cơ sở giáo dục (tự viết HOA)</label><input id="adm-tf-school" class="form-control" value="${NP.esc(NP.normalizeSchoolName(teacher?.school_name || NP.CONFIG.SCHOOL_NAME))}" placeholder="Gõ cvaa, cva..." /></div>
         </div>
-        ${!isEdit ? `<div class="form-group"><label class="form-label">Mã PIN đăng nhập (6–9 ký tự: số hoặc chữ) *</label><div style="display:flex; gap:7px;"><input id="adm-tf-pin" class="form-control code-mono" maxlength="9" value="${genPin6()}" style="font-weight:800;" /><button type="button" class="btn btn-soft btn-sm" id="adm-tf-gen">${NP.icon('refresh', 'ico-sm')} Tạo 6 số</button></div></div>` : ''}`,
+        ${!isEdit ? `<div class="form-group"><label class="form-label">Mật khẩu đăng nhập (6–12 ký tự) *</label><div style="display:flex; gap:7px;"><input id="adm-tf-pin" class="form-control code-mono" maxlength="12" value="${genPin6()}" style="font-weight:800;" /><button type="button" class="btn btn-soft btn-sm" id="adm-tf-gen">${NP.icon('refresh', 'ico-sm')} Tạo 6 số</button></div></div>` : ''}`,
       footerHtml: `<button type="button" class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Hủy</button><button type="button" class="btn btn-primary btn-sm" id="adm-tf-save">${NP.icon('save', 'ico-sm')} ${isEdit ? 'Lưu thay đổi' : 'Tạo & Kích hoạt ngay'}</button>`
     });
     const phI = document.getElementById('adm-tf-phone'), usI = document.getElementById('adm-tf-user'), scI = document.getElementById('adm-tf-school');
@@ -1887,7 +1952,7 @@
       const username = usI.value.trim().toLowerCase().replace(/\s+/g, ''), schoolNorm = NP.normalizeSchoolName(scI.value);
       const subject = document.getElementById('adm-tf-sub').value.trim() || 'Vật lí', pin = isEdit ? '' : (document.getElementById('adm-tf-pin')?.value || '').trim();
       if (!fullName || !username) { errEl.textContent = 'Nhập đầy đủ Họ tên và Tên đăng nhập.'; errEl.style.display = 'flex'; return; }
-      if (!isEdit && !NP.checkSimplePin(pin).valid) { errEl.textContent = 'Mã PIN cần 6–9 ký tự (số hoặc chữ, không dấu cách/tiếng Việt).'; errEl.style.display = 'flex'; return; }
+      if (!isEdit && !NP.checkSimplePin(pin).valid) { errEl.textContent = 'Mật khẩu cần từ 6–12 ký tự (không để dấu cách ở đầu/cuối).'; errEl.style.display = 'flex'; return; }
       const btn = document.getElementById('adm-tf-save'); btn.disabled = true; btn.innerHTML = `<span class="spinner-sm"></span> Đang lưu...`;
       try {
         const res = await NP.rpc('rpc_admin_manage_teacher', {
@@ -1907,14 +1972,14 @@
     NP.openModal({
       title: `Reset Mã PIN — ${teacher.full_name}`, icon: 'key',
       bodyHtml: `
-        <div class="info-banner teal" style="margin-bottom:10px;">${NP.icon('shield', 'ico-sm')}<div>Đặt mã PIN mới (<strong>6–9 ký tự</strong>, toàn số hoặc toàn chữ đều được) cho <strong>${NP.esc(teacher.full_name)}</strong>.</div></div>
-        <div class="form-group"><label class="form-label">Mã PIN mới (6–9 ký tự)</label><div style="display:flex; gap:7px;"><input id="adm-rpin-val" class="form-control code-mono" value="${genPin6()}" minlength="6" maxlength="9" style="font-size:16px; font-weight:900; letter-spacing:0.08em;" /><button type="button" class="btn btn-soft btn-sm" id="adm-rpin-gen">${NP.icon('refresh', 'ico-sm')} 6 số mới</button></div></div>`,
+        <div class="info-banner teal" style="margin-bottom:10px;">${NP.icon('shield', 'ico-sm')}<div>Đặt mật khẩu mới (<strong>6–12 ký tự</strong>, cho phép mọi ký tự) cho <strong>${NP.esc(teacher.full_name)}</strong>.</div></div>
+        <div class="form-group"><label class="form-label">Mật khẩu mới (6–12 ký tự)</label><div style="display:flex; gap:7px;"><input id="adm-rpin-val" class="form-control code-mono" value="${genPin6()}" minlength="6" maxlength="12" style="font-size:16px; font-weight:900; letter-spacing:0.08em;" /><button type="button" class="btn btn-soft btn-sm" id="adm-rpin-gen">${NP.icon('refresh', 'ico-sm')} 6 số mới</button></div></div>`,
       footerHtml: `<button type="button" class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Hủy</button><button type="button" class="btn btn-primary btn-sm" id="adm-rpin-save">${NP.icon('check', 'ico-sm')} Lưu &amp; Chép PIN</button>`
     });
     document.getElementById('adm-rpin-gen').onclick = () => { document.getElementById('adm-rpin-val').value = genPin6(); };
     document.getElementById('adm-rpin-save').onclick = async () => {
       const val = document.getElementById('adm-rpin-val').value.trim();
-      if (!NP.checkSimplePin(val).valid) return NP.toast('Mã PIN cần 6–9 ký tự (số hoặc chữ, không dấu cách/tiếng Việt).', 'warn');
+      if (!NP.checkSimplePin(val).valid) return NP.toast('Mật khẩu cần từ 6–12 ký tự (không để dấu cách ở đầu/cuối).', 'warn');
       const btn = document.getElementById('adm-rpin-save'); btn.disabled = true; btn.innerHTML = `<span class="spinner-sm"></span> Đang lưu...`;
       try {
         await NP.rpc('rpc_admin_manage_teacher', { p_token: state.session.token, p_teacher_id: teacher.id, p_action: 'reset_password', p_value: val });

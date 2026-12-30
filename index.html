@@ -39,7 +39,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 
   <link rel="stylesheet" href="styles.css?v=5.1" />
-  <link rel="stylesheet" href="v35-ui.css?v=6.5.2" />
+  <link rel="stylesheet" href="v35-ui.css?v=6.6" />
 </head>
 <body>
   <div id="app" class="app-root">
@@ -106,7 +106,7 @@
 
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('./sw.js?v=6.5.3', { scope: './' }).catch(function () {});
+          navigator.serviceWorker.register('./sw.js?v=6.6', { scope: './' }).catch(function () {});
         });
       }
 
@@ -153,7 +153,7 @@
       APP_NAME: 'NGỌC PHÚ PHYSICS',
       APP_BRAND_EN: 'NGỌC PHÚ PHYSICS',
       APP_SYSTEM_TITLE: 'Hệ thống khảo thí trực tuyến',
-      APP_VERSION: 'V6.5.3',
+      APP_VERSION: 'V6.6',
       APP_TAGLINE: 'Kiểm tra trực tuyến • Đảo đề • Chấm phiếu Camera',
       SCHOOL_NAME: 'TRƯỜNG THPT CHU VĂN AN A',
       DEPARTMENT_NAME: 'SỞ GD&ĐT ĐỒNG NAI',
@@ -163,7 +163,7 @@
         phone: '0979545416',
         phoneDisplay: '0979 545 416',
         year: '2026',
-        version: 'V6.5.3 Pro'
+        version: 'V6.6 Pro'
       },
       SUPABASE_URL: 'https://vjvrjcvqbgjpotonxmme.supabase.co',
       SUPABASE_KEY: 'sb_publishable_jkvq7p5aNlCCnulZcTVUag_n5XepalB',
@@ -434,11 +434,51 @@
     };
     window.NP.checkSimplePin = function (pin) {
       var s = String(pin || '');
+      var trimmed = s.trim();
       return {
-        lengthOk: s.length >= 6 && s.length <= 9,
-        noSpaceOrAccent: s.length > 0 && /^[A-Za-z0-9!@#$%^&*_\-+=.?]+$/.test(s),
-        get valid() { return this.lengthOk && this.noSpaceOrAccent; }
+        lengthOk: s.length >= 6 && s.length <= 12,
+        noEdgeSpace: s.length > 0 && s === trimmed,
+        get valid() { return this.lengthOk && this.noEdgeSpace; }
       };
+    };
+    window.NP.evalPasswordStrength = function (pw) {
+      var s = String(pw || '');
+      if (!s.length) return { level: 0, pct: 0, label: '', color: '#94A3B8', cls: '' };
+      if (s.length < 6) return { level: 0, pct: 18, label: 'Quá ngắn (cần 6–12 ký tự)', color: '#EF4444', cls: 's-short' };
+      if (s.length > 12) return { level: 0, pct: 100, label: 'Vượt quá 12 ký tự', color: '#EF4444', cls: 's-short' };
+      var hasLower = /[a-zà-ỹ]/.test(s);
+      var hasUpper = /[A-ZÀ-Ỹ]/.test(s);
+      var hasDigit = /[0-9]/.test(s);
+      var hasSpecial = /[^A-Za-z0-9À-ỹà-ỹ]/.test(s);
+      var kinds = (hasLower ? 1 : 0) + (hasUpper ? 1 : 0) + (hasDigit ? 1 : 0) + (hasSpecial ? 1 : 0);
+      var isRepeat = /^(.)\1+$/.test(s) || /^(?:012345|123456|654321|abcdef|111111|000000)/i.test(s);
+      var score = 1;
+      if (isRepeat) score = 1;
+      else if (kinds === 1 && s.length <= 7) score = 1;
+      else if (kinds === 1 || (kinds === 2 && s.length <= 7)) score = 2;
+      else if ((kinds >= 3 && s.length >= 10) || (kinds === 4 && s.length >= 8)) score = 4;
+      else score = 3;
+      var map = {
+        1: { pct: 32, label: 'Rất yếu', color: '#F97316', cls: 's-veryweak' },
+        2: { pct: 55, label: 'Yếu', color: '#F59E0B', cls: 's-weak' },
+        3: { pct: 78, label: 'Khá mạnh', color: '#0EA5E9', cls: 's-good' },
+        4: { pct: 100, label: 'Mạnh', color: '#10B981', cls: 's-strong' }
+      };
+      var m = map[score];
+      return { level: score, pct: m.pct, label: m.label, color: m.color, cls: m.cls };
+    };
+    window.NP.formatSchoolDisplay = function (raw) {
+      var s = String(raw || window.NP.CONFIG.SCHOOL_NAME || '').trim().replace(/\s+/g, ' ');
+      if (!s) return 'Trường THPT Chu Văn An A';
+      var upperCount = (s.match(/[A-ZÀ-Ỹ]/g) || []).length;
+      var letterCount = (s.match(/[A-Za-zÀ-ỹ]/g) || []).length;
+      if (letterCount > 0 && (upperCount / letterCount) < 0.72) return s;
+      var keepUpper = { THPT: 1, THCS: 1, TH: 1, GDNN: 1, GDTX: 1, TP: 1, TT: 1, DTNT: 1, CVA: 1, A: 1, B: 1, C: 1 };
+      return s.toLowerCase().split(' ').map(function (w) {
+        var u = w.toUpperCase();
+        if (keepUpper[u]) return u;
+        return w.charAt(0).toUpperCase() + w.slice(1);
+      }).join(' ');
     };
     window.NP.renderMath = function (el) {
       if (!el || typeof window.renderMathInElement !== 'function') return;
@@ -764,8 +804,8 @@
   </script>
 
   <!-- ĐỒNG BỘ MÔ-ĐUN v5.1 Pro (NẠP NHANH DEFER + CACHE-FIRST OFFLINE 100%) -->
-  <script defer src="app-core.js?v=6.0" onerror="window.__NP_ERRORS__.push('Không tải được app-core.js.')"></script>
-  <script defer src="v35-ui.js?v=6.5.3"></script>
+  <script defer src="app-core.js?v=6.6" onerror="window.__NP_ERRORS__.push('Không tải được app-core.js.')"></script>
+  <script defer src="v35-ui.js?v=6.6"></script>
   <script defer src="roster-hybrid.js?v=5.1" onerror="this.dataset.pending='1'"></script>
   <script defer src="docx-parser.js?v=5.1" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-exams.js?v=5.3" onerror="this.dataset.pending='1'"></script>
@@ -775,7 +815,7 @@
   <script defer src="module-shuffler.js?v=5.1" onerror="this.dataset.pending='1'"></script>
   <script defer src="omr-engine.js?v=6.4" onerror="this.dataset.pending='1'"></script>
   <script defer src="omr-cam-export.js?v=6.4" onerror="this.dataset.pending='1'"></script>
-  <script defer src="module-omr.js?v=6.5.3" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-omr.js?v=6.6" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-gradebook.js?v=5.5" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-student-hub.js?v=5.5" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-drive-vault.js?v=5.5.1" onerror="this.dataset.pending='1'"></script>

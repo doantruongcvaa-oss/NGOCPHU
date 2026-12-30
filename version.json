@@ -1,6 +1,6 @@
 {
-  "version": "V6.5.3",
-  "build": 653,
-  "released_at": "2026-12-30",
-  "notes": "V6.5.3 Pro: Nâng cấp bộ đọc Đáp án Đúng/Sai Offline hỗ trợ đầy đủ dạng gắn nhãn (a-Đ b-S c-Đ d-Đ, a) Đ, b) S..., a-D b-S c-D d-D, a-Đúng b-Sai...) và dạng từ đầy đủ (Đúng, Sai, Đúng, Đúng) trên cả Excel, Word và PDF"
+  "version": "V6.6",
+  "build": 660,
+  "released_at": "2026-12-31",
+  "notes": "V6.6 Pro: (1) Đưa Menu ☰ xuống thanh tiện ích trái + trạng thái Trực tuyến/Ngoại tuyến + Nút Menu ảo dưới Avatar ăn theo 6 chủ đề khi vuốt lên/xuống; (2) Thẻ chào chuẩn Nghị định 30/2020/NĐ-CP gọn 2 dòng không rớt Quản trị viên; (3) Đăng ký GV chọn môn sổ xuống 17 môn + mật khẩu 6–12 ký tự mọi loại + thanh độ mạnh 5 mức + xác nhận đổi màu viền; (4) OMR mặc định Chia đều 0,25đ/ý + Tạo nhanh dải mã đề Từ–Đến + Thư viện gợi ý tên kỳ chấm thông minh + Tinh gọn tab Kỳ chấm & Camera kèm hiệu ứng dẫn đường"
 }
