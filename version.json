@@ -1,6 +1,6 @@
 {
-  "version": "V6.1",
-  "build": 610,
+  "version": "V6.2",
+  "build": 620,
   "released_at": "2026-12-30",
-  "notes": "V6.1 Pro (Giai đoạn 1 Chấm Ngữ văn): Camera tràn màn hình độc lập 100% hỗ trợ chuyển ống kính 0.5x/1x + thanh Zoom + Camera gốc siêu nét; nạp trực tiếp PDF CamScanner; chống cắt nhầm trang dọc; kéo thả & nút ←/→ sắp xếp thứ tự trang + xoay 90° + phóng to; thanh tiến trình & nút Hủy chống treo AI"
+  "notes": "V6.2 Pro (Giai đoạn 2 Chấm Ngữ văn): Hiệu chuẩn Lõi Chấm Mở 2 nhịp neo bằng chứng (bắt lỗi ngược nghĩa phủ định, kiểm định trích dẫn thơ/nghệ thuật/chính tả, chống lạm phát điểm), chỉnh điểm sâu từng tiêu chí a–e và nút Chấm lại bằng 3.5 Flash Chuyên sâu"
 }

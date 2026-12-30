@@ -1769,3 +1769,60 @@ body.v61-cam-lock {
   flex: 1; min-height: 0; overflow: auto; display: flex; align-items: center; justify-content: center; padding: 12px;
 }
 .v61-lb-body img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; }
+
+
+/* =====================================================================
+   NGỌC PHÚ PHYSICS V6.2 PRO — HIỆU CHUẨN CHẤM MỞ & STEPPER TIÊU CHÍ A–E
+   ===================================================================== */
+
+.v62-cal-box {
+  margin-bottom: 9px; padding: 7px 10px; border-radius: 10px;
+  border: 1px solid #07A4B5; background: rgba(7, 164, 181, 0.08);
+  font-size: 11.8px; color: var(--text-main);
+}
+.v62-cal-box summary {
+  cursor: pointer; font-weight: 800; color: var(--primary-hover); list-style: none;
+}
+.v62-cal-box ul {
+  margin: 6px 0 0 16px; padding: 0; display: flex; flex-direction: column; gap: 3px;
+  color: var(--text-sub); line-height: 1.4;
+}
+.v62-pol-alert {
+  margin-top: 5px; padding: 5px 8px; border-radius: 7px;
+  background: #FEF2F2; border: 1px solid #FECACA; color: #991B1B;
+  font-size: 11.5px; line-height: 1.4;
+}
+.v62-audit-chips {
+  margin-top: 5px; display: flex; flex-wrap: wrap; gap: 4px;
+}
+.v62-chip {
+  display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 800; line-height: 1.3;
+}
+.v62-chip.is-ok { background: #DCFCE7; color: #166534; }
+.v62-chip.is-warn { background: #FEF3C7; color: #92400E; }
+.v62-chip.is-bad { background: #FEE2E2; color: #991B1B; }
+.v62-chip.is-info { background: #E0F2FE; color: #075985; }
+.v62-sp-list {
+  margin-top: 4px; font-size: 11px; color: #B91C1C; line-height: 1.35;
+}
+.v62-crit-rows {
+  margin-top: 7px; padding-top: 6px; border-top: 1px dashed var(--border);
+  display: flex; flex-direction: column; gap: 4px;
+}
+.v62-crit-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 3px 6px; border-radius: 7px; background: var(--bg-main); font-size: 11.5px;
+}
+.v62-cr-name {
+  color: var(--text-sub); font-weight: 600; flex: 1; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.v62-cr-step { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.v62-cs-btn {
+  width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--border-strong);
+  background: var(--surface); color: var(--text-main); font-size: 13px; font-weight: 900;
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+}
+.v62-cs-btn:hover { background: var(--primary); color: #FFFFFF; border-color: var(--primary); }
+.v62-cr-val { min-width: 52px; text-align: center; font-size: 11.5px; font-weight: 800; color: #0F172A; }

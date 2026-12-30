@@ -463,6 +463,142 @@
     return lines;
   }
 
+  // ===================================================================
+  // 3B. BỘ HẬU KIỂM & HIỆU CHUẨN ĐIỂM TẤT ĐỊNH V6.2 (ANTI-INFLATION GUARD)
+  //     Chạy 1 lần ngay sau khi AI trả JSON -> Đảm bảo toán học chuẩn 100%,
+  //     chống lạm phát điểm ở mô hình nhẹ (3.5 Flash-Lite) nhưng vẫn tôn trọng
+  //     100% ý sáng tạo có bằng chứng & quyền chỉnh tay sau đó của giáo viên!
+  // ===================================================================
+  function reconcileAndCalibrateGraded(graded, session) {
+    if (!graded || !Array.isArray(graded.parts)) return graded;
+    const style = session?.grading_style || 'open';
+    const step = Number(session?.rounding_step) === 0.5 ? 0.5 : 0.25;
+    const maxSc = Number(session?.max_score || 10);
+    const logs = [];
+
+    const snapStep = (val, mx) => {
+      const clamped = Math.max(0, Math.min(mx, Number(val) || 0));
+      return r2(Math.round(clamped / step) * step);
+    };
+
+    graded.parts.forEach((pt, pIdx) => {
+      const qs = Array.isArray(pt.questions) ? pt.questions : [];
+      qs.forEach((q) => {
+        const qMax = r2(Number(q.max_points) || 0);
+        const crits = Array.isArray(q.criteria) ? q.criteria : [];
+        const wa = (q.writing_audit && typeof q.writing_audit === 'object') ? q.writing_audit : null;
+        const shortLbl = `${pt.part_code || (pIdx === 0 ? 'I' : 'II')}.${String(q.label || '').replace(/^Câu\s*/i, 'C')}`;
+
+        // 1. Kiểm định lỗi ngược nghĩa phủ định (polarity_error)
+        if (q.polarity_error) {
+          q.needs_review = true;
+          if (!q.margin_note && q.polarity_detail) q.margin_note = 'Sai ngược nghĩa';
+          if (crits.length) {
+            const contentCr = crits.find((c) => /nội\s*dung|ý\s*nghĩa|hiệu\s*quả/i.test(c.name || '') && Number(c.max_points) >= 0.5);
+            if (contentCr && Number(contentCr.score) >= Number(contentCr.max_points)) {
+              const cut = Number(contentCr.max_points) >= 0.5 ? 0.5 : step;
+              contentCr.score = r2(Math.max(0, Number(contentCr.score) - cut));
+              logs.push(`${shortLbl}: Phát hiện lỗi ngược nghĩa phủ định -> hạ ý nội dung xuống ${fmtVn2(contentCr.score)}đ & gắn cờ GV duyệt.`);
+            }
+          } else if (qMax >= 0.5 && Number(q.score) >= qMax) {
+            q.score = r2(Math.max(0, qMax - 0.5));
+            logs.push(`${shortLbl}: Phát hiện lỗi ngược nghĩa phủ định -> hạ xuống ${fmtVn2(q.score)}/${fmtVn(qMax)}đ & gắn cờ GV duyệt.`);
+          }
+        }
+
+        // 2. Kiểm định chép sát câu hỏi đề (copy_paste_prompt) ở câu thông hiểu
+        if (q.copy_paste_prompt && qMax >= 1.0 && !crits.length && Number(q.score) >= qMax) {
+          q.score = snapStep(qMax * 0.75, qMax);
+          logs.push(`${shortLbl}: Diễn đạt bám sát nguyên văn đề -> hiệu chuẩn ${fmtVn2(q.score)}/${fmtVn(qMax)}đ.`);
+        }
+
+        // 3. Kiểm định các tiêu chí con (a..e) cho Phần Viết
+        if (crits.length) {
+          const spErrs = Array.isArray(wa?.spelling_errors) ? wa.spelling_errors.filter((x) => String(x || '').trim().length > 0) : [];
+          const hasQuote = !!wa?.has_direct_quotes;
+          const hasArt = !!wa?.has_artistic_analysis;
+          const isPara = !!wa?.is_mostly_paraphrase;
+          const isBlock = !!wa?.is_monolithic_block;
+
+          crits.forEach((cr) => {
+            const cMax = r2(Number(cr.max_points) || 0);
+            let cSc = snapStep(cr.score, cMax);
+            const cName = String(cr.name || '');
+
+            // 3a. Chống cộng đại trà điểm Sáng tạo (e. Sáng tạo)
+            if (/sáng\s*tạo/i.test(cName) && cSc > 0) {
+              const cn = String(q.creative_note || '').trim();
+              const crN = String(cr.note || '').trim();
+              const noRealCreative = cn.length < 10 || /không có|chưa có|chưa nổi bật|bình thường|chung chung|chưa rõ/i.test(cn) || /không có|chưa nổi bật|chưa đạt/i.test(crN);
+              if (noRealCreative || (isPara && !hasArt && style !== 'open')) {
+                cSc = 0;
+                q.creative_note = '';
+                logs.push(`${shortLbl} (Sáng tạo): Chưa có dẫn chứng sáng tạo cụ thể -> hiệu chuẩn 0/${fmtVn(cMax)}đ.`);
+              }
+            }
+
+            // 3b. Chống cộng điểm Chính tả/Ngữ pháp khi đã ghi nhận nhiều lỗi cụ thể
+            if (/chính\s*tả|ngữ\s*pháp/i.test(cName) && cSc > 0) {
+              const errThreshold = style === 'strict' ? 2 : 3;
+              if (spErrs.length >= errThreshold) {
+                cSc = 0;
+                logs.push(`${shortLbl} (Chính tả): Phát hiện ${spErrs.length} lỗi (${spErrs.slice(0, 3).join(', ')}) -> hiệu chuẩn 0/${fmtVn(cMax)}đ.`);
+              }
+            }
+
+            // 3c. Trần điểm chống lạm phát cho bài NLVH diễn xuôi (không trích thơ, không phân tích nghệ thuật)
+            if (cMax >= 2.0 && /triển\s*khai|luận\s*điểm|phân\s*tích|hệ\s*thống\s*ý/i.test(cName)) {
+              if (isPara && !hasArt && !hasQuote) {
+                const capRatio = style === 'strict' ? 0.50 : (style === 'standard' ? 0.55 : 0.60);
+                const capVal = snapStep(cMax * capRatio, cMax);
+                if (cSc > capVal) {
+                  logs.push(`${shortLbl} (Triển khai): Bài thiên về diễn xuôi, chưa trích dẫn thơ & phân tích nghệ thuật -> áp trần khung ${fmtVn2(capVal)}/${fmtVn(cMax)}đ (từ ${fmtVn2(cSc)}đ).`);
+                  cSc = capVal;
+                }
+              } else if (isBlock && !hasArt && cSc > snapStep(cMax * 0.72, cMax)) {
+                const capVal = snapStep(cMax * 0.72, cMax);
+                logs.push(`${shortLbl} (Triển khai): Viết liền khối, thiếu phân tích nghệ thuật -> hiệu chuẩn ${fmtVn2(capVal)}/${fmtVn(cMax)}đ.`);
+                cSc = capVal;
+              }
+            }
+
+            cr.score = cSc;
+          });
+
+          // Đồng bộ điểm câu = tổng chính xác các tiêu chí con
+          const sumCr = r2(crits.reduce((acc, c) => acc + (Number(c.score) || 0), 0));
+          q.score = snapStep(sumCr, qMax || sumCr);
+        } else {
+          q.score = snapStep(q.score, qMax || 10);
+        }
+
+        // Làm mới margin_tag cho đồng bộ với điểm sau hiệu chuẩn
+        const qNumLbl = String(q.label || '').replace(/^Câu\s*/i, 'C');
+        const prefix = (pt.part_code === 'II' || pIdx > 0) ? `${pt.part_code || 'II'}.` : '';
+        q.margin_tag = `${prefix}${qNumLbl}: ${fmtVn2(q.score)}đ${q.needs_review ? ' ⚑' : (q.score >= qMax && qMax > 0 ? ' Đ' : '')}`;
+      });
+    });
+
+    const summary = summarizeBreakdown(graded, session);
+    graded.score_p1 = summary.p1;
+    graded.score_p2 = summary.p2;
+    graded.total_score = Math.min(maxSc, summary.total);
+    graded.needs_review = !!graded.needs_review || summary.flatQuestions.some((x) => !!x.q.needs_review);
+
+    // 4. Hiệu chuẩn lời khen Thông tư 22 tránh mâu thuẫn với điểm thực tế
+    if (graded.feedback && graded.feedback.encouragement && graded.total_score < 8.0) {
+      if (/rất xuất sắc|xuất sắc/i.test(graded.feedback.encouragement)) {
+        graded.feedback.encouragement = graded.total_score >= 6.5
+          ? 'Em đã hoàn thành khá tốt bài kiểm tra và nắm được ý chính; hãy chú ý tách đoạn, trích dẫn phân tích nghệ thuật và rà lại chính tả để bứt phá lên điểm Giỏi nhé!'
+          : 'Em có nhiều cố gắng trong bài làm; hãy ôn kỹ cách trả lời Đọc hiểu và tập lập dàn ý trước khi viết để bài văn mạch lạc và đạt điểm cao hơn nhé!';
+      }
+    }
+
+    graded._calibrated = true;
+    graded._calibrationLog = logs;
+    return graded;
+  }
+
   function summarizeBreakdown(graded, session) {
     const parts = Array.isArray(graded?.parts) ? graded.parts : [];
     const maxSc = Number(session?.max_score || 10);
@@ -1107,7 +1243,7 @@
   }
 
   NP.EssayEngine = {
-    version: 'V6.1',
+    version: 'V6.2',
     r2, fmtVn, fmtVn2, roundByStep, scoreToVietnameseWords,
     extractUploadedDocFile,
     processSourceToPageDataUrl,
@@ -1118,6 +1254,7 @@
     downscaleForAiPayload,
     splitDoubleSpreadDataUrl,
     matchEssayStudent,
+    reconcileAndCalibrateGraded,
     summarizeBreakdown,
     renderAnnotatedEssayPages,
     renderPedagogicalReportPage,

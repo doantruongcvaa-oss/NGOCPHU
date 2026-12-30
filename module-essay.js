@@ -1380,7 +1380,7 @@
 
     if (typeof opts.onStage === 'function') opts.onStage('Bước 4/4: Đang khớp danh bạ lớp & dựng bài chấm...', 94);
 
-    const graded = res.graded || {};
+    const graded = E().reconcileAndCalibrateGraded(res.graded || {}, s);
     const pool = NP.Roster ? NP.Roster.getCombinedStudentsForOmr() : (NP.state.students || []);
     const stuMatch = E().matchEssayStudent(graded.student_info || {}, pool);
     const summary = E().summarizeBreakdown(graded, s);
@@ -1524,9 +1524,10 @@
                   ${lastRendered.annotatedUrls.map((_, pi) => `<button type="button" class="btn btn-sm ${activeImgIdx === pi ? 'btn-primary' : 'btn-outline'}" data-rv-pg="${pi}" style="padding:3px 8px; font-size:11.5px;">Trang ${pi + 1}</button>`).join('')}
                   <button type="button" class="btn btn-sm ${activeImgIdx === lastRendered.annotatedUrls.length ? 'btn-primary' : 'btn-outline'}" data-rv-pg="${lastRendered.annotatedUrls.length}" style="padding:3px 8px; font-size:11.5px;">Phiếu TT 22</button>
                 </div>
-                <div style="display:flex; gap:5px; align-items:center;">
+                <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
                   <button type="button" class="btn btn-outline btn-sm" id="btn-rv-tog-ink" style="padding:3px 8px; font-size:11px;">${showRedInk ? 'Ẩn mực đỏ' : 'Hiện mực đỏ'}</button>
                   <button type="button" class="btn btn-outline btn-sm" id="btn-rv-side" style="padding:3px 8px; font-size:11px;">Lề: ${marginSide === 'left' ? 'Trái' : 'Phải'}</button>
+                  ${rawPages && rawPages.length ? `<button type="button" class="btn btn-soft btn-sm" id="btn-rv-regrade" style="padding:3px 8px; font-size:11px;" title="Chấm lại bài này bằng Gemini 3.5 Flash chuyên sâu">↻ Chấm lại (3.5 Flash)</button>` : ''}
                 </div>
               </div>
               <div class="v60-rev-img-box">
@@ -1560,15 +1561,24 @@
                   </div>` : ''}
               </div>
 
+              ${Array.isArray(graded._calibrationLog) && graded._calibrationLog.length ? `
+                <details class="v62-cal-box">
+                  <summary>✓ Đã hiệu chuẩn Chấm Mở chuẩn sư phạm (${graded._calibrationLog.length} điểm lưu ý)</summary>
+                  <ul>${graded._calibrationLog.map((lg) => `<li>${NP.esc(lg)}</li>`).join('')}</ul>
+                </details>` : ''}
+
               <div class="v60-q-list">
                 ${summary.flatQuestions.map((item, idx) => {
                   const q = item.q;
+                  const wa = (q.writing_audit && typeof q.writing_audit === 'object') ? q.writing_audit : null;
+                  const spErrs = Array.isArray(wa?.spelling_errors) ? wa.spelling_errors.filter(Boolean) : [];
+                  const isWritingQ = (item.partIdx > 0 || Number(q.max_points || 0) >= 2) && wa;
                   return `
-                    <div class="v60-q-card ${q.needs_review ? 'is-flag' : ''}">
+                    <div class="v60-q-card ${q.needs_review || q.polarity_error ? 'is-flag' : ''}">
                       <div class="v60-qc-head">
                         <div>
                           <strong>${NP.esc(item.partCode)}. ${NP.esc(q.label || '')}</strong>
-                          ${q.needs_review ? `<span class="badge badge-warm" style="font-size:10px; margin-left:4px;">⚑ Cần GV duyệt</span>` : ''}
+                          ${q.polarity_error ? `<span class="badge badge-danger" style="font-size:10px; margin-left:4px;">⚠ Ngược nghĩa</span>` : (q.needs_review ? `<span class="badge badge-warm" style="font-size:10px; margin-left:4px;">⚑ Cần GV duyệt</span>` : '')}
                         </div>
                         <div class="v60-stepper">
                           <button type="button" class="v60-st-btn" data-st-idx="${idx}" data-st-d="${-step}">−</button>
@@ -1576,12 +1586,32 @@
                           <button type="button" class="v60-st-btn" data-st-idx="${idx}" data-st-d="${step}">+</button>
                         </div>
                       </div>
+                      ${q.polarity_error && q.polarity_detail ? `<div class="v62-pol-alert">⚠ <strong>Cảnh báo ngược nghĩa phủ định:</strong> ${NP.esc(q.polarity_detail)}</div>` : ''}
+                      ${isWritingQ ? `
+                        <div class="v62-audit-chips">
+                          <span class="v62-chip ${wa.has_direct_quotes ? 'is-ok' : 'is-warn'}">${wa.has_direct_quotes ? '✓ Có trích dẫn' : '✗ Thiếu trích dẫn'}</span>
+                          <span class="v62-chip ${wa.has_artistic_analysis ? 'is-ok' : 'is-warn'}">${wa.has_artistic_analysis ? '✓ Có PT nghệ thuật' : '✗ Chưa PT nghệ thuật'}</span>
+                          ${wa.is_mostly_paraphrase ? `<span class="v62-chip is-warn">Diễn xuôi</span>` : ''}
+                          ${wa.is_monolithic_block ? `<span class="v62-chip is-warn">Viết liền khối</span>` : ''}
+                          ${spErrs.length ? `<span class="v62-chip is-bad" title="${NP.esc(spErrs.join(', '))}">Chính tả/Lặp: ${spErrs.length} lỗi</span>` : `<span class="v62-chip is-ok">Chính tả sạch</span>`}
+                          ${wa.cancelled_text_note ? `<span class="v62-chip is-info">Đã bỏ đoạn gạch/sai</span>` : ''}
+                        </div>
+                        ${spErrs.length ? `<div class="v62-sp-list">Lỗi đọc thấy: <em>${NP.esc(spErrs.slice(0, 6).join(' • '))}</em></div>` : ''}
+                      ` : ''}
                       ${q.evidence_quote ? `<div class="v60-qc-quote">“${NP.esc(q.evidence_quote)}”</div>` : ''}
                       ${q.reason ? `<div class="v60-qc-reason">${NP.esc(q.reason)}</div>` : ''}
                       ${q.creative_note ? `<div class="v60-qc-creative">★ Ghi nhận sáng tạo: ${NP.esc(q.creative_note)}</div>` : ''}
                       ${Array.isArray(q.criteria) && q.criteria.length > 1 ? `
-                        <div class="v60-qc-crits">
-                          ${q.criteria.map((cr) => `<span>${NP.esc(cr.name)}: <strong>${E().fmtVn2(cr.score)}/${E().fmtVn(cr.max_points)}</strong></span>`).join('')}
+                        <div class="v62-crit-rows">
+                          ${q.criteria.map((cr, cIdx) => `
+                            <div class="v62-crit-row">
+                              <span class="v62-cr-name" title="${NP.esc(cr.note || '')}">${NP.esc(cr.name)}</span>
+                              <div class="v62-cr-step">
+                                <button type="button" class="v62-cs-btn" data-cr-q="${idx}" data-cr-c="${cIdx}" data-cr-d="${-step}">−</button>
+                                <strong class="v62-cr-val">${E().fmtVn2(cr.score)}/${E().fmtVn(cr.max_points)}</strong>
+                                <button type="button" class="v62-cs-btn" data-cr-q="${idx}" data-cr-c="${cIdx}" data-cr-d="${step}">+</button>
+                              </div>
+                            </div>`).join('')}
                         </div>` : ''}
                     </div>`;
                 }).join('')}
@@ -1631,6 +1661,50 @@
           drawModalContent();
         };
       });
+
+      // Chỉnh điểm chi tiết từng tiêu chí con (a..e) -> tự cộng lại điểm câu & điểm tổng ngay lập tức!
+      document.querySelectorAll('[data-cr-q]').forEach((b) => {
+        b.onclick = () => {
+          syncInputsToRec();
+          const item = summary.flatQuestions[Number(b.dataset.crQ)];
+          const cIdx = Number(b.dataset.crC);
+          if (!item || !Array.isArray(item.q.criteria) || !item.q.criteria[cIdx]) return;
+          const cr = item.q.criteria[cIdx];
+          const delta = Number(b.dataset.crD);
+          const cMx = Number(cr.max_points || 1);
+          cr.score = E().r2(Math.max(0, Math.min(cMx, (Number(cr.score) || 0) + delta)));
+          const qMx = Number(item.q.max_points || 10);
+          const newQSum = E().r2(Math.min(qMx, item.q.criteria.reduce((acc, x) => acc + (Number(x.score) || 0), 0)));
+          item.q.score = newQSum;
+          item.q.needs_review = false;
+          const shortLbl = String(item.q.label || '').replace(/^Câu\s*/i, 'C');
+          item.q.margin_tag = `${item.partCode}.${shortLbl}: ${E().fmtVn2(newQSum)}/${E().fmtVn(qMx)}đ`;
+          drawModalContent();
+        };
+      });
+
+      const regradeBtn = document.getElementById('btn-rv-regrade');
+      if (regradeBtn && rawPages && rawPages.length) {
+        regradeBtn.onclick = async () => {
+          if (!confirm('Chấm lại bài này bằng mô hình Gemini 3.5 Flash Chuyên sâu Ngữ văn (sẽ mất khoảng 10–18 giây)?')) return;
+          regradeBtn.disabled = true;
+          regradeBtn.innerHTML = `<span class="spinner-sm"></span> Đang chấm lại...`;
+          const prevMdl = EUI.gradeModelOverride;
+          try {
+            EUI.gradeModelOverride = 'gemini-3.5-flash';
+            const fresh = await runAiGradeOnPages(rawPages);
+            fresh.id = rec.id || null;
+            NP.toast(`Đã chấm lại bằng 3.5 Flash: ${E().fmtVn2(fresh.total_score)}đ!`, 'success');
+            openReviewPaperModal(fresh, rawPages, queueItemId);
+          } catch (err) {
+            NP.toast(err.message || 'Lỗi chấm lại bài.', 'error');
+            regradeBtn.disabled = false;
+            regradeBtn.textContent = '↻ Chấm lại (3.5 Flash)';
+          } finally {
+            EUI.gradeModelOverride = prevMdl;
+          }
+        };
+      }
 
       const pickInp = document.getElementById('rv-stu-pick');
       const hitsDiv = document.getElementById('rv-stu-hits');
@@ -1910,7 +1984,7 @@
   }
 
   NP.Modules.essay = {
-    version: 'V6.1',
+    version: 'V6.2',
     render,
     switchSubView,
     openAiSettingsModal,
