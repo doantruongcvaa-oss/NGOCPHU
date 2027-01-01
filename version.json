@@ -1,6 +1,6 @@
 {
-  "version": "V7.8",
-  "build": 780,
+  "version": "V7.9",
+  "build": 790,
   "released_at": "2027-01-01",
-  "notes": "V7.8 Pro — Tái cấu trúc Cổng Học sinh 2 Trụ cột (Học tập & Phong trào), Phòng thi Đa môn & Cuộc thi Trực tuyến TW Đoàn: (1) Màn hình chính & Sidebar Học sinh chia 2 trụ cột Học tập và Phong trào trẻ trung mạch lạc; (2) Bảng điểm Tổng hợp toàn môn HK1/HK2/Cả năm (Xếp loại Học tập, Rèn luyện, Danh hiệu, Buổi nghỉ & Biểu đồ cột SVG); (3) Trung tâm Kỳ kiểm tra hỗ trợ 1 học sinh nhiều phòng thi theo từng môn (bấm Xem sơ đồ phát sáng đúng phòng), SBD & Kiểm tra trực tuyến; (4) Trung tâm Cuộc thi Trực tuyến TW Đoàn / Trường: HS vào thi & nộp ảnh minh chứng lên Google Drive; Phó Bí thư Đoàn & GVCN xem thống kê 25 Chi đoàn (Khen thưởng/Phê bình), Báo cáo Zalo & Xuất Excel 2 sheet"
+  "notes": "V7.9 Pro — Hoàn tất Trọn bộ Lộ trình 5 Chặng (V7.5–V7.9): (1) Trung tâm Xuất / Nhập Dữ liệu Toàn diện phân quyền nghiêm ngặt (Admin xuất/nhập toàn bộ GV, HS, CCCD, Bảng điểm, Thi đua theo Tuần/Kì/Năm & Sao lưu chuyển giao JSON; Giáo viên xuất dữ liệu lớp mình dạy/chủ nhiệm; Học sinh xuất Phiếu Tổng hợp Học tập & Thi đua của riêng mình); (2) Kiến trúc Thương mại Đa trường White-Label (school_tenants), Cấp & Xác thực License Key 3 gói (Teacher Pro · Youth Union · School Enterprise), Link White-Label (?school=MA_TRUONG), Trình Khởi tạo trường đối tác 15 phút & Chế độ Demo Sandbox (DEMO_PRO) cô lập hoàn toàn dữ liệu thật"
 }

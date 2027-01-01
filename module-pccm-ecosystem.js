@@ -759,6 +759,12 @@
           <button type="button" class="v68-adm-tab ${tab === 'adoption' ? 'active' : ''}" data-atab="adoption">
             ${NP.icon('shield', 'ico-sm')}<span>Thống kê ĐN</span>
           </button>
+          <button type="button" class="v68-adm-tab ${tab === 'data_hub' ? 'active' : ''}" data-atab="data_hub">
+            ${NP.icon('download', 'ico-sm')}<span>Xuất / Nhập</span>
+          </button>
+          <button type="button" class="v68-adm-tab ${tab === 'saas' ? 'active' : ''}" data-atab="saas">
+            ${NP.icon('share', 'ico-sm')}<span>Đối tác SaaS</span>
+          </button>
           <button type="button" class="v68-adm-tab ${tab === 'settings' ? 'active' : ''}" data-atab="settings">
             ${NP.icon('settings', 'ico-sm')}<span>Cấu hình</span>
           </button>
@@ -790,6 +796,10 @@
       if (NP.CalendarTimeline?.renderAdminCalendarTab) await NP.CalendarTimeline.renderAdminCalendarTab(body);
     } else if (tab === 'timeline') {
       if (NP.CalendarTimeline?.renderAuditTimelineView) await NP.CalendarTimeline.renderAuditTimelineView(body);
+    } else if (tab === 'data_hub') {
+      if (NP.DataSaas?.renderDataExchangeHub) await NP.DataSaas.renderDataExchangeHub(body);
+    } else if (tab === 'saas') {
+      if (NP.DataSaas?.renderPartnerSaasConsole) await NP.DataSaas.renderPartnerSaasConsole(body);
     } else if (tab === 'codes') {
       renderAdminSubjectCodesTab(body);
     } else {
@@ -1547,7 +1557,7 @@
   }
 
   NP.Ecosystem = {
-    version: 'V7.6',
+    version: 'V7.9',
     state: ECO,
     loadBootstrap,
     autoSyncTeacherClassesFromPccm,

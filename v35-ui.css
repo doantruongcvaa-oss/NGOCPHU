@@ -4106,3 +4106,54 @@ body.v35-omr-fullscreen .v66-float-menu {
 .v78-contest-card.is-done {
   border: 1.5px solid rgba(16, 185, 129, 0.45) !important;
 }
+
+
+/* =====================================================================
+   NGỌC PHÚ PHYSICS V7.9 PRO — XUẤT / NHẬP TOÀN DIỆN & THƯƠNG MẠI ĐA TRƯỜNG
+   ===================================================================== */
+
+#teacher-sidebar[data-focus-ws="teaching"] [data-tab="partner_saas"],
+#teacher-sidebar[data-focus-ws="youth"] [data-tab="partner_saas"] { display: none !important; }
+
+.v79-exp-grid {
+  display: grid;
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 9px;
+}
+@media (min-width: 680px) {
+  .v79-exp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1080px) {
+  .v79-exp-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.v79-exp-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+}
+.v79-exp-card:hover {
+  border-color: var(--primary);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(7, 164, 181, 0.14);
+}
+.v79-exp-card strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--text-main);
+  line-height: 1.25;
+}
+.v79-exp-card span {
+  display: block;
+  font-size: 11px;
+  color: var(--text-sub);
+  margin-top: 2px;
+  line-height: 1.3;
+}
