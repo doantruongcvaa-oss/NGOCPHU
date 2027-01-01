@@ -4410,3 +4410,72 @@ body.v35-omr-fullscreen .v66-float-menu {
   background: rgba(16, 185, 129, 0.10); border: 1px solid rgba(16, 185, 129, 0.35);
   font-size: 12.2px; color: #065F46; line-height: 1.45;
 }
+
+
+/* =====================================================================
+   NGỌC PHÚ PHYSICS V8.2 PRO — LỊCH MINI CHỌN NGÀY LẺ, LẤP TIẾT LỦNG ĐÔI
+   & AI ĐỌC ĐƠN XIN NGHỈ PHÉP CHUẨN NGHỊ ĐỊNH 30/2020/NĐ-CP
+   ===================================================================== */
+
+.v82-minical-box {
+  padding: 10px 11px;
+  border-radius: 12px;
+  background: var(--bg-main);
+  border: 1px solid var(--border-strong);
+  margin-bottom: 10px;
+}
+.v82-mini-wk { margin-bottom: 7px; }
+.v82-mini-wk:last-child { margin-bottom: 0; }
+.v82-mini-wklbl {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+.v82-mini-days {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+}
+@media (max-width: 500px) {
+  .v82-mini-days { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.v82-mday {
+  display: flex; flex-direction: column; align-items: center; gap: 1px;
+  padding: 6px 4px; border-radius: 10px;
+  border: 1.5px solid var(--border-strong); background: var(--surface);
+  color: var(--text-main); cursor: pointer; transition: all 0.14s ease;
+}
+.v82-mday span { font-size: 10px; font-weight: 800; color: var(--text-muted); }
+.v82-mday strong { font-size: 12.2px; font-weight: 900; }
+.v82-mday small { font-size: 9.8px; color: var(--primary-hover); font-weight: 700; }
+.v82-mday.is-zero { opacity: 0.56; }
+.v82-mday.is-on {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(7, 164, 181, 0.28);
+}
+.v82-mday.is-on span,
+.v82-mday.is-on small { color: rgba(255, 255, 255, 0.92); }
+
+/* Thẻ ứng viên Lấp tiết lủng kẹp giữa nổi bật */
+.v82-gap-gold {
+  border: 1.6px solid #10B981 !important;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.08) 0%, var(--surface) 60%) !important;
+}
+.v77-ret-pill.is-double {
+  background: linear-gradient(135deg, #059669, #10B981) !important;
+  color: #FFFFFF !important;
+  border-color: #059669 !important;
+  box-shadow: 0 3px 10px rgba(16, 185, 129, 0.26);
+}
+.v77-ret-pill.is-double:hover { opacity: 0.92; }
+
+.v82-ai-preview {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: rgba(16, 185, 129, 0.09);
+  border: 1.5px solid rgba(16, 185, 129, 0.45);
+}

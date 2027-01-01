@@ -1,6 +1,6 @@
 {
-  "version": "V8.1",
-  "build": 810,
+  "version": "V8.2",
+  "build": 820,
   "released_at": "2027-01-01",
-  "notes": "V8.1 Pro — Siêu Phân hệ Bài tập Thế hệ Mới: (1) Trình soạn thảo Rich Formula Editor rộng rãi (B/I/U, màu, cỡ chữ, bảng công thức, bảng ký tự Hy Lạp ω, Ω, α, Δ, λ...) + Upload tệp đề PDF/Word/Ảnh lên Google Drive; (2) Trợ lý AI Ra Đề 4 Phần (Nhiều lựa chọn · Đúng/Sai · Trả lời ngắn · Tự luận, tổng tối đa 10đ) chuẩn CT GDPT 2018 tự hóa thân chuyên gia đúng môn GV + vẽ hình 2D Vector SVG + tách mật Đáp án & Lời giải chi tiết; (3) Thanh tiến độ nộp bài 4 màu (Nộp sớm/Đúng hạn/Nộp trễ/Chưa nộp) + Chính sách Cộng/Trừ điểm TX 2 tầng (GV riêng & Admin toàn trường, tức thì hoặc tích lũy M/N lần); (4) AI Chấm bài Đa môn chuyên sâu đọc chữ viết tay/công thức/đơn vị + Vẽ Bút Đỏ (✓ đỏ, ✗ đỏ, gạch chân đỏ + đáp án đúng viết đỏ) trực tiếp trên ảnh/PDF + Chấm AI Hàng loạt cả lớp + Chấm thủ công; (5) Báo cáo theo đúng STT vnEdu kèm Ghi chú Tâm lý Trường học Hạnh phúc + Xuất & Chia sẻ PDF/Word/Excel/Zalo/Meta"
+  "notes": "V8.2 Pro — Hoàn tất Trọn bộ Lộ trình V8.0–V8.2: (1) Chọn ngày nghỉ linh hoạt không giới hạn (Từ ngày -> Đến ngày từ 1 ngày đến 3 tuần HOẶC Lịch mini 3 tuần tích chọn nhiều ngày lẻ rời rạc); (2) Thuật toán 4 Tầng 'Lấp Tiết Lủng Đôi' ưu tiên GV cùng lớp đang bị lủng tiết / có mặt tại trường buổi đó và tự xếp hạng tiết Dạy trả vào đúng ngày GV xin nghỉ bị lủng tiết tại trường; (3) AI đọc Đơn xin nghỉ phép & tin nhắn nhờ dạy thay mọi định dạng (Ảnh, PDF, Word, Excel, Zalo) tự đối chiếu 54 GV & điền sẵn lịch; (4) Xuất Đơn xin nghỉ phép & Bảng phân công Dạy thay chuẩn Nghị định 30/2020/NĐ-CP (đủ 4 khung chữ ký: GV dạy thay, Người làm đơn, Tổ trưởng CM, Hiệu trưởng) ra PDF A4, Word (.doc), Excel 2 sheet + Zalo / Chia sẻ trực tiếp"
 }
