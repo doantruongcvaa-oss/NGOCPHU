@@ -26,6 +26,7 @@
   const LEGACY_MAP = { indigo: 'prism', emerald: 'sage', dark: 'cyber', lab: 'teal', ivory: 'teal' };
 
   const SVG = {
+    qr: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3h-1M14 20h6v-1"/></svg>`,
     menu: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>`,
     palette: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="1.15" fill="currentColor" stroke="none"/><circle cx="17.5" cy="10.5" r="1.15" fill="currentColor" stroke="none"/><circle cx="8.5" cy="7.5" r="1.15" fill="currentColor" stroke="none"/><circle cx="6.5" cy="12.5" r="1.15" fill="currentColor" stroke="none"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.75 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"/></svg>`,
     check: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
@@ -196,7 +197,7 @@
     UPD_STATE.lastCheckAt = now;
 
     try {
-      const localVerStr = window.NP?.CONFIG?.APP_VERSION || 'V6.6';
+      const localVerStr = window.NP?.CONFIG?.APP_VERSION || 'V6.7';
       const localNum = normVerNum(localVerStr);
 
       // Cách 1: Kiểm tra tệp version.json trực tiếp từ máy chủ (không qua cache)
@@ -425,15 +426,18 @@
   // 1. DẢI TRẠNG THÁI & 3 NÚT TẮT NHANH DƯỚI HEADER (SUPER-APP RIBBON)
   // ===================================================================
   function ensureQuickStrip() {
-    const isTeacher = window.NP?.state?.session?.role === 'teacher';
+    const role = window.NP?.state?.session?.role || '';
+    const isTeacher = role === 'teacher';
+    const isStudent = role === 'student';
     const isLogin = !!document.querySelector('.login-page');
+    const inExamRoom = !!document.getElementById('exam-room-paper') || !!document.getElementById('btn-lobby-back') || !!document.getElementById('btn-rev-back');
     const topbar = document.querySelector('.app-layout > header.topbar');
     let strip = document.getElementById('v46-quick-strip');
 
     // Cập nhật chấm trạng thái mạng trên Logo
     updateLogoNetworkDot();
 
-    if (!isTeacher || isLogin || !topbar) {
+    if ((!isTeacher && !isStudent) || isLogin || !topbar || (isStudent && inExamRoom)) {
       if (strip) strip.remove();
       const fm = document.getElementById('v66-float-menu');
       if (fm) fm.remove();
@@ -441,11 +445,6 @@
     }
 
     const isOnline = navigator.onLine !== false && !window.NP?.state?.isOfflineMode;
-    const offCnt = window.NP?.OMR_CAM?.loadOfflineResults ? window.NP.OMR_CAM.loadOfflineResults(null).length : 0;
-    const rosterCnt = window.NP?.Roster?.getSummary?.()?.total_students || (window.NP?.state?.students?.length || 0);
-    const rosterStr = Number(rosterCnt || 0).toLocaleString('vi-VN');
-    const isAdmin = window.NP?.state?.session?.user?.teacher_role === 'super_admin';
-    const pendGv = Number(window.NP?.state?.pendingTeacherCount || 0);
 
     if (!strip) {
       strip = document.createElement('div');
@@ -454,50 +453,46 @@
       topbar.insertAdjacentElement('afterend', strip);
     }
 
-    const qsSig = `v66|${isOnline}|${offCnt}|${rosterCnt}|${isAdmin}|${pendGv}`;
-    if (strip.dataset.qsSig !== qsSig) {
-      strip.dataset.qsSig = qsSig;
-      strip.innerHTML = `
-        <div class="v46-qs-left">
-          <button type="button" class="v46-qs-chip v66-qs-menu" id="v46-qs-menu" title="Mở / Thu gọn danh mục" aria-label="Mở danh mục">${SVG.menu}</button>
-          <button type="button" class="v46-qs-chip v66-qs-net ${isOnline ? 'is-live' : 'is-off'}" id="v46-qs-net" title="${isOnline ? 'Đang trực tuyến (Có kết nối mạng)' : 'Đang ngoại tuyến (Offline — vẫn chấm OMR bình thường)'}">
-            <span class="v66-net-led"></span><span>${isOnline ? 'Trực tuyến' : 'Ngoại tuyến'}</span>
-          </button>
-          ${offCnt > 0 ? `<button type="button" class="v46-qs-chip is-warn" id="v46-qs-off" title="Đồng bộ bài chấm Offline lên máy chủ">Chờ (${offCnt})</button>` : ''}
-        </div>
-        <div class="v46-qs-right">
-          <button type="button" class="v46-qs-chip" id="v46-qs-roster" title="Đồng bộ &amp; mở Danh bạ toàn trường (${rosterStr} HS)">${SVG.refresh}<span><span class="v66-hide-xs">Đồng bộ </span>${rosterStr} HS</span></button>
-          ${isAdmin ? `<button type="button" class="v46-qs-chip ${pendGv > 0 ? 'is-warn' : ''}" id="v46-qs-gv" title="Phê duyệt giáo viên mới">Duyệt GV (${pendGv})</button>` : ''}
-        </div>
-      `;
+    if (isTeacher) {
+      const offCnt = window.NP?.OMR_CAM?.loadOfflineResults ? window.NP.OMR_CAM.loadOfflineResults(null).length : 0;
+      const rosterCnt = window.NP?.Roster?.getSummary?.()?.total_students || (window.NP?.state?.students?.length || 0);
+      const rosterStr = Number(rosterCnt || 0).toLocaleString('vi-VN');
+      const isAdmin = window.NP?.state?.session?.user?.teacher_role === 'super_admin';
+      const pendGv = Number(window.NP?.state?.pendingTeacherCount || 0);
 
-      const menuB = strip.querySelector('#v46-qs-menu');
-      if (menuB) menuB.onclick = () => { if (window.NP?.toggleTeacherSidebar) window.NP.toggleTeacherSidebar(); };
-
-      const netB = strip.querySelector('#v46-qs-net');
-      if (netB) {
-        netB.onclick = () => {
+      const qsSig = `v67t|${isOnline}|${offCnt}|${rosterCnt}|${isAdmin}|${pendGv}`;
+      if (strip.dataset.qsSig !== qsSig) {
+        strip.dataset.qsSig = qsSig;
+        strip.innerHTML = `
+          <div class="v46-qs-left">
+            <button type="button" class="v46-qs-chip v66-qs-menu" id="v46-qs-menu" title="Mở / Thu gọn danh mục" aria-label="Mở danh mục">${SVG.menu}</button>
+            <button type="button" class="v46-qs-chip v66-qs-net ${isOnline ? 'is-live' : 'is-off'}" id="v46-qs-net" title="${isOnline ? 'Đang trực tuyến (Có kết nối mạng)' : 'Đang ngoại tuyến (Offline — vẫn chấm OMR bình thường)'}">
+              <span class="v66-net-led"></span><span>${isOnline ? 'Trực tuyến' : 'Ngoại tuyến'}</span>
+            </button>
+            ${offCnt > 0 ? `<button type="button" class="v46-qs-chip is-warn" id="v46-qs-off" title="Đồng bộ bài chấm Offline lên máy chủ">Chờ (${offCnt})</button>` : ''}
+          </div>
+          <div class="v46-qs-right">
+            <button type="button" class="v46-qs-chip" id="v46-qs-roster" title="Đồng bộ &amp; mở Danh bạ toàn trường (${rosterStr} HS)">${SVG.refresh}<span><span class="v66-hide-xs">Đồng bộ </span>${rosterStr} HS</span></button>
+            ${isAdmin ? `<button type="button" class="v46-qs-chip ${pendGv > 0 ? 'is-warn' : ''}" id="v46-qs-gv" title="Phê duyệt giáo viên mới">Duyệt GV (${pendGv})</button>` : ''}
+          </div>
+        `;
+        const menuB = strip.querySelector('#v46-qs-menu');
+        if (menuB) menuB.onclick = () => { if (window.NP?.toggleActiveSidebar) window.NP.toggleActiveSidebar(); };
+        const netB = strip.querySelector('#v46-qs-net');
+        if (netB) netB.onclick = () => {
           const on = navigator.onLine !== false && !window.NP?.state?.isOfflineMode;
-          window.NP?.toast?.(
-            on ? 'Trực tuyến — Kết nối máy chủ đám mây ổn định.' : 'Ngoại tuyến (Offline) — Vẫn quét chấm OMR bình thường, khi có mạng sẽ tự đồng bộ.',
-            on ? 'success' : 'warn'
-          );
+          window.NP?.toast?.(on ? 'Trực tuyến — Kết nối máy chủ đám mây ổn định.' : 'Ngoại tuyến (Offline) — Vẫn quét chấm OMR bình thường, khi có mạng sẽ tự đồng bộ.', on ? 'success' : 'warn');
         };
-      }
-
-      const offB = strip.querySelector('#v46-qs-off');
-      if (offB) {
-        offB.onclick = async () => {
+        const offB = strip.querySelector('#v46-qs-off');
+        if (offB) offB.onclick = async () => {
           if (window.NP?.OMR_CAM?.syncOfflineResults) {
             const r = await window.NP.OMR_CAM.syncOfflineResults(null);
             window.NP?.toast?.(r.synced ? `Đã đồng bộ ${r.synced} bài Offline!` : 'Chưa thể đồng bộ, kiểm tra mạng.', r.synced ? 'success' : 'warn');
             ensureQuickStrip();
           }
         };
-      }
-      const rB = strip.querySelector('#v46-qs-roster');
-      if (rB) {
-        rB.onclick = () => {
+        const rB = strip.querySelector('#v46-qs-roster');
+        if (rB) rB.onclick = () => {
           if (window.NP?.Roster?.openSchoolRosterModal) {
             window.NP.Roster.openSchoolRosterModal(async () => {
               if (window.NP.reloadStudents) await window.NP.reloadStudents();
@@ -506,15 +501,54 @@
             });
           }
         };
+        const gvB = strip.querySelector('#v46-qs-gv');
+        if (gvB) gvB.onclick = () => { window.NP.state.teacherTab = 'admin'; window.NP.renderTeacherShell(); };
       }
-      const gvB = strip.querySelector('#v46-qs-gv');
-      if (gvB) gvB.onclick = () => { window.NP.state.teacherTab = 'admin'; window.NP.renderTeacherShell(); };
+    } else if (isStudent) {
+      const u = window.NP?.state?.session?.user || {};
+      const clsCode = u.class_code || '';
+      const stt = u.order_index ? ` · STT ${u.order_index}` : '';
+      const qsSig = `v67s|${isOnline}|${clsCode}|${stt}`;
+      if (strip.dataset.qsSig !== qsSig) {
+        strip.dataset.qsSig = qsSig;
+        strip.innerHTML = `
+          <div class="v46-qs-left">
+            <button type="button" class="v46-qs-chip v66-qs-menu" id="v46-qs-menu" title="Mở danh mục môn học" aria-label="Mở danh mục">${SVG.menu}</button>
+            <button type="button" class="v46-qs-chip v66-qs-net ${isOnline ? 'is-live' : 'is-off'}" id="v46-qs-net" title="${isOnline ? 'Đang trực tuyến' : 'Đang ngoại tuyến'}">
+              <span class="v66-net-led"></span><span>${isOnline ? 'Trực tuyến' : 'Ngoại tuyến'}</span>
+            </button>
+          </div>
+          <div class="v46-qs-right">
+            <span class="v46-qs-chip" style="cursor:default;">Lớp ${window.NP ? window.NP.esc(clsCode) : clsCode}${stt}</span>
+            <button type="button" class="v46-qs-chip" id="v46-qs-stu-ref" title="Tải lại bảng điểm &amp; đề thi mới nhất">${SVG.refresh}<span>Làm mới</span></button>
+          </div>
+        `;
+        const menuB = strip.querySelector('#v46-qs-menu');
+        if (menuB) menuB.onclick = () => { if (window.NP?.toggleActiveSidebar) window.NP.toggleActiveSidebar(); };
+        const netB = strip.querySelector('#v46-qs-net');
+        if (netB) netB.onclick = () => {
+          const on = navigator.onLine !== false && !window.NP?.state?.isOfflineMode;
+          window.NP?.toast?.(on ? 'Trực tuyến — Sẵn sàng xem điểm và vào phòng thi.' : 'Ngoại tuyến — Hãy kiểm tra Wi-Fi hoặc 4G.', on ? 'success' : 'warn');
+        };
+        const refB = strip.querySelector('#v46-qs-stu-ref');
+        if (refB) refB.onclick = async () => {
+          refB.disabled = true;
+          try {
+            await Promise.all([
+              window.NP?.reloadStudentExams ? window.NP.reloadStudentExams() : Promise.resolve(),
+              window.NP?.Modules?.studentHub?.loadData ? window.NP.Modules.studentHub.loadData(true) : Promise.resolve()
+            ]);
+            window.NP?.renderStudentShell?.();
+            window.NP?.toast?.('Đã cập nhật dữ liệu mới nhất!', 'success');
+          } finally { refB.disabled = false; }
+        };
+      }
     }
 
     ensureFloatingVirtualMenu();
   }
 
-  // Nút Menu 3 gạch ảo dưới Avatar bên phải (hiện ~2,4 giây khi vuốt nhẹ lên/xuống qua đầu trang)
+  // Nút Menu 3 gạch ảo dưới Avatar bên phải (hiện ~2,4 giây khi vuốt nhẹ lên/xuống qua đầu trang — cho cả GV & HS)
   let floatMenuTimer = null, floatMenuHover = false;
   function ensureFloatingVirtualMenu() {
     let btn = document.getElementById('v66-float-menu');
@@ -527,7 +561,8 @@
     btn.setAttribute('aria-label', 'Mở danh mục nhanh');
     btn.innerHTML = SVG.menu;
     btn.onclick = () => {
-      if (window.NP?.toggleTeacherSidebar) window.NP.toggleTeacherSidebar();
+      if (window.NP?.toggleActiveSidebar) window.NP.toggleActiveSidebar();
+      else if (window.NP?.toggleTeacherSidebar) window.NP.toggleTeacherSidebar();
       btn.classList.remove('is-visible');
     };
     btn.addEventListener('mouseenter', () => { floatMenuHover = true; clearTimeout(floatMenuTimer); });
@@ -547,10 +582,10 @@
   }
 
   function showFloatMenuOnSwipe() {
-    const isTeacher = window.NP?.state?.session?.role === 'teacher';
+    const role = window.NP?.state?.session?.role || '';
     const b = document.getElementById('v66-float-menu');
     if (!b) return;
-    if (!isTeacher || document.body.classList.contains('v4-modal-open') || document.body.classList.contains('v35-omr-fullscreen') || document.querySelector('#modal-root .modal-backdrop, .login-page, #exam-room-paper')) {
+    if ((role !== 'teacher' && role !== 'student') || document.body.classList.contains('v4-modal-open') || document.body.classList.contains('v35-omr-fullscreen') || document.querySelector('#modal-root .modal-backdrop, .login-page, #exam-room-paper, #btn-lobby-back, #btn-rev-back')) {
       b.classList.remove('is-visible');
       return;
     }
@@ -718,7 +753,7 @@
             <button type="button" class="v45-set-row" id="v45-s-prof"><span class="v45-set-ico">${SVG.settings}</span><span class="v45-set-txt"><strong>Hồ sơ, Google Drive &amp; Sheets</strong><span>Thông tin đầu đề &amp; đồng bộ điểm</span></span><span class="v45-set-arr">›</span></button>
             <button type="button" class="v45-set-row" id="v45-s-clean"><span class="v45-set-ico">${SVG.trash}</span><span class="v45-set-txt"><strong>Dọn dữ liệu &amp; Bộ nhớ tạm</strong><span>Giải phóng dung lượng máy</span></span><span class="v45-set-arr">›</span></button>` : ''}
           <button type="button" class="v45-set-row" id="v45-s-guide"><span class="v45-set-ico">${SVG.book}</span><span class="v45-set-txt"><strong>Hướng dẫn nhanh &amp; In phiếu</strong><span>Tóm tắt 3 bước thao tác</span></span><span class="v45-set-arr">›</span></button>
-          <button type="button" class="v45-set-row" id="v45-s-update" style="${UPD_STATE.available ? 'background:rgba(249,115,22,0.10);' : ''}"><span class="v45-set-ico" style="${UPD_STATE.available ? 'background:#F97316;color:#fff;' : ''}">${SVG.refresh}</span><span class="v45-set-txt"><strong>${UPD_STATE.available ? `Cập nhật ngay (${window.NP ? window.NP.esc(UPD_STATE.remoteVer) : 'Mới'})` : 'Kiểm tra cập nhật &amp; Cài App (V6.6)'}</strong><span>${UPD_STATE.available ? (window.NP ? window.NP.esc(UPD_STATE.notes) : 'Chạm để nâng cấp ngay trong 2 giây') : 'Kiểm tra bản mới / Thêm ra màn hình chính'}</span></span>${UPD_STATE.available ? '<span class="v48-set-upd-pill">Mới</span>' : ''}<span class="v45-set-arr">›</span></button>
+          <button type="button" class="v45-set-row" id="v45-s-update" style="${UPD_STATE.available ? 'background:rgba(249,115,22,0.10);' : ''}"><span class="v45-set-ico" style="${UPD_STATE.available ? 'background:#F97316;color:#fff;' : ''}">${SVG.refresh}</span><span class="v45-set-txt"><strong>${UPD_STATE.available ? `Cập nhật ngay (${window.NP ? window.NP.esc(UPD_STATE.remoteVer) : 'Mới'})` : 'Kiểm tra cập nhật &amp; Cài App (V6.7)'}</strong><span>${UPD_STATE.available ? (window.NP ? window.NP.esc(UPD_STATE.notes) : 'Chạm để nâng cấp ngay trong 2 giây') : 'Kiểm tra bản mới / Thêm ra màn hình chính'}</span></span>${UPD_STATE.available ? '<span class="v48-set-upd-pill">Mới</span>' : ''}<span class="v45-set-arr">›</span></button>
           <button type="button" class="v45-set-row" id="v45-s-info"><span class="v45-set-ico">${SVG.info}</span><span class="v45-set-txt"><strong>Thông tin Hệ thống &amp; Bản quyền</strong><span>Đặng Ngọc Phú • THPT Chu Văn An A</span></span><span class="v45-set-arr">›</span></button>
           <button type="button" class="v45-set-logout" id="v45-s-out">${SVG.logout}<span>Đăng xuất khỏi thiết bị</span></button>
         </div>
@@ -766,7 +801,7 @@
       const found = await checkForAppUpdate(true);
       if (found) applyAppUpdateNow();
       else {
-        window.NP?.toast?.('Bạn đang dùng phiên bản mới nhất (V6.6). Đang làm mới bộ đệm...', 'success');
+        window.NP?.toast?.('Bạn đang dùng phiên bản mới nhất (V6.7). Đang làm mới bộ đệm...', 'success');
         applyAppUpdateNow();
       }
     };
@@ -787,6 +822,25 @@
   }
 
   function buildDockConfig(mode) {
+    if (mode === 'student') {
+      return {
+        b2: { ico: SVG.fileText, label: 'Phòng thi', dtab: 'exams', title: 'Phòng thi trực tuyến', onClick: () => {
+          window.NP.state.studentPortalTab = 'exams';
+          window.NP.state.mobileSidebarOpen = false;
+          window.NP.renderStudentShell?.();
+          scrollToTopAll();
+        } },
+        center: { ico: SVG.qr, title: 'Nhập mã đề vào phòng thi nhanh', onClick: () => {
+          window.NP?.openStudentJoinCodeModal?.();
+        } },
+        b4: { ico: SVG.chart, label: 'Điểm số', dtab: 'progress', title: 'Bảng điểm & Biểu đồ tiến bộ', onClick: () => {
+          window.NP.state.studentPortalTab = 'progress';
+          window.NP.state.mobileSidebarOpen = false;
+          window.NP.renderStudentShell?.();
+          scrollToTopAll();
+        } }
+      };
+    }
     if (mode === 'omr') {
       return {
         b2: { ico: SVG.listCheck, label: 'Bài chấm', title: 'Xem danh sách bài đã chấm', onClick: () => window.NP?.Modules?.omr?.switchSubView?.('results') },
@@ -861,16 +915,19 @@
   }
 
   function ensureBottomDock() {
-    const isTeacher = window.NP?.state?.session?.role === 'teacher';
+    const role = window.NP?.state?.session?.role || '';
+    const isTeacher = role === 'teacher';
+    const isStudent = role === 'student';
     const isLogin = !!document.querySelector('.login-page');
-    const shouldShow = isTeacher && !isLogin;
+    const inExamSub = !!document.getElementById('exam-room-paper') || !!document.getElementById('btn-lobby-back') || !!document.getElementById('btn-rev-back');
+    const shouldShow = (isTeacher || (isStudent && !inExamSub)) && !isLogin;
     document.body.classList.toggle('v45-has-dock', shouldShow);
 
     let dock = document.getElementById('v45-bottom-dock');
     if (!shouldShow) { if (dock) dock.remove(); lastDockMode = ''; return; }
 
-    const curTab = window.NP?.state?.teacherTab || 'home';
-    const mode = getDockModeForTab(curTab);
+    const curTab = isTeacher ? (window.NP?.state?.teacherTab || 'home') : (window.NP?.state?.studentPortalTab || 'home');
+    const mode = isTeacher ? getDockModeForTab(curTab) : 'student';
 
     if (!dock) {
       dock = document.createElement('nav');
@@ -887,11 +944,19 @@
       document.body.appendChild(dock);
 
       dock.querySelector('#v45-dock-home').onclick = () => {
-        if (!window.NP?.renderTeacherShell) return;
-        window.NP.state.teacherTab = 'home';
-        window.NP.state.mobileSidebarOpen = false;
-        window.NP.renderTeacherShell();
-        scrollToTopAll();
+        const r = window.NP?.state?.session?.role;
+        if (r === 'teacher' && window.NP?.renderTeacherShell) {
+          window.NP.state.teacherTab = 'home';
+          window.NP.state.mobileSidebarOpen = false;
+          window.NP.renderTeacherShell();
+          scrollToTopAll();
+        } else if (r === 'student' && window.NP?.renderStudentShell) {
+          window.NP.state.studentPortalTab = 'home';
+          window.NP.state.studentActiveSubject = '';
+          window.NP.state.mobileSidebarOpen = false;
+          window.NP.renderStudentShell();
+          scrollToTopAll();
+        }
       };
       dock.querySelector('#v45-dock-settings').onclick = openSettingsModal;
       lastDockMode = '';
@@ -922,16 +987,19 @@
 
     dock.querySelectorAll('.v45-dock-btn').forEach((b) => {
       const dt = b.dataset.dtab;
-      b.classList.toggle('active', !!dt && dt === curTab);
+      const isAct = !!dt && (dt === curTab || (isStudent && dt === 'home' && curTab === 'subject'));
+      b.classList.toggle('active', isAct);
     });
+
+    const scanBtn = dock.querySelector('#v45-dock-scan');
+    if (scanBtn) {
+      const hasOpenStuExam = isStudent && (window.NP?.state?.studentExams || []).some((e) => e.time_state === 'open');
+      const shouldPulse = (isTeacher && curTab === 'omr' && !document.body.classList.contains('v35-omr-fullscreen')) || hasOpenStuExam;
+      scanBtn.classList.toggle('v66-cam-pulse', shouldPulse);
+    }
   }
 
-  window.addEventListener('np:tab-changed', () => { ensureBottomDock();     const scanBtn = dock.querySelector('#v45-dock-scan');
-    if (scanBtn) {
-      const inOmr = (curTab === 'omr') && !document.body.classList.contains('v35-omr-fullscreen');
-      scanBtn.classList.toggle('v66-cam-pulse', inOmr);
-    }
-  });
+  window.addEventListener('np:tab-changed', () => { ensureBottomDock(); ensureQuickStrip(); });
 
   // ===================================================================
   // 5. RÚT GỌN CÂU TỪ THỪA, TOPBAR, SIDEBAR, QUAY VỀ CỨNG/ẢO & IN SẠCH
@@ -978,7 +1046,7 @@
       return { role: 'teacher', tab, sub, key: `teacher:${tab}:${sub}` };
     }
     if (sess.role === 'student') {
-      const tab = window.NP?.state?.studentPortalTab || 'exams';
+      const tab = window.NP?.state?.studentPortalTab || 'home';
       const inLobby = !!document.getElementById('btn-lobby-back');
       const inRev = !!document.getElementById('btn-rev-back');
       const sub = inRev ? 'review' : (inLobby ? 'lobby' : 'main');
@@ -1041,7 +1109,7 @@
       return true;
     }
     if (target.role === 'student' && window.NP?.state?.session?.role === 'student') {
-      window.NP.state.studentPortalTab = target.tab || 'exams';
+      window.NP.state.studentPortalTab = target.tab || 'home';
       if (typeof window.NP.renderStudentShell === 'function') window.NP.renderStudentShell();
       scrollToTopInstant();
       return true;
@@ -1074,6 +1142,11 @@
 
     if (window.NP?.state?.session?.role === 'teacher' && window.NP.state.teacherTab !== 'home') {
       applyRouteTarget({ role: 'teacher', tab: 'home', sub: '', key: 'teacher:home:' });
+      return;
+    }
+    if (window.NP?.state?.session?.role === 'student' && window.NP.state.studentPortalTab !== 'home') {
+      window.NP.state.studentActiveSubject = '';
+      applyRouteTarget({ role: 'student', tab: 'home', sub: 'main', key: 'student:home:main' });
       return;
     }
     scrollToTopInstant();
@@ -1164,7 +1237,7 @@
     });
     const nativeTopBack = document.getElementById('btn-omr-nav-back') || document.getElementById('btn-back-exam-list');
     if (nativeTopBack) nativeTopBack.style.display = 'none';
-    const isHomePage = window.NP?.state?.session?.role === 'teacher' && window.NP?.state?.teacherTab === 'home';
+    const isHomePage = (window.NP?.state?.session?.role === 'teacher' && window.NP?.state?.teacherTab === 'home') || (window.NP?.state?.session?.role === 'student' && (window.NP?.state?.studentPortalTab || 'home') === 'home');
     const hdr = main.querySelector('.page-header');
     if (hdr && !isHomePage && !hdr.querySelector('.v4-top-back-btn')) {
       let tr = hdr.querySelector('.toolbar-right');
@@ -1261,7 +1334,7 @@
     }
     const saveBtn = findActiveSaveButton();
     const curTop = getActiveScrollTop();
-    const isHome = window.NP?.state?.session?.role === 'teacher' && window.NP?.state?.teacherTab === 'home';
+    const isHome = (window.NP?.state?.session?.role === 'teacher' && window.NP?.state?.teacherTab === 'home') || (window.NP?.state?.session?.role === 'student' && (window.NP?.state?.studentPortalTab || 'home') === 'home');
 
     const showTop = curTop > 220;
     const showSave = !!saveBtn;
@@ -1383,7 +1456,7 @@
       ft.id = 'v47-inline-copyright';
       ft.className = 'v47-inline-copyright v57-cp-footer no-print';
       const c = window.NP?.CONFIG?.COPYRIGHT || { owner: 'Đặng Ngọc Phú', year: '2026' };
-      const ver = window.NP?.CONFIG?.APP_VERSION || 'V6.6';
+      const ver = window.NP?.CONFIG?.APP_VERSION || 'V6.7';
       const ownerEsc = window.NP ? window.NP.esc(c.owner) : c.owner;
       ft.innerHTML = `
         <div class="v57-cp-l1">Ngọc Phú Physics Pro ${window.NP ? window.NP.esc(ver) : ver} • Hệ thống khảo thí &amp; chấm phiếu OMR • <span class="v57-cp-nowrap">THPT Chu Văn An A</span></div>
@@ -1444,7 +1517,7 @@
     obs.observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
   }
 
-  window.NP_V35 = { __loaded: true, version: 'V6.6', applyAll, scrollToTopInstant, goBackSmart, openSettingsModal, openThemePickerOverlay, printHtmlClean, syncThemeUi: applyTheme, syncCustomDockHtml() {} };
+  window.NP_V35 = { __loaded: true, version: 'V6.7', applyAll, scrollToTopInstant, goBackSmart, openSettingsModal, openThemePickerOverlay, printHtmlClean, syncThemeUi: applyTheme, syncCustomDockHtml() {} };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();

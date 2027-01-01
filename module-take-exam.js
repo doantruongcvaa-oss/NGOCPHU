@@ -301,10 +301,10 @@
       <div class="app-layout">
         <header class="topbar no-print">
           <div class="topbar-left">
-            <button class="btn btn-outline btn-sm" id="btn-lobby-back">${NP.icon('arrowLeft', 'ico-sm')} <span class="hide-on-mobile">Quay lại</span></button>
+            <div class="topbar-logo">${NP.icon('logo')}</div>
             <div class="topbar-brand-text">
-              <div class="topbar-title">${NP.esc(ex.title)}</div>
-              <div class="topbar-subtitle">${NP.esc(ex.subject)} • Khối ${ex.grade} • Mã: ${NP.esc(ex.short_code)}</div>
+              <div class="topbar-title brand-wordmark">${NP.CONFIG.APP_NAME}</div>
+              <div class="topbar-subtitle">Phòng chờ thi · ${NP.esc(ex.subject)} · Mã ${NP.esc(ex.short_code)}</div>
             </div>
           </div>
           <div class="topbar-right">
@@ -318,10 +318,13 @@
         <main class="main-content" style="max-width:860px;">
           <div class="card" style="overflow:hidden;">
             <div class="card-header" style="background:var(--bg-soft-light); flex-direction:column; align-items:stretch; gap:10px;">
-              <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
-                ${statusBadge}
+              <div style="display:flex; align-items:flex-start; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center; flex:1; min-width:180px;">
+                  ${statusBadge}
                 <span class="badge badge-teal">${NP.esc(ex.purpose || 'Kiểm tra')}</span>
                 ${examMode === 'one_by_one_locked' ? `<span class="badge badge-warm">Chế độ 1 câu / màn hình (1 chiều)</span>` : ''}
+                </div>
+                <button class="btn btn-outline btn-sm" id="btn-lobby-back" style="flex-shrink:0; white-space:nowrap;">${NP.icon('arrowLeft', 'ico-sm')} Quay lại</button>
               </div>
               <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:10px;">
                 <h1 style="font-size:20px; font-weight:900; line-height:1.3; min-width:0; flex:1;">${NP.esc(ex.title)}</h1>
@@ -1329,19 +1332,35 @@
             </div>`;
         }).join('');
 
+    const _ru = NP.state.session?.user || {};
     app.innerHTML = `
       <div class="app-layout">
         <header class="topbar no-print">
           <div class="topbar-left">
-            <button class="btn btn-outline btn-sm" id="btn-rev-back">${NP.icon('arrowLeft', 'ico-sm')} <span class="hide-on-mobile">Quay lại</span></button>
-            <div class="topbar-brand-text"><div class="topbar-title">Xem lại: ${NP.esc(data.exam_title)}</div><div class="topbar-subtitle">Nộp lúc ${NP.fmtDateTime(data.submitted_at)}</div></div>
+            <div class="topbar-logo">${NP.icon('logo')}</div>
+            <div class="topbar-brand-text">
+              <div class="topbar-title brand-wordmark">${NP.CONFIG.APP_NAME}</div>
+              <div class="topbar-subtitle">Xem lại bài làm · Lớp ${NP.esc(_ru.class_code || '')}</div>
+            </div>
           </div>
           <div class="topbar-right">
-            ${data.can_view_score && data.total_score !== null ? `<span class="badge badge-teal" style="font-size:13.5px;"><strong>${data.total_score}/10</strong></span>` : ''}
-            ${data.can_view_answers ? `<button class="btn btn-soft btn-sm" id="btn-rev-pdf">${NP.icon('printer', 'ico-sm')} <span class="hide-on-mobile">Lưu PDF</span></button>` : ''}
+            <div class="user-pill">
+              <div class="user-avatar">${NP.initials(_ru.full_name || 'HS')}</div>
+              <div class="user-meta"><strong>${NP.esc(_ru.full_name || 'Học sinh')}</strong><span>${NP.esc(_ru.class_code || '')}</span></div>
+            </div>
           </div>
         </header>
         <main class="main-content" style="max-width:940px;">
+          <div class="v67-sw-head" style="margin-bottom:10px;">
+            <div style="min-width:0; flex:1;">
+              <div class="v67-sw-title" style="font-size:15px;">${NP.esc(data.exam_title)}</div>
+              <div class="v67-sw-sub">Nộp lúc ${NP.fmtDateTime(data.submitted_at)}${data.can_view_score && data.total_score !== null ? ` · Điểm: <strong style="color:var(--primary-hover);">${data.total_score}/10</strong>` : ''}</div>
+            </div>
+            <div style="display:flex; gap:6px; align-items:center; flex-shrink:0;">
+              ${data.can_view_answers ? `<button class="btn btn-soft btn-sm" id="btn-rev-pdf">${NP.icon('printer', 'ico-sm')} Lưu PDF</button>` : ''}
+              <button class="btn btn-outline btn-sm" id="btn-rev-back">${NP.icon('arrowLeft', 'ico-sm')} Quay lại</button>
+            </div>
+          </div>
           ${data.teacher_comment ? `<div class="info-banner teal">${NP.icon('edit', 'ico-sm')}<div><strong>Nhận xét của giáo viên:</strong> ${NP.esc(data.teacher_comment)}</div></div>` : ''}
           <div class="exam-paper" id="review-paper">${itemsHtml}</div>
         </main>

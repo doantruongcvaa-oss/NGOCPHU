@@ -2311,3 +2311,331 @@ body.v35-omr-fullscreen .v66-float-menu {
 .v45-dock-cam.v66-cam-pulse {
   animation: v66DockSonar 2.1s cubic-bezier(0.24, 0, 0.38, 1) infinite !important;
 }
+
+
+/* =====================================================================
+   NGỌC PHÚ PHYSICS V6.7 PRO — CỔNG HỌC SINH LƯỚI MÔN HỌC & KHÔNG GIAN MÔN
+   ===================================================================== */
+
+.v67-pw-warn {
+  margin-bottom: 10px !important;
+  padding: 8px 12px !important;
+  font-size: 12px !important;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.v67-live-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.13), rgba(7, 164, 181, 0.09));
+  border: 1.5px solid rgba(16, 185, 129, 0.42);
+}
+.v67-live-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #10B981;
+  box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.24);
+  flex-shrink: 0;
+}
+
+.v67-sec-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+.v67-sec-title {
+  font-size: 11.8px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: var(--text-sub);
+  text-transform: uppercase;
+}
+.v67-layout-toggle {
+  display: inline-flex;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px;
+  gap: 2px;
+}
+.v67-lt-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 11.2px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.v67-lt-btn.active {
+  background: var(--primary);
+  color: #FFFFFF;
+}
+
+/* Lưới Môn học (2 cột Mobile / 3 cột Tablet & PC) */
+.v67-subj-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (min-width: 720px) {
+  .v67-subj-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+}
+.v67-subj-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  padding: 12px;
+  border-radius: 15px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04);
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.v67-subj-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 3.5px;
+  background: var(--subj-color, var(--primary));
+}
+.v67-subj-card:hover {
+  border-color: var(--subj-color, var(--primary));
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.09);
+  transform: translateY(-2px);
+}
+.v67-subj-card:active { transform: scale(0.98); }
+
+.v67-subj-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 9px;
+}
+.v67-subj-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: #FFFFFF;
+  font-size: 12.5px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.14);
+}
+.v67-subj-ico.sm { width: 32px; height: 32px; font-size: 11.5px; }
+.v67-subj-avg {
+  font-size: 15px;
+  font-weight: 900;
+  color: var(--text-main);
+  background: var(--bg-main);
+  border: 1px solid var(--border);
+  padding: 2px 8px;
+  border-radius: 999px;
+  line-height: 1.3;
+}
+.v67-subj-avg span { font-size: 10.5px; font-weight: 700; color: var(--text-muted); }
+.v67-subj-avg.is-empty { color: var(--text-muted); font-size: 13px; }
+.v67-subj-name {
+  font-size: 14.2px;
+  font-weight: 800;
+  color: var(--text-main);
+  line-height: 1.25;
+  margin-bottom: 2px;
+}
+.v67-subj-gv {
+  font-size: 11.5px;
+  color: var(--text-sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 8px;
+}
+.v67-subj-foot {
+  margin-top: auto;
+  padding-top: 7px;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.2px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.v67-subj-arr { font-size: 16px; font-weight: 900; color: var(--primary); line-height: 1; }
+
+/* Dạng danh sách gọn */
+.v67-subj-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.v67-subj-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.v67-subj-row:hover { border-color: var(--primary); background: var(--bg-soft-light); }
+
+/* Sidebar chấm môn học */
+.v67-sb-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: #FFFFFF;
+  font-size: 9.5px;
+  font-weight: 900;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.v67-sb-cnt {
+  margin-left: auto;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--text-muted);
+  background: var(--bg-main);
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+/* Không gian Chi tiết Môn học */
+.v67-sw-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  margin-bottom: 10px;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
+}
+.v67-sw-title {
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--text-main);
+  line-height: 1.25;
+}
+.v67-sw-sub {
+  font-size: 12px;
+  color: var(--text-sub);
+  margin-top: 2px;
+}
+.v67-sw-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 11px;
+  background: var(--surface);
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+.v67-sw-tab {
+  border: none;
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 12px;
+  font-weight: 800;
+  padding: 7px 4px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.v67-sw-tab.active {
+  background: var(--grad-btn);
+  color: #FFFFFF;
+  box-shadow: 0 3px 10px rgba(7, 164, 181, 0.25);
+}
+
+.v67-tier-group { margin-bottom: 12px; }
+.v67-tier-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--primary-hover);
+  padding: 0 2px 6px;
+}
+
+/* Công cụ Tính Điểm Mục Tiêu Thông tư 22 */
+.v67-calc-box {
+  background: var(--surface);
+  border: 1.5px solid rgba(7, 164, 181, 0.35);
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+.v67-calc-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 9px;
+}
+.v67-calc-title { font-size: 13.8px; font-weight: 800; color: var(--text-main); }
+.v67-calc-sub { font-size: 11.2px; color: var(--text-muted); margin-top: 2px; }
+.v67-calc-presets {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 9px;
+}
+.v67-calc-pill {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-main);
+  color: var(--text-main);
+  font-size: 11.8px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.v67-calc-pill.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #FFFFFF;
+}
+.v67-calc-msg {
+  font-size: 12.8px;
+  line-height: 1.5;
+  color: var(--text-main);
+  background: var(--bg-main);
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px dashed var(--border-strong);
+}
+
+[data-theme="cyber"] .v67-live-banner {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(52, 211, 153, 0.45);
+}
+[data-theme="cyber"] .v67-live-banner div { color: #A7F3D0 !important; }

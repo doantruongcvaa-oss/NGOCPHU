@@ -1,6 +1,6 @@
 {
-  "version": "V6.6",
-  "build": 660,
+  "version": "V6.7",
+  "build": 670,
   "released_at": "2026-12-31",
-  "notes": "V6.6 Pro: (1) Đưa Menu ☰ xuống thanh tiện ích trái + trạng thái Trực tuyến/Ngoại tuyến + Nút Menu ảo dưới Avatar ăn theo 6 chủ đề khi vuốt lên/xuống; (2) Thẻ chào chuẩn Nghị định 30/2020/NĐ-CP gọn 2 dòng không rớt Quản trị viên; (3) Đăng ký GV chọn môn sổ xuống 17 môn + mật khẩu 6–12 ký tự mọi loại + thanh độ mạnh 5 mức + xác nhận đổi màu viền; (4) OMR mặc định Chia đều 0,25đ/ý + Tạo nhanh dải mã đề Từ–Đến + Thư viện gợi ý tên kỳ chấm thông minh + Tinh gọn tab Kỳ chấm & Camera kèm hiệu ứng dẫn đường"
+  "notes": "V6.7 Pro — Cổng Học sinh Toàn diện Đa Môn: (1) Vá triệt để lỗi SQL r.created_at để 1.045 HS xem tức thì điểm & ảnh phiếu chấm OMR cuối HKI; (2) Đồng bộ 100% khung điều hướng V6.6 (Topbar sạch, Thanh tiện ích ☰ + Trực tuyến/Ngoại tuyến, Nút ☰ ảo 6 chủ đề, Sidebar danh sách môn, Bottom Dock 5 nút & dời nút Quay lại khỏi Topbar); (3) Bỏ bước chọn giáo viên lúc đăng nhập; (4) Màn hình chính Lưới Môn học (Grid/List) + Không gian từng môn phân nhóm Thông tư 22 & Tính điểm mục tiêu"
 }
