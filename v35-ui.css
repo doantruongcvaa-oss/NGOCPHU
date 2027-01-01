@@ -3151,3 +3151,211 @@ body.v35-omr-fullscreen .v66-float-menu {
   animation-name: none;
   box-shadow: 0 10px 30px rgba(234, 88, 12, 0.28), 0 0 0 1.5px rgba(251, 146, 60, 0.55);
 }
+
+
+/* =====================================================================
+   NGỌC PHÚ PHYSICS V7.1 PRO — KHẢO THÍ, SƠ ĐỒ PHÒNG THI SVG & TKB NGÀY MAI
+   ===================================================================== */
+
+/* Admin Console 7 tab responsive */
+@media (min-width: 960px) {
+  .v68-adm-tabs.v69-cols-6 { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+}
+
+/* Inline Upload Dropzone gọn đẹp ngay trong trang */
+.v71-dz-compact {
+  padding: 14px 12px !important;
+}
+.v71-dz-compact .v65-dz-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+}
+
+/* TKB chống nhầm bài — Hiệu ứng phát sáng NGÀY MAI sau 17h00 */
+@keyframes v71TmrPulse {
+  0%, 100% { box-shadow: 0 0 0 1.5px rgba(245, 158, 11, 0.45), 0 6px 18px rgba(245, 158, 11, 0.14); }
+  50%      { box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.80), 0 10px 26px rgba(245, 158, 11, 0.28); }
+}
+.v71-tmr-glow {
+  border: 2px solid #F59E0B !important;
+  animation: v71TmrPulse 2.4s ease-in-out infinite !important;
+}
+.v69-day-btn { height: 46px !important; }
+.v69-day-btn.v71-day-tmr:not(.active) {
+  border-color: #F59E0B !important;
+  background: rgba(245, 158, 11, 0.12) !important;
+  color: #B45309 !important;
+}
+.v71-th-today { background: rgba(7, 164, 181, 0.11) !important; color: var(--primary-hover) !important; }
+.v71-th-tmr   { background: rgba(245, 158, 11, 0.16) !important; color: #B45309 !important; }
+.v71-col-tmr  { background: rgba(245, 158, 11, 0.09) !important; box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.35); }
+.v71-sticky-col {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background: var(--surface) !important;
+  box-shadow: 2px 0 6px rgba(15, 23, 42, 0.06);
+}
+.v71-tt-chip {
+  padding: 4px 5px;
+  border-radius: 7px;
+  background: var(--surface);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
+}
+
+/* Sơ đồ Phòng thi Tương tác SVG Chu Văn An A */
+.v71-map-wrap { display: flex; flex-direction: column; gap: 10px; }
+.v71-map-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.v71-zoom-grp { display: inline-flex; gap: 4px; align-items: center; }
+.v71-room-callout {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(245, 158, 11, 0.10);
+  border: 1.5px solid rgba(245, 158, 11, 0.50);
+}
+.v71-map-canvas {
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: auto;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: #FFFFFF;
+  -webkit-overflow-scrolling: touch;
+}
+.v71-svg-room:hover rect { filter: brightness(0.95); }
+.v71-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: center;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-sub);
+}
+.v71-map-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.v71-map-legend i { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
+
+/* Cảnh báo sáng rực Lịch Coi Kiểm Tra Tối nay / Ngày mai (chống nhầm lịch coi & lịch dạy!) */
+@keyframes v71ProctorGlow {
+  0%, 100% { box-shadow: 0 8px 24px rgba(234, 88, 12, 0.28), 0 0 0 2px rgba(251, 146, 60, 0.55); }
+  50%      { box-shadow: 0 12px 34px rgba(220, 38, 38, 0.42), 0 0 0 3px rgba(254, 240, 138, 0.85); }
+}
+.v71-proctor-alert {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  background: linear-gradient(135deg, #DC2626 0%, #EA580C 55%, #D97706 100%);
+  color: #FFFFFF;
+  animation: v71ProctorGlow 2.4s ease-in-out infinite;
+}
+.v71-pa-beam {
+  position: absolute;
+  top: -20%; left: 0; width: 32%; height: 145%;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.42), transparent);
+  pointer-events: none;
+  animation: v70CdBeamSweep 3.4s ease-in-out infinite;
+}
+.v71-pa-head {
+  position: relative; z-index: 2;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.v71-pa-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11px; font-weight: 900; letter-spacing: 0.04em;
+  padding: 3px 9px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22); border: 1px solid rgba(255, 255, 255, 0.45);
+}
+.v71-pa-list { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 7px; }
+.v71-pa-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 8px 10px; border-radius: 11px;
+  background: rgba(15, 23, 42, 0.22); border: 1px solid rgba(255, 255, 255, 0.26);
+}
+.v71-pa-mapbtn {
+  background: #FFFFFF !important; color: #B45309 !important; border: none !important;
+  font-weight: 900 !important; white-space: nowrap;
+}
+
+/* Mốc thời gian quan trọng của Giáo viên */
+.v71-ms-row, .v71-proctor-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px; border-radius: 11px;
+  background: var(--bg-main); border: 1px solid var(--border);
+}
+.v71-ms-row.is-soon, .v71-proctor-row.is-tmr {
+  border-color: #F59E0B;
+  background: rgba(245, 158, 11, 0.08);
+}
+.v71-proctor-row.is-today {
+  border-color: #EF4444;
+  background: rgba(239, 68, 68, 0.08);
+}
+.v71-ms-datebox {
+  min-width: 62px; text-align: center; padding: 5px 7px;
+  border-radius: 9px; background: var(--surface); border: 1px solid var(--border-strong);
+  display: flex; flex-direction: column; line-height: 1.15; flex-shrink: 0;
+}
+.v71-ms-datebox strong { font-size: 13px; font-weight: 900; color: var(--primary-hover); }
+.v71-ms-datebox span { font-size: 9.8px; font-weight: 700; color: var(--text-muted); margin-top: 2px; }
+
+/* Thẻ Căn cước Học sinh & Hồ sơ Công tác Giáo viên */
+.v71-id-card {
+  border-radius: 18px;
+  padding: 15px 16px;
+  margin-bottom: 12px;
+  background: var(--grad-brand);
+  color: #FFFFFF;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.16);
+}
+.v71-id-top { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.v71-id-ava {
+  width: 52px; height: 52px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22); border: 2px solid rgba(255, 255, 255, 0.65);
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 18px; font-weight: 900; flex-shrink: 0;
+}
+.v71-id-codes { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+.v71-id-cbox {
+  padding: 8px 11px; border-radius: 11px;
+  background: rgba(15, 23, 42, 0.24); border: 1px solid rgba(255, 255, 255, 0.25);
+}
+.v71-id-cbox span { font-size: 9.8px; font-weight: 800; letter-spacing: 0.05em; opacity: 0.85; display: block; margin-bottom: 3px; }
+.v71-id-cbox strong { font-size: 17px; font-weight: 900; letter-spacing: 0.06em; color: #FFFFFF; }
+.v71-id-cbox.is-sbd { background: rgba(253, 224, 71, 0.18); border-color: rgba(253, 224, 71, 0.55); }
+.v71-id-cbox.is-sbd strong { color: #FEF08A; }
+.v71-copy-mini {
+  width: 28px; height: 28px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.35);
+  background: rgba(255,255,255,0.16); color: #FFFFFF; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.v71-id-room {
+  margin-top: 9px; padding: 7px 11px; border-radius: 10px;
+  background: rgba(255, 255, 255, 0.18); font-size: 12.5px;
+}
+.v71-gv-classes { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.v71-cls-pill {
+  padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 800;
+  background: rgba(255, 255, 255, 0.22); border: 1px solid rgba(255, 255, 255, 0.35);
+}
+.v71-gv-cd-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.v71-gv-cd {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 9px 12px; border-radius: 12px; background: var(--surface); border: 1.5px solid rgba(7, 164, 181, 0.35);
+}
+.v71-gv-cddays { text-align: center; padding: 3px 10px; border-radius: 9px; background: var(--bg-soft-light); color: var(--primary-hover); line-height: 1.1; }
+.v71-gv-cddays strong { font-size: 18px; font-weight: 900; display: block; }
+.v71-gv-cddays span { font-size: 9.5px; font-weight: 800; }
+
+.v71-sch-today td { background: rgba(239, 68, 68, 0.08) !important; }
+.v71-sch-tmr td   { background: rgba(245, 158, 11, 0.10) !important; }

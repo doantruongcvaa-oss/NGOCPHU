@@ -227,6 +227,11 @@
             if (added > 0 && (state.teacherTab === 'home' || state.teacherTab === 'students')) renderTeacherShell();
           }).catch(() => {});
         }
+        if (NP.ExamOps?.loadHub) {
+          NP.ExamOps.loadHub(true).then(() => {
+            if (state.teacherTab === 'home') renderTeacherHome(document.getElementById('teacher-main'));
+          }).catch(() => {});
+        }
       }
     } else {
       NP.setGhostFooterActions('');
@@ -235,7 +240,8 @@
       await Promise.all([
         loadStudentExams(),
         NP.Ecosystem?.loadBootstrap ? NP.Ecosystem.loadBootstrap(true).catch(() => null) : Promise.resolve(),
-        NP.TkbConduct?.loadTimetable ? NP.TkbConduct.loadTimetable(null, true).catch(() => null) : Promise.resolve()
+        NP.TkbConduct?.loadTimetable ? NP.TkbConduct.loadTimetable(null, true).catch(() => null) : Promise.resolve(),
+        NP.ExamOps?.loadHub ? NP.ExamOps.loadHub(true).catch(() => null) : Promise.resolve()
       ]);
       renderStudentShell();
       // Làm mới hồ sơ điểm số (SWR — không chặn mở trang, xong tự cập nhật Lưới môn & Sidebar!)
@@ -581,7 +587,7 @@
 
   async function handleLogout() {
     try { if (state.session?.token) await NP.rpc('rpc_logout', { p_token: state.session.token }); } catch (e) {}
-    if (NP.Modules?.studentHub?.clearCache) NP.Modules.studentHub.clearCache(); if (NP.Ecosystem?.clearCache) NP.Ecosystem.clearCache(); if (NP.TkbConduct?.clearCache) NP.TkbConduct.clearCache(); NP.setSession(null); state.session = null; state.studentPortalTab = 'home'; state.studentActiveSubject = ''; NP.toast('Đã đăng xuất an toàn.', 'info'); renderLogin();
+    if (NP.Modules?.studentHub?.clearCache) NP.Modules.studentHub.clearCache(); if (NP.Ecosystem?.clearCache) NP.Ecosystem.clearCache(); if (NP.TkbConduct?.clearCache) NP.TkbConduct.clearCache(); if (NP.ExamOps?.clearCache) NP.ExamOps.clearCache(); NP.setSession(null); state.session = null; state.studentPortalTab = 'home'; state.studentActiveSubject = ''; NP.toast('Đã đăng xuất an toàn.', 'info'); renderLogin();
   }
   NP.logout = handleLogout;
 
@@ -596,7 +602,7 @@
     NP.setSession(null);
     if (NP.Modules?.studentHub?.clearCache) NP.Modules.studentHub.clearCache();
     if (NP.Ecosystem?.clearCache) NP.Ecosystem.clearCache();
-    if (NP.TkbConduct?.clearCache) NP.TkbConduct.clearCache();
+    if (NP.TkbConduct?.clearCache) NP.TkbConduct.clearCache(); if (NP.ExamOps?.clearCache) NP.ExamOps.clearCache();
     try {
       NP.openModal({
         title: 'Phiên làm việc đã hết hạn',
@@ -654,7 +660,7 @@
     try {
       const tasks = [loadTeacherStudentsData().catch(() => {})];
       if (state.session.user?.teacher_role === 'super_admin') tasks.push(loadAdminPendingBadge().catch(() => {}));
-      if (NP.Ecosystem?.loadBootstrap) tasks.push(NP.Ecosystem.loadBootstrap(true).catch(() => {}));
+      if (NP.Ecosystem?.loadBootstrap) tasks.push(NP.Ecosystem.loadBootstrap(true).catch(() => {})); if (NP.ExamOps?.loadHub) tasks.push(NP.ExamOps.loadHub(true).catch(() => {}));
       await Promise.all(tasks);
       renderTeacherShell(true);
       NP.toast('Đã làm mới dữ liệu trang hiện tại!', 'success');
@@ -766,6 +772,7 @@
     else if (state.teacherTab === 'monitor') NP.Modules.monitor?.render ? NP.Modules.monitor.render(main) : renderPending(main, 'chart', 'Giám thị & Bảng điểm', 'Chưa tải được module-monitor.js.');
     else if (state.teacherTab === 'feedback') NP.Ecosystem?.renderTeacherFeedbackInbox ? NP.Ecosystem.renderTeacherFeedbackInbox(main) : renderPending(main, 'bell', 'Phản hồi điểm HS', 'Đang tải module-pccm-ecosystem.js...');
     else if (state.teacherTab === 'schedule') NP.TkbConduct?.renderTeacherScheduleView ? NP.TkbConduct.renderTeacherScheduleView(main) : renderPending(main, 'calendar', 'Lịch giảng dạy', 'Đang tải module-timetable-conduct.js...');
+    else if (state.teacherTab === 'teacher_info') NP.ExamOps?.renderTeacherInfoHub ? NP.ExamOps.renderTeacherInfoHub(main) : renderPending(main, 'user', 'Thông tin Giáo viên', 'Đang tải module-exam-ops.js...');
     else if (state.teacherTab === 'admin' && isAdmin) {
       if (NP.Ecosystem?.renderAdminConsole) NP.Ecosystem.renderAdminConsole(main, renderAdminTeachersView);
       else renderAdminTeachersView(main);
@@ -815,6 +822,7 @@
           <aside class="sidebar no-print ${state.sidebarCollapsed ? 'collapsed' : ''} ${state.mobileSidebarOpen ? 'open' : ''}" id="teacher-sidebar">
             <div class="nav-section-label">Nghiệp vụ chính</div>
             <button class="nav-item ${state.teacherTab === 'home' ? 'active' : ''}" data-tab="home" title="Trang chủ">${NP.icon('home')} <span class="nav-label">Trang chủ</span></button>
+            <button class="nav-item ${state.teacherTab === 'teacher_info' ? 'active' : ''}" data-tab="teacher_info" title="Hồ sơ GV, Lớp dạy, Lịch coi thi, Mốc &amp; Sơ đồ">${NP.icon('user')} <span class="nav-label">Thông tin GV</span></button>
             <button class="nav-item ${state.teacherTab === 'students' ? 'active' : ''}" data-tab="students" title="Quản lý học sinh">${NP.icon('users')} <span class="nav-label">Quản lý học sinh</span></button>
             <button class="nav-item ${state.teacherTab === 'exams' ? 'active' : ''}" data-tab="exams" title="Kiểm tra trực tuyến">${NP.icon('fileText')} <span class="nav-label">Kiểm tra trực tuyến</span></button>
             <button class="nav-item ${state.teacherTab === 'shuffler' ? 'active' : ''}" data-tab="shuffler" title="Đảo đề trực tuyến & Phiếu CV 1239">${NP.icon('shuffle')} <span class="nav-label">Đảo đề trực tuyến</span></button>
@@ -1238,6 +1246,8 @@
           </div>
           <div class="v53-home-meta">${NP.esc(NP.formatSchoolDisplay(u.school_name || NP.CONFIG.SCHOOL_NAME))} · Môn <strong>${NP.esc(u.subject_specialty || 'Vật lí')}</strong></div>
         </div>
+        ${NP.ExamOps?.buildTeacherProctorAlertHtml ? NP.ExamOps.buildTeacherProctorAlertHtml() : ''}
+        ${NP.ExamOps?.buildTeacherMilestonesWidgetHtml ? NP.ExamOps.buildTeacherMilestonesWidgetHtml(3) : ''}
 
         ${(state.isOfflineMode || navigator.onLine === false) ? `
           <div class="info-banner warm" style="margin-bottom:0; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
@@ -1378,6 +1388,7 @@
         </div>
       </div>`;
 
+    if (NP.ExamOps?.bindProctorMapJumpButtons) NP.ExamOps.bindProctorMapJumpButtons(container);
     const syncCard = document.getElementById('v53-home-sync-card');
     const triggerRoster = () => {
       if (NP.Roster && typeof NP.Roster.openSchoolRosterModal === 'function') {
@@ -2793,6 +2804,9 @@
             <button class="nav-item ${tab === 'home' ? 'active' : ''}" data-snav="home" title="Trang chủ &amp; Lưới môn học">
               ${NP.icon('home')} <span class="nav-text">Trang chủ</span>
             </button>
+            <button class="nav-item ${tab === 'student_info' ? 'active' : ''}" data-snav="student_info" title="SBD, Mã vnEdu, Lịch kiểm tra &amp; Sơ đồ phòng thi">
+              ${NP.icon('user')} <span class="nav-text">Thông tin HS</span>
+            </button>
             <button class="nav-item ${tab === 'exams' ? 'active' : ''}" data-snav="exams" title="Phòng thi trực tuyến">
               ${NP.icon('fileText')} <span class="nav-text">Phòng thi trực tuyến</span>
               ${openExamCount ? `<span class="badge badge-success" style="margin-left:auto; font-size:10px; padding:1px 6px;">${openExamCount}</span>` : ''}
@@ -2840,7 +2854,7 @@
               </div>` : ''}
 
             ${tab === 'home' ? `
-              <div class="v53-home-head" style="margin-bottom:12px;">
+              <div class="v53-home-head" id="v71-stu-welcome-card" role="button" tabindex="0" title="Bấm xem Thẻ Học sinh (SBD, Mã vnEdu, Lịch thi &amp; Sơ đồ phòng)" style="margin-bottom:12px; cursor:pointer;">
                 <div class="v66-home-top">
                   <div class="v53-home-hello">Xin chào, <strong>${NP.esc(u.full_name || 'Học sinh')}</strong></div>
                   <span class="badge badge-teal v66-role-badge">Lớp ${NP.esc(u.class_code || '—')}${u.order_index ? ` · STT ${u.order_index}` : ''}</span>
@@ -2849,7 +2863,7 @@
               </div>
               ${NP.TkbConduct?.buildTodayMiniStripHtml ? NP.TkbConduct.buildTodayMiniStripHtml() : ''}
               <div id="v67-student-slot"></div>
-            ` : (tab === 'subject' || tab === 'timetable' || tab === 'conduct' ? `
+            ` : (tab === 'subject' || tab === 'timetable' || tab === 'conduct' || tab === 'student_info' ? `
               <div id="v67-student-slot"></div>
             ` : (tab === 'exams' ? `
               <div class="v67-sec-bar" style="margin-bottom:10px;">
@@ -2946,8 +2960,12 @@
         NP.TkbConduct.renderStudentTimetable(slot);
       } else if (tab === 'conduct' && NP.TkbConduct?.renderStudentConduct) {
         NP.TkbConduct.renderStudentConduct(slot);
+      } else if (tab === 'student_info' && NP.ExamOps?.renderStudentInfoHub) {
+        NP.ExamOps.renderStudentInfoHub(slot);
       }
     }
+    const stuWel = document.getElementById('v71-stu-welcome-card');
+    if (stuWel) stuWel.onclick = () => { state.studentPortalTab = 'student_info'; if (window.NP_V35?.scrollToTopInstant) window.NP_V35.scrollToTopInstant(); renderStudentShell(); };
     const todayStrip = document.getElementById('v69-home-today-strip');
     if (todayStrip) {
       todayStrip.onclick = () => {

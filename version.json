@@ -1,6 +1,6 @@
 {
-  "version": "V7.0",
-  "build": 700,
+  "version": "V7.1",
+  "build": 710,
   "released_at": "2027-01-01",
-  "notes": "V7.0 Pro — Cột mốc Hệ sinh thái Chuẩn Quốc tế: (1) Sửa triệt để tốc độ & lỗi tải điểm/Lưới môn Học sinh (< 150ms, Index + CTE phẳng + Hợp nhất 4 nguồn PCCM/TKB/OMR/Online + SWR); (2) Mở khóa Sinh trắc học (Vân tay / Face ID 180 ngày) cho cả Học sinh, Giáo viên & Admin (2 kho độc lập); (3) Tự gia hạn phiên trượt 30 ngày + Global Auth Guard + Phân loại lỗi trung thực + Nút Làm mới thông minh cho Admin/GV; (4) Đếm ngược Prestige Luminous cho cả 3 khối (Khối 12 Thi Tốt nghiệp · Khối 10–11 Giữa/Cuối kì) với số ngày phóng đại, khung phát sáng, vạch sáng xẹt & giây nhảy ngược; (5) Nâng cấp Logo tròn trong suốt sáng sắc nét và bỏ chấm xanh trên logo"
+  "notes": "V7.1 Pro — Khảo thí, Coi kiểm tra, Mốc GV, Sơ đồ SVG & TKB Thông minh: (1) Đọc trực tiếp sheet TKBGiaovien lấy 100% Họ tên đầy đủ 54 GV + Sáng/Chiều + Tạo PCCM từ TKB + Nâng cấp đọc PCCM PDF/Excel + Khung kéo thả Inline không popup; (2) Thời khóa biểu chống nhầm bài: hiển thị ngày thực tế, buổi tối >= 17h tự phát sáng ô Ngày mai; (3) Trung tâm Khảo thí & Mốc: Nạp Lịch thi 3 khối, Phân công Coi kiểm tra (tự nhắc sáng rực tối hôm trước chống nhầm lịch coi/lịch dạy), Các mốc quan trọng GV (sổ điểm, hạn vnEdu...) & Sơ đồ phòng thi SVG tương tác Chu Văn An A; (4) Danh mục mới THÔNG TIN HS & THÔNG TIN GV"
 }

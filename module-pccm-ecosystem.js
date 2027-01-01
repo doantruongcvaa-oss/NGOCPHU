@@ -215,16 +215,43 @@
   // ===================================================================
   // BỘ ĐỌC BẢNG PHÂN CÔNG CHUYÊN MÔN (PCCM) ĐA TẦNG (EXCEL/WORD/PDF/ẢNH)
   // ===================================================================
+  function fixOcrClassGlitches(raw) {
+    return String(raw || '').normalize('NFC').toUpperCase()
+      .replace(/\bI([0-2][A-E]\d)\b/g, '1$1')
+      .replace(/\b1O([A-E]\d)\b/g, '10$1')
+      .replace(/\b(1[0-2][A-E])I\b/g, '$11')
+      .replace(/\b(1[0-2][A-E])L\b/g, '$11')
+      .replace(/\b1[0-2]\s+([A-E])\s*(\d)/g, (m, p1, p2) => m.slice(0, 2) + p1 + p2);
+  }
+
   function extractClassCodesFromText(raw) {
-    const s = String(raw || '').normalize('NFC').toUpperCase();
+    const s = fixOcrClassGlitches(raw);
     const out = [];
-    // Nhận dạng mã lớp THPT chuẩn VN: 10A1, 10B2, 11C3, 12D1, 10E1, 12A10...
-    const matches = s.matchAll(/\b(1[0-2]\s*[A-Z]\s*\d{1,2})\b/g);
+    const matches = s.matchAll(/\b(1[0-2]\s*[A-E]\s*\d{1,2})\b/g);
     for (const m of matches) {
       const clean = m[1].replace(/\s+/g, '');
       if (!out.includes(clean)) out.push(clean);
     }
     return out;
+  }
+
+  // Tách các đoạn nhiều môn trong cùng 1 ô PCCM (VD: "Lý 12B1, 12B2, CNCN 12C2, 12C3" hoặc "Toán 12A2, 10D2; Tin 12D2")
+  function parseMultiSubjectTeachingText(raw, fallbackSubj) {
+    const s = fixOcrClassGlitches(String(raw || '').normalize('NFC').replace(/\bILOA\b|\bHOD\b/gi, 'Hóa'));
+    const subRegex = /(To[áa]n(?:\s*h[ọo]c)?|Tin(?:\s*h[ọo]c)?|V[ậa]t\s*l[iíy]|L[iíy]|H[óo]a(?:\s*h[ọo]c)?|Sinh(?:\s*h[ọo]c)?|Ng[ữư]\s*v[ăa]n|V[ăa]n|L[ịi]ch\s*s[ửu]|S[ửu]|Đ[ịi]a(?:\s*l[iíy])?|GDKT\s*&\s*PL|GDKT|GDQP(?:\s*&\s*AN)?|GDTC|GD|CNCN|CNNN|C[ôo]ng\s*ngh[ệe]|Ti[ếe]ng\s*Anh|Anh)\b/gi;
+    const hits = [...s.matchAll(subRegex)].map((m) => ({ idx: m.index, len: m[0].length, sub: normalizeSubjectName(m[1]) })).filter((h) => !!h.sub);
+    const pairs = [];
+    if (hits.length) {
+      for (let i = 0; i < hits.length; i++) {
+        const start = hits[i].idx + hits[i].len;
+        const end = (i + 1 < hits.length) ? hits[i + 1].idx : s.length;
+        const chunk = s.slice(start, end);
+        extractClassCodesFromText(chunk).forEach((cls) => pairs.push({ subject: hits[i].sub, class_code: cls }));
+      }
+    } else if (fallbackSubj) {
+      extractClassCodesFromText(s).forEach((cls) => pairs.push({ subject: fallbackSubj, class_code: cls }));
+    }
+    return pairs;
   }
 
   function cleanTeacherCellName(raw) {
@@ -264,7 +291,7 @@
 
     // --- PHÁT HIỆN KIỂU 2A: MA TRẬN LỚP (HÀNG) × MÔN (CỘT) ---
     let matrixHdrRow = -1, subjCols = [], clsColIdx = 0, hrColIdx = -1;
-    for (let r = 0; r < Math.min(12, cleanRows.length); r++) {
+    for (let r = 0; r < Math.min(28, cleanRows.length); r++) {
       const row = cleanRows[r];
       const foundSubs = [];
       let cIdx = -1, hIdx = -1;
@@ -306,7 +333,7 @@
     // --- PHÁT HIỆN KIỂU 1: DANH SÁCH THEO GIÁO VIÊN (Họ tên GV | Môn | Lớp dạy | GVCN | SĐT) ---
     let listHdrRow = -1;
     let colName = -1, colSub = -1, colClasses = -1, colHr = -1, colPhone = -1;
-    for (let r = 0; r < Math.min(12, cleanRows.length); r++) {
+    for (let r = 0; r < Math.min(28, cleanRows.length); r++) {
       const row = cleanRows[r];
       let cn = -1, cs = -1, cc = -1, ch = -1, cp = -1;
       for (let c = 0; c < row.length; c++) {
@@ -360,7 +387,7 @@
 
     // --- PHÁT HIỆN KIỂU 2B: MA TRẬN NGANG MÔN (HÀNG) × LỚP (CỘT: 10A1 | 10B1 ... | 12D2) ---
     let clsHdrRow = -1, clsCols = [], subColIdx = 0;
-    for (let r = 0; r < Math.min(12, cleanRows.length); r++) {
+    for (let r = 0; r < Math.min(28, cleanRows.length); r++) {
       const row = cleanRows[r];
       const fCls = [];
       for (let c = 0; c < row.length; c++) {
@@ -383,6 +410,32 @@
           const tn = cleanTeacherCellName(row[col] || '');
           if (tn) putRow(cls, sub, tn, '', false);
         });
+      }
+    }
+
+    // --- PHÁT HIỆN KIỂU 3 (CHUẨN PCCM PDF/EXCEL TRƯỜNG THPT CHU VĂN AN A):
+    //     STT | Họ tên | Chức vụ (HT/P.HT/TT/TP/P.BTĐ/BTĐ/GV) | Giảng dạy ("Lý 12B1, 12B2, CNCN 12C2, 12C3") | ... | CN10A1
+    if (outMap.size === 0) {
+      let curSectionSub = '';
+      for (let r = 0; r < cleanRows.length; r++) {
+        const joined = cleanRows[r].filter(Boolean).join(' ');
+        if (!joined || /t[ổo]ng\s*(m[ôo]n|s[ốo]\s*ti[ếe]t)/i.test(joined)) continue;
+        const mSec = joined.match(/m[ôo]n\s+([A-Za-zÀ-ỹ&\-\s]{2,25})/i);
+        if (mSec && !extractClassCodesFromText(joined).length) {
+          const maybe = normalizeSubjectName(mSec[1].split(/[-/]/)[0]);
+          if (maybe) curSectionSub = maybe;
+          continue;
+        }
+        // Dòng bắt đầu bằng STT (1..99) + Họ tên (>= 2 từ Tiếng Việt)
+        const mRow = joined.match(/^\s*(\d{1,2})[.\s]+([A-ZÀ-Ỹ][a-zà-ỹA-ZÀ-Ỹ]+(?:\s+[A-ZÀ-Ỹ][a-zà-ỹA-ZÀ-Ỹ]+){1,4})\s+(?:HT|P\.?\s*HT|TT|TP|P\.?\s*BTĐ|BTĐ|GV)\b(.*)$/i);
+        if (mRow) {
+          const tName = cleanTeacherCellName(mRow[2]);
+          const rest = mRow[3] || '';
+          const mCn = fixOcrClassGlitches(rest).match(/CN\s*(1[0-2][A-E]\d)/i);
+          const hrCls = mCn ? mCn[1].toUpperCase() : '';
+          const pairs = parseMultiSubjectTeachingText(rest, curSectionSub);
+          pairs.forEach((p) => putRow(p.class_code, p.subject, tName, '', hrCls === p.class_code));
+        }
       }
     }
 
@@ -673,6 +726,9 @@
           <button type="button" class="v68-adm-tab ${tab === 'conduct' ? 'active' : ''}" data-atab="conduct">
             ${NP.icon('award', 'ico-sm')}<span>Thi đua Đoàn</span>
           </button>
+          <button type="button" class="v68-adm-tab ${tab === 'examops' ? 'active' : ''}" data-atab="examops">
+            ${NP.icon('flag', 'ico-sm')}<span>Khảo thí &amp; Mốc</span>
+          </button>
           <button type="button" class="v68-adm-tab ${tab === 'codes' ? 'active' : ''}" data-atab="codes">
             ${NP.icon('key', 'ico-sm')}<span>Mã môn</span>
           </button>
@@ -699,6 +755,8 @@
       if (NP.TkbConduct?.renderAdminTimetableTab) await NP.TkbConduct.renderAdminTimetableTab(body);
     } else if (tab === 'conduct') {
       if (NP.TkbConduct?.renderAdminConductTab) await NP.TkbConduct.renderAdminConductTab(body);
+    } else if (tab === 'examops') {
+      if (NP.ExamOps?.renderAdminExamOpsTab) await NP.ExamOps.renderAdminExamOpsTab(body);
     } else if (tab === 'codes') {
       renderAdminSubjectCodesTab(body);
     } else {
@@ -762,11 +820,21 @@
           <strong>Nạp Bảng Phân công Chuyên môn (${NP.esc(d.school_year)} · ${NP.esc(d.semester)})</strong>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
             <button type="button" class="btn btn-soft btn-sm" id="btn-pccm-sample">${NP.icon('download', 'ico-sm')} Excel mẫu</button>
-            <button type="button" class="btn btn-primary btn-sm" id="btn-pccm-upload">${NP.icon('upload', 'ico-sm')} Nạp File / Ảnh PCCM</button>
             <button type="button" class="btn btn-outline btn-sm" id="btn-pccm-autobind" title="Tự khớp tên GV trong bảng PCCM với tài khoản GV đã đăng ký">${NP.icon('refresh', 'ico-sm')} Tự khớp GV</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-pccm-test-ai">${NP.icon('shield', 'ico-sm')} Kiểm tra AI</button>
           </div>
         </div>
         <div class="card-body" style="padding:10px 12px;">
+          <!-- V7.1 Pro: Khung Kéo-Thả PCCM trực tiếp ngay trong trang (không bật popup!) -->
+          <div class="v71-inline-up" style="margin-bottom:12px;">
+            <div class="v65-dz v71-dz-compact" id="pccm-inline-dz" tabindex="0" role="button">
+              <input id="pccm-inline-inp" type="file" accept=".xlsx,.xls,.docx,.pdf,.csv,image/*" style="display:none;" />
+              <div class="v65-dz-title">${NP.icon('upload', 'ico-sm')} Kéo thả file Phân công Chuyên môn (Excel, Word, PDF, Ảnh chụp) vào đây</div>
+              <div class="v65-dz-sub">Tự sửa lỗi OCR PDF scan, tách nhiều môn trong 1 ô &amp; nhận diện GVCN • Hoặc dùng nút <strong>Tạo PCCM từ TKB</strong> ở tab Thời khóa biểu</div>
+              <div class="v65-dz-file" id="pccm-inline-file" style="display:none;"></div>
+            </div>
+            <div id="pccm-inline-pv" style="margin-top:8px;"></div>
+          </div>
           <div style="display:flex; gap:7px; flex-wrap:wrap; margin-bottom:10px;">
             <input id="pccm-search-inp" class="form-control" style="flex:1; min-width:150px; height:34px; font-size:12.5px;" placeholder="Tìm tên GV, lớp, môn..." value="${NP.esc(ECO.pccmSearch)}" />
             <select id="pccm-flt-cls" class="form-control" style="width:auto; min-width:105px; height:34px; font-size:12.5px;">
@@ -809,7 +877,89 @@
       </div>`;
 
     document.getElementById('btn-pccm-sample').onclick = downloadSamplePccmExcel;
-    document.getElementById('btn-pccm-upload').onclick = () => openPccmImportModal(() => renderAdminPccmTab(container));
+    const bPccmAiTest = document.getElementById('btn-pccm-test-ai');
+    if (bPccmAiTest && NP.ExamOps?.testVaultConnection) bPccmAiTest.onclick = NP.ExamOps.testVaultConnection;
+
+    (() => {
+      const dz = document.getElementById('pccm-inline-dz'), inp = document.getElementById('pccm-inline-inp');
+      const dzF = document.getElementById('pccm-inline-file'), pv = document.getElementById('pccm-inline-pv');
+      if (!dz || !inp) return;
+      let parsedRows = [], lastFile = null, lastRaw = '', srcLbl = 'Offline <0,5s';
+
+      const runAi = async () => {
+        if (!lastFile) return;
+        pv.innerHTML = `<div class="info-banner teal"><span class="spinner-sm" style="border-color:var(--bg-soft); border-top-color:var(--primary);"></span><div>AI (Gemini 3.5 Flash-Lite) đang đọc Bảng PCCM từ <strong>${NP.esc(lastFile.name)}</strong>...</div></div>`;
+        try {
+          parsedRows = await parsePccmWithAI(lastFile, lastRaw);
+          srcLbl = 'AI Vision V7.1';
+          renderPv();
+        } catch (err) { pv.innerHTML = `<div class="info-banner danger"><strong>Lỗi đọc AI:</strong> ${NP.esc(err.message)}</div>`; }
+      };
+
+      const renderPv = () => {
+        if (!parsedRows.length) {
+          pv.innerHTML = `<div class="info-banner warm" style="align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+            <div>File PDF scan có lớp chữ bị mờ — bấm nút bên phải để AI Vision đọc trực tiếp bằng hình ảnh nét cao.</div>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-pccmi-ai">Đọc PCCM bằng AI (Miễn phí)</button>
+          </div>`;
+          document.getElementById('btn-pccmi-ai').onclick = runAi;
+          return;
+        }
+        const clsSet = [...new Set(parsedRows.map((x) => x.class_code))];
+        const gvSet = [...new Set(parsedRows.map((x) => x.teacher_name))];
+        pv.innerHTML = `
+          <div class="info-banner success" style="margin-bottom:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+            <div>✓ Đã đọc <strong>${parsedRows.length} phân công</strong> (${clsSet.length} lớp · ${gvSet.length} GV) • ${NP.esc(srcLbl)}</div>
+            <div style="display:flex; gap:6px;">
+              <button type="button" class="btn btn-outline btn-sm" id="btn-pccmi-ai-re">↻ Đọc AI</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-pccmi-save">${NP.icon('check', 'ico-sm')} Lưu &amp; Tự khớp GV</button>
+            </div>
+          </div>
+          <div class="table-wrap" style="max-height:175px; overflow-y:auto; border:1px solid var(--border); border-radius:10px;">
+            <table class="data-table"><thead><tr><th>Lớp</th><th>Môn học</th><th>Họ tên Giáo viên</th><th>GVCN</th></tr></thead><tbody>
+              ${parsedRows.slice(0, 50).map((r) => `<tr><td class="code-mono"><strong>${NP.esc(r.class_code)}</strong></td><td>${NP.esc(r.subject_name)}</td><td><strong>${NP.esc(r.teacher_name)}</strong></td><td>${r.is_homeroom ? '✓ GVCN' : ''}</td></tr>`).join('')}
+            </tbody></table>
+          </div>`;
+        document.getElementById('btn-pccmi-ai-re').onclick = runAi;
+        document.getElementById('btn-pccmi-save').onclick = async () => {
+          const btn = document.getElementById('btn-pccmi-save');
+          btn.disabled = true; btn.innerHTML = `<span class="spinner-sm"></span> Đang lưu...`;
+          try {
+            const res = await NP.rpc('rpc_admin_save_pccm', {
+              p_token: NP.state.session.token,
+              p_school_year: ECO.settings.school_year || '2026 - 2027',
+              p_semester: ECO.settings.semester || 'HKI',
+              p_mode: 'merge', p_rows: parsedRows
+            }, 22000);
+            NP.toast(res.message || `Đã lưu ${parsedRows.length} phân công chuyên môn!`, 'success');
+            await loadBootstrap(true);
+            renderAdminPccmTab(container);
+          } catch (err) { NP.toast(err.message, 'error'); btn.disabled = false; btn.textContent = 'Lưu & Tự khớp GV'; }
+        };
+      };
+
+      const handle = async (f) => {
+        if (!f) return;
+        lastFile = f; lastRaw = ''; parsedRows = [];
+        dz.classList.add('has-file'); dzF.style.display = 'inline-flex';
+        dzF.innerHTML = `<span class="badge badge-teal">PCCM</span><strong>${NP.esc(f.name)}</strong><span class="v65-dz-chg">Đổi tệp</span>`;
+        pv.innerHTML = `<div class="info-banner teal"><span class="spinner-sm" style="border-color:var(--bg-soft); border-top-color:var(--primary);"></span><div>Đang đọc bảng phân công từ <strong>${NP.esc(f.name)}</strong>...</div></div>`;
+        try {
+          const res = await parsePccmFromFile(f);
+          lastRaw = res.rawText || '';
+          if (res.isImage) return runAi();
+          parsedRows = res.rows || [];
+          srcLbl = 'Offline <0,5s';
+          renderPv();
+        } catch (err) { pv.innerHTML = `<div class="info-banner danger">${NP.esc(err.message)}</div>`; }
+      };
+
+      dz.onclick = () => inp.click();
+      inp.onchange = (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) handle(f); };
+      ['dragenter', 'dragover'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add('is-dragover'); }));
+      ['dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove('is-dragover'); }));
+      dz.addEventListener('drop', (e) => { const f = e.dataTransfer?.files?.[0]; if (f) handle(f); });
+    })();
     document.getElementById('btn-pccm-autobind').onclick = async () => {
       try {
         const r = await NP.rpc('rpc_admin_auto_bind_pccm', { p_token: NP.state.session.token });
@@ -1360,7 +1510,7 @@
   }
 
   NP.Ecosystem = {
-    version: 'V7.0',
+    version: 'V7.1',
     state: ECO,
     loadBootstrap,
     autoSyncTeacherClassesFromPccm,

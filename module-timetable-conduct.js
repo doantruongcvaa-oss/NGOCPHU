@@ -61,9 +61,16 @@
     if (!s || /^[-–—.]+$/.test(s)) return '';
     const n = normVi(s);
     if (/^(chao co|cc)$/.test(n)) return 'Chào cờ';
-    if (/^(shl|sinh hoat|shcn|sinh hoat lop)$/.test(n)) return 'SHL';
+    if (/^(shl|shcn|sinh hoat|sinh hoat cn|sinh hoat lop)$/.test(n)) return 'SHL';
     if (/^(gdtc|the duc|td)$/.test(n)) return 'GDTC';
-    if (/^(hdtn|hdtn hn|trai nghiem)$/.test(n)) return 'HĐTN-HN';
+    if (/^(hdtn|hdtnhn|hdtn hn|trai nghiem)$/.test(n)) return 'HĐTN-HN';
+    if (/^(cdl|cdht ly|cdht li)$/.test(n)) return 'CĐHT Vật lí';
+    if (/^(cdt|cdht toan)$/.test(n)) return 'CĐHT Toán';
+    if (/^(cdh|cdht hoa)$/.test(n)) return 'CĐHT Hóa';
+    if (/^(cds|cdht su)$/.test(n)) return 'CĐHT Lịch sử';
+    if (/^(cdd|cdht dia)$/.test(n)) return 'CĐHT Địa lí';
+    if (/^(cdv|cdth van|cdht van)$/.test(n)) return 'CĐHT Ngữ văn';
+    if (/^(cdgdkt|cdhtgdkt|cdht gdkt)$/.test(n)) return 'CĐHT GDKT&PL';
     if (NP.Ecosystem?.normalizeSubjectName) {
       const hit = NP.Ecosystem.normalizeSubjectName(s);
       if (hit) return hit;
@@ -71,25 +78,89 @@
     return s;
   }
 
-  function splitSubjTeacherCell(raw) {
+  function getSubjColor(sub) {
+    const n = normVi(sub);
+    if (n.includes('toan')) return '#2563EB';
+    if (n.includes('vat li') || n.includes('vat ly') || n.includes('ly')) return '#07A4B5';
+    if (n.includes('hoa')) return '#7C3AED';
+    if (n.includes('sinh') && !n.includes('hoat')) return '#059669';
+    if (n.includes('van')) return '#E11D48';
+    if (n.includes('anh')) return '#4F46E5';
+    if (n.includes('su')) return '#D97706';
+    if (n.includes('dia')) return '#0891B2';
+    if (n.includes('gdkt') || n.includes('ktpl')) return '#EA580C';
+    if (n.includes('tin')) return '#1E293B';
+    if (n.includes('cong nghe')) return '#0D9488';
+    if (n.includes('qp')) return '#15803D';
+    if (n.includes('gdtc')) return '#16A34A';
+    if (n.includes('chao co') || n.includes('shl')) return '#F59E0B';
+    return '#64748B';
+  }
+
+  // Tính ngày dương lịch thật của tuần học hiện tại (Thứ 2 .. Thứ 7) + chế độ Tối (>=17h) tự chiếu sáng NGÀY MAI!
+  function getSmartWeekContext() {
+    const now = new Date();
+    const hour = now.getHours();
+    const jsDay = now.getDay(); // 0=CN, 1=T2 .. 6=T7
+    const isEvening = hour >= 17;
+    const isSunday = jsDay === 0;
+    const isSatEve = jsDay === 6 && isEvening;
+
+    // Tính ngày Thứ 2 của tuần đang hiển thị (nếu tối Thứ 7 hoặc Chủ nhật -> nhảy sang Thứ 2 tuần tới!)
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (isSunday) monday.setDate(monday.getDate() + 1);
+    else if (isSatEve) monday.setDate(monday.getDate() + 2);
+    else monday.setDate(monday.getDate() - (jsDay - 1));
+
+    const dateByDow = {};
+    for (let d = 2; d <= 7; d++) {
+      const dt = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + (d - 2));
+      dateByDow[d] = `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`;
+    }
+
+    const todayDow = (jsDay >= 1 && jsDay <= 6) ? (jsDay + 1) : 0;
+    let focusDow = todayDow || 2;
+    let focusMode = 'today'; // 'today' | 'tomorrow' | 'next_monday'
+    let focusBadge = 'HÔM NAY';
+    if (isSunday || isSatEve) {
+      focusDow = 2;
+      focusMode = 'next_monday';
+      focusBadge = 'SOẠN BÀI THỨ HAI';
+    } else if (isEvening && todayDow >= 2 && todayDow <= 6) {
+      focusDow = todayDow + 1;
+      focusMode = 'tomorrow';
+      focusBadge = 'NGÀY MAI';
+    }
+    return { todayDow, focusDow, focusMode, focusBadge, isEvening, dateByDow };
+  }
+
+  function splitSubjTeacherCell(raw, ctxClass = '') {
     const s = String(raw || '').normalize('NFC').replace(/\s+/g, ' ').trim();
     if (!s || /^[-–—.xX]+$/.test(s)) return null;
-    // Tách dạng "Vật lí - Phú", "VL (Đặng Ngọc Phú)", "Toán / Hằng"
     let subPart = s, gvPart = '', roomPart = '';
     const mRoom = subPart.match(/\[([^\]]+)\]/);
     if (mRoom) { roomPart = mRoom[1].trim(); subPart = subPart.replace(mRoom[0], '').trim(); }
-    const mParen = subPart.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
-    if (mParen) {
-      subPart = mParen[1].trim();
-      gvPart = mParen[2].trim();
-    } else if (/\s+[-–—/]\s+/.test(subPart)) {
+
+    // V7.1: Tách theo dấu '-' / '/' TRƯỚC dấu ngoặc đơn để xử lý chuẩn "CHÀO CỜ - Vân(L)", "GDQP - Tân(QP)"!
+    if (/\s+[-–—/]\s+/.test(subPart)) {
       const parts = subPart.split(/\s+[-–—/]\s+/);
       subPart = parts[0].trim();
       gvPart = parts.slice(1).join(' - ').trim();
+    } else {
+      const mParen = subPart.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
+      if (mParen && mParen[2].trim().length >= 2) {
+        subPart = mParen[1].trim();
+        gvPart = mParen[2].trim();
+      }
     }
     const sub = normSubjectLabel(subPart);
     if (!sub) return null;
-    return { subject_name: sub, teacher_name: gvPart, room: roomPart };
+    // Giải tên tắt (Sim, Vân(L), Thùy, M Hùng...) -> Họ tên đầy đủ qua từ điển GV!
+    let fullGv = gvPart;
+    if (fullGv && NP.ExamOps?.resolveFullTeacherName) {
+      fullGv = NP.ExamOps.resolveFullTeacherName(fullGv, ctxClass, sub);
+    }
+    return { subject_name: sub, teacher_name: fullGv, room: roomPart };
   }
 
   function hydrateTtCache() {
@@ -231,7 +302,7 @@
         const pHit = parsePeriodNumber(mPer >= 0 ? rw[mPer] : (mDay >= 0 ? rw[mDay + 1] : rw[1]));
         if (!pHit) continue;
         clsCols.forEach(({ col, cls }) => {
-          const cellObj = splitSubjTeacherCell(rw[col]);
+          const cellObj = splitSubjTeacherCell(rw[col], typeof cls !== 'undefined' ? cls : curClass);
           if (cellObj) put(cls, curSes, curDay, pHit, cellObj.subject_name, cellObj.teacher_name, cellObj.room);
         });
       }
@@ -264,7 +335,7 @@
         const p = parsePeriodNumber(rw[perCol]);
         if (!p) continue;
         dayCols.forEach(({ col, day }) => {
-          const cellObj = splitSubjTeacherCell(rw[col]);
+          const cellObj = splitSubjTeacherCell(rw[col], typeof cls !== 'undefined' ? cls : curClass);
           if (cellObj) put(curClass, curSes, day, p, cellObj.subject_name, cellObj.teacher_name, cellObj.room);
         });
       }
@@ -297,10 +368,62 @@
     let entries = [];
     let rawText = '';
 
+    // Bộ đọc chuyên dụng sheet 'TKBGiaovien' (lấy 100% HỌ TÊN ĐẦY ĐỦ 54 GV + cả Buổi Sáng & Buổi Chiều!)
+    const parseTkbGiaoVienRows = (rows) => {
+      const out = [];
+      let curGv = '', curSes = 'Sáng', dayCols = [];
+      for (let r = 0; r < rows.length; r++) {
+        const rw = (rows[r] || []).map((x) => String(x == null ? '' : x).normalize('NFC').replace(/\s+/g, ' ').trim());
+        const gvIdx = rw.findIndex((c) => /^gi[áa]o\s*vi[êe]n$/i.test(c));
+        if (gvIdx >= 0) {
+          const nm = rw.slice(gvIdx + 1).filter(Boolean).join(' ').trim();
+          if (nm) curGv = NP.ExamOps?.toTitleCaseVi ? NP.ExamOps.toTitleCaseVi(nm) : nm;
+          curSes = 'Sáng';
+          continue;
+        }
+        const joined = rw.filter(Boolean).join(' ');
+        if (/^bu[ổo]i\s*s[áa]ng$/i.test(joined)) { curSes = 'Sáng'; continue; }
+        if (/^bu[ổo]i\s*chi[ềe]u$/i.test(joined)) { curSes = 'Chiều'; continue; }
+        const fDays = [];
+        for (let c = 0; c < rw.length; c++) {
+          const d = parseDayNumber(rw[c]);
+          if (d >= 2 && d <= 7 && rw[c].length <= 10) fDays.push({ col: c, day: d });
+        }
+        if (fDays.length >= 5) { dayCols = fDays; continue; }
+        const per = parsePeriodNumber(rw[0]);
+        if (per >= 1 && per <= 5 && curGv && dayCols.length) {
+          dayCols.forEach(({ col, day }) => {
+            const cell = rw[col] || '';
+            if (!cell) return;
+            // Định dạng chuẩn trong TKBGiaovien: "12A2 - Tin học", "10A1 - CHÀO CỜ", "12B1 - Vật lý"
+            let clsCode = '', subRaw = cell;
+            if (/\s+[-–—]\s+/.test(cell)) {
+              const ps = cell.split(/\s+[-–—]\s+/);
+              clsCode = cleanClassCode(ps[0]) || ps[0].toUpperCase().replace(/\s+/g, '');
+              subRaw = ps.slice(1).join(' - ').trim();
+            } else {
+              clsCode = cleanClassCode(cell);
+              subRaw = cell.replace(clsCode, '').replace(/^[-–—\s]+/, '').trim();
+            }
+            const sub = normSubjectLabel(subRaw);
+            if (clsCode && sub) {
+              out.push({
+                class_code: clsCode, session_part: curSes, day_of_week: day, period_no: per,
+                subject_name: sub, teacher_name: curGv, room: ''
+              });
+            }
+          });
+        }
+      }
+      return out;
+    };
+
     if (/\.xlsx?$|\.csv$/i.test(name)) {
       if (typeof window.XLSX === 'undefined') throw new Error('Thư viện Excel đang tải, thử lại sau 2 giây.');
       const wb = window.XLSX.read(await file.arrayBuffer(), { type: 'array' });
       const parts = [];
+      let gvEntries = [];
+      let lopEntries = [];
       wb.SheetNames.forEach((sn) => {
         const ws = wb.Sheets[sn]; if (!ws) return;
         const rows = window.XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
@@ -315,12 +438,19 @@
             }
           }
         });
-        // Nếu tên Sheet là tên lớp (VD: "12B1"), chèn 1 dòng đầu "Lớp 12B1" để bộ đọc Kiểu C nhận ngay!
-        const shCls = cleanClassCode(sn);
-        const feed = shCls ? [[`Lớp ${shCls}`], ...rows] : rows;
-        parts.push(`[Sheet ${sn}]\n` + rows.map((r) => (r || []).filter(Boolean).join(' | ')).filter(Boolean).join('\n'));
-        entries.push(...parseTimetableMatrixRows(feed));
+        parts.push(`[Sheet ${sn}]\n` + rows.slice(0, 60).map((r) => (r || []).filter(Boolean).join(' | ')).filter(Boolean).join('\n'));
+        // Kiểm tra có phải sheet TKBGiaovien không (chứa >= 3 dòng "Giáo viên")
+        const gvMarks = rows.filter((r) => (r || []).some((c) => /^gi[áa]o\s*vi[êe]n$/i.test(String(c || '').trim()))).length;
+        if (gvMarks >= 2 || /giaovien|gv/i.test(sn)) {
+          gvEntries.push(...parseTkbGiaoVienRows(rows));
+        } else {
+          const shCls = cleanClassCode(sn);
+          const feed = shCls ? [[`Lớp ${shCls}`], ...rows] : rows;
+          lopEntries.push(...parseTimetableMatrixRows(feed));
+        }
       });
+      // Ưu tiên tuyệt đối dữ liệu có HỌ TÊN ĐẦY ĐỦ từ TKBGiaovien, bổ sung phần còn thiếu từ TKBLop_Sang!
+      entries = [...lopEntries, ...gvEntries];
       rawText = parts.join('\n\n');
     } else if (/\.docx$/i.test(name)) {
       if (typeof window.JSZip === 'undefined') throw new Error('Thư viện Word đang tải.');
@@ -566,10 +696,25 @@
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
             <button type="button" class="btn btn-soft btn-sm" id="btn-tt-sample">${NP.icon('download', 'ico-sm')} Excel mẫu</button>
-            <button type="button" class="btn btn-primary btn-sm" id="btn-tt-upload">${NP.icon('upload', 'ico-sm')} Nạp TKB Mới (File/Ảnh)</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-tt-gen-pccm" title="Tự động tạo Bảng Phân công Chuyên môn từ TKB 25 lớp (đủ họ tên GV)">${NP.icon('users', 'ico-sm')} Tạo PCCM từ TKB</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-tt-test-ai">${NP.icon('shield', 'ico-sm')} Kiểm tra AI</button>
           </div>
         </div>
         <div class="card-body" style="padding:10px 12px;">
+          <!-- V7.1 Pro: Khung Kéo-Thả TKB trực tiếp ngay trong trang (không mở thêm cửa sổ!) -->
+          <div class="v71-inline-up" style="margin-bottom:12px;">
+            <div class="form-grid-2" style="margin-bottom:8px;">
+              <div class="form-group" style="margin:0;"><label class="form-label">Tên phiên bản TKB</label><input id="tti-inline-title" class="form-control" style="height:34px; font-size:12.5px;" value="Thời khóa biểu HKI (${NP.Ecosystem?.state?.settings?.school_year || '2026 - 2027'})" /></div>
+              <div class="form-group" style="margin:0;"><label class="form-label">Áp dụng từ ngày</label><input id="tti-inline-date" class="form-control" style="height:34px; font-size:12.5px;" type="date" value="${new Date().toISOString().slice(0, 10)}" /></div>
+            </div>
+            <div class="v65-dz v71-dz-compact" id="tt-inline-dz" tabindex="0" role="button">
+              <input id="tt-inline-inp" type="file" accept=".xlsx,.xls,.docx,.pdf,.csv,image/*" style="display:none;" />
+              <div class="v65-dz-title">${NP.icon('upload', 'ico-sm')} Kéo thả file Thời khóa biểu (Excel .xls/.xlsx, Word, PDF, Ảnh) vào đây</div>
+              <div class="v65-dz-sub">Tự ưu tiên sheet <strong>TKBGiaovien</strong> lấy đủ <strong>100% Họ tên đầy đủ 54 GV + cả Sáng &amp; Chiều</strong> • Dán nhanh ảnh <strong>Ctrl+V</strong></div>
+              <div class="v65-dz-file" id="tt-inline-file" style="display:none;"></div>
+            </div>
+            <div id="tt-inline-pv" style="margin-top:8px;"></div>
+          </div>
           ${!ver || !classes.length ? `
             <div class="empty-state" style="padding:24px 10px;">
               <p style="font-size:13px; color:var(--text-muted);">Bấm <strong>Nạp TKB Mới (File/Ảnh)</strong> để tải lên file Excel, Word, PDF hoặc ảnh chụp Thời khóa biểu 25 lớp. Toàn bộ 1.045 học sinh sẽ nhận được ngay và xem Offline 100%.</p>
@@ -632,7 +777,128 @@
     `;
 
     document.getElementById('btn-tt-sample').onclick = downloadSampleTimetableExcel;
-    document.getElementById('btn-tt-upload').onclick = () => openTimetableImportModal(() => renderAdminTimetableTab(container));
+    const bTestAi = document.getElementById('btn-tt-test-ai');
+    if (bTestAi && NP.ExamOps?.testVaultConnection) bTestAi.onclick = NP.ExamOps.testVaultConnection;
+
+    // 1 chạm tự sinh Bảng PCCM từ TKB 25 lớp đang có (lấy 100% họ tên đầy đủ 54 GV!)
+    const bGenPccm = document.getElementById('btn-tt-gen-pccm');
+    if (bGenPccm) {
+      bGenPccm.onclick = async () => {
+        if (!entries.length) return NP.toast('Hãy nạp Thời khóa biểu 25 lớp trước khi tạo PCCM tự động.', 'warn');
+        const map = new Map();
+        entries.forEach((e) => {
+          const cls = cleanClassCode(e.class_code);
+          const gv = String(e.teacher_name || '').trim();
+          const sn = String(e.subject_name || '').trim();
+          if (!cls || !gv || gv.split(' ').length < 2) return;
+          const isHr = /ch[àa]o\s*c[ờo]|shl|sinh\s*ho[ạa]t/i.test(sn);
+          const canonSub = NP.Ecosystem?.normalizeSubjectName ? NP.Ecosystem.normalizeSubjectName(sn) : '';
+          if (canonSub) {
+            const k = `${cls}||${canonSub}`;
+            const prev = map.get(k);
+            map.set(k, { class_code: cls, subject_name: canonSub, teacher_name: gv, teacher_phone: '', is_homeroom: !!(isHr || prev?.is_homeroom) });
+          } else if (isHr) {
+            // Đánh dấu GVCN cho dòng môn dạy của GV đó tại lớp đó
+            for (const [k, v] of map.entries()) {
+              if (v.class_code === cls && normVi(v.teacher_name) === normVi(gv)) v.is_homeroom = true;
+            }
+          }
+        });
+        const rowsOut = [...map.values()];
+        if (!rowsOut.length) return NP.toast('TKB chưa có đủ họ tên giáo viên đầy đủ để tạo PCCM.', 'warn');
+        if (!confirm(`Tự động sinh & lưu ${rowsOut.length} phân công chuyên môn (đủ họ tên GV) từ Thời khóa biểu?`)) return;
+        try {
+          const r = await NP.rpc('rpc_admin_save_pccm', {
+            p_token: NP.state.session.token,
+            p_school_year: NP.Ecosystem?.state?.settings?.school_year || '2026 - 2027',
+            p_semester: NP.Ecosystem?.state?.settings?.semester || 'HKI',
+            p_mode: 'merge', p_rows: rowsOut
+          }, 22000);
+          NP.toast(r.message || `Đã tự sinh ${rowsOut.length} phân công chuyên môn từ TKB!`, 'success');
+          NP.Ecosystem?.loadBootstrap?.(true).catch(() => {});
+        } catch (err) { NP.toast(err.message, 'error'); }
+      };
+    }
+
+    // Bind Inline Dropzone TKB trực tiếp ngay trong trang!
+    (() => {
+      const dz = document.getElementById('tt-inline-dz'), inp = document.getElementById('tt-inline-inp');
+      const dzF = document.getElementById('tt-inline-file'), pv = document.getElementById('tt-inline-pv');
+      if (!dz || !inp) return;
+      let parsed = [], lastFile = null, lastRaw = '', srcLbl = 'Offline <0,4s';
+
+      const runAi = async () => {
+        if (!lastFile) return;
+        pv.innerHTML = `<div class="info-banner teal"><span class="spinner-sm" style="border-color:var(--bg-soft); border-top-color:var(--primary);"></span><div>AI đang đọc TKB từ <strong>${NP.esc(lastFile.name)}</strong>...</div></div>`;
+        try {
+          parsed = await parseTimetableWithAI(lastFile, lastRaw);
+          srcLbl = 'AI Vision V7.1';
+          renderPv();
+        } catch (err) { pv.innerHTML = `<div class="info-banner danger"><strong>Lỗi đọc AI:</strong> ${NP.esc(err.message)}</div>`; }
+      };
+
+      const renderPv = () => {
+        if (!parsed.length) {
+          pv.innerHTML = `<div class="info-banner warm" style="align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+            <div>Chưa tách được tiết học bằng bộ đọc Offline.</div>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-tti-ai">Đọc TKB bằng AI</button>
+          </div>`;
+          document.getElementById('btn-tti-ai').onclick = runAi;
+          return;
+        }
+        const clsSet = [...new Set(parsed.map((x) => x.class_code))].sort();
+        const pmCnt = parsed.filter((x) => x.session_part === 'Chiều').length;
+        pv.innerHTML = `
+          <div class="info-banner success" style="margin-bottom:8px; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+            <div>✓ Đã đọc <strong>${parsed.length} tiết</strong> (${parsed.length - pmCnt} Sáng · ${pmCnt} Chiều) của <strong>${clsSet.length} lớp</strong> · Họ tên GV đầy đủ • ${NP.esc(srcLbl)}</div>
+            <div style="display:flex; gap:6px;">
+              <button type="button" class="btn btn-outline btn-sm" id="btn-tti-ai-re">↻ Đọc AI</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-tti-pub">${NP.icon('check', 'ico-sm')} Phát hành cho 1.045 HS</button>
+            </div>
+          </div>
+          <div class="table-wrap" style="max-height:175px; overflow-y:auto; border:1px solid var(--border); border-radius:10px;">
+            <table class="data-table"><thead><tr><th>Lớp</th><th>Buổi</th><th>Thứ</th><th>Tiết</th><th>Môn học</th><th>Giáo viên (Đầy đủ)</th></tr></thead><tbody>
+              ${parsed.slice(0, 45).map((e) => `<tr><td class="code-mono"><strong>${NP.esc(e.class_code)}</strong></td><td>${NP.esc(e.session_part)}</td><td>Thứ ${e.day_of_week}</td><td>T${e.period_no}</td><td><strong>${NP.esc(e.subject_name)}</strong></td><td>${NP.esc(e.teacher_name || '—')}</td></tr>`).join('')}
+            </tbody></table>
+          </div>`;
+        document.getElementById('btn-tti-ai-re').onclick = runAi;
+        document.getElementById('btn-tti-pub').onclick = async () => {
+          const btn = document.getElementById('btn-tti-pub');
+          btn.disabled = true; btn.innerHTML = `<span class="spinner-sm"></span> Đang phát hành...`;
+          try {
+            const title = (document.getElementById('tti-inline-title')?.value || '').trim() || 'Thời khóa biểu toàn trường';
+            const eff = document.getElementById('tti-inline-date')?.value || new Date().toISOString().slice(0, 10);
+            const r = await NP.rpc('rpc_admin_save_timetable', {
+              p_token: NP.state.session.token, p_title: title, p_effective_from: eff, p_entries: parsed
+            }, 24000);
+            NP.toast(r.message || 'Đã phát hành Thời khóa biểu 25 lớp!', 'success');
+            renderAdminTimetableTab(container);
+          } catch (err) { NP.toast(err.message, 'error'); btn.disabled = false; btn.textContent = 'Phát hành cho 1.045 HS'; }
+        };
+      };
+
+      const handle = async (f) => {
+        if (!f) return;
+        lastFile = f; lastRaw = ''; parsed = [];
+        dz.classList.add('has-file'); dzF.style.display = 'inline-flex';
+        dzF.innerHTML = `<span class="badge badge-teal">TKB</span><strong>${NP.esc(f.name)}</strong><span class="v65-dz-chg">Đổi tệp</span>`;
+        pv.innerHTML = `<div class="info-banner teal"><span class="spinner-sm" style="border-color:var(--bg-soft); border-top-color:var(--primary);"></span><div>Đang đọc Thời khóa biểu từ <strong>${NP.esc(f.name)}</strong>...</div></div>`;
+        try {
+          const res = await parseTimetableFromFile(f);
+          lastRaw = res.rawText || '';
+          if (res.isImage) return runAi();
+          parsed = res.entries || [];
+          srcLbl = 'Offline <0,4s';
+          renderPv();
+        } catch (err) { pv.innerHTML = `<div class="info-banner danger">${NP.esc(err.message)}</div>`; }
+      };
+
+      dz.onclick = () => inp.click();
+      inp.onchange = (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) handle(f); };
+      ['dragenter', 'dragover'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add('is-dragover'); }));
+      ['dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove('is-dragover'); }));
+      dz.addEventListener('drop', (e) => { const f = e.dataTransfer?.files?.[0]; if (f) handle(f); });
+    })();
     const clsSel = document.getElementById('tt-adm-cls');
     if (clsSel) clsSel.onchange = () => { TC.ttAdminCls = clsSel.value; renderAdminTimetableTab(container); };
     container.querySelectorAll('[data-tt-ases]').forEach((b) => {
@@ -817,20 +1083,23 @@
     if (NP.Ecosystem?.getFlag && !NP.Ecosystem.getFlag('timetable', true)) return '';
     const d = TC.ttData;
     if (!d || !Array.isArray(d.entries) || !d.entries.length) return '';
-    const today = getTodayDowVn();
-    const todayLabel = (DAYS_VN.find((x) => x.d === today) || {}).name || `Thứ ${today}`;
-    const list = d.entries.filter((e) => Number(e.day_of_week) === today).sort((a, b) => (a.session_part.localeCompare(b.session_part) || a.period_no - b.period_no));
+    const wk = getSmartWeekContext();
+    const targetDay = wk.focusDow;
+    const dayObj = DAYS_VN.find((x) => x.d === targetDay) || { name: `Thứ ${targetDay}` };
+    const list = d.entries.filter((e) => Number(e.day_of_week) === targetDay).sort((a, b) => (a.session_part.localeCompare(b.session_part) || a.period_no - b.period_no));
     if (!list.length) return '';
+    const isTmr = wk.focusMode !== 'today';
     return `
-      <div class="v69-today-strip" id="v69-home-today-strip" role="button" tabindex="0" title="Bấm để xem Thời khóa biểu cả tuần">
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px;">
-          <div style="display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:900; color:var(--primary-hover);">
-            ${NP.icon('calendar', 'ico-sm')} <span>Lịch học hôm nay · ${todayLabel} (${list.length} tiết)</span>
+      <div class="v69-today-strip ${isTmr ? 'v71-tmr-glow' : ''}" id="v69-home-today-strip" role="button" tabindex="0" title="Bấm để xem Thời khóa biểu cả tuần">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
+          <div style="display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:900; color:${isTmr ? '#B45309' : 'var(--primary-hover)'};">
+            ${NP.icon('calendar', 'ico-sm')}
+            <span>${isTmr ? `Soạn cặp cho ${wk.focusMode === 'next_monday' ? 'Thứ Hai' : 'Ngày mai'} · ${dayObj.name} (${wk.dateByDow[targetDay]})` : `Lịch học hôm nay · ${dayObj.name} (${wk.dateByDow[targetDay]})`}</span>
           </div>
           <span style="font-size:11px; font-weight:800; color:var(--primary);">Cả tuần ›</span>
         </div>
         <div class="v69-today-pills">
-          ${list.map((e) => `<span class="v69-today-pill"><strong>${e.session_part === 'Chiều' ? 'C' : 'T'}${e.period_no}</strong> ${NP.esc(e.subject_name)}</span>`).join('')}
+          ${list.map((e) => `<span class="v69-today-pill" style="border-left:3px solid ${getSubjColor(e.subject_name)};"><strong>${e.session_part === 'Chiều' ? 'C' : 'T'}${e.period_no}</strong> ${NP.esc(e.subject_name)}</span>`).join('')}
         </div>
       </div>`;
   }
@@ -841,8 +1110,8 @@
     const ver = data?.version || null;
     const entries = data?.entries || [];
     const cls = data?.class_code || NP.state?.session?.user?.class_code || '';
-    const today = getTodayDowVn();
-    if (!TC.ttStuDay) TC.ttStuDay = today;
+    const wk = getSmartWeekContext();
+    if (!TC.ttStuDay) TC.ttStuDay = wk.focusDow;
 
     if (!ver || !entries.length) {
       container.innerHTML = `
@@ -862,28 +1131,37 @@
     const sesEntries = entries.filter((e) => e.session_part === TC.ttStuSession);
     const cellMap = new Map();
     sesEntries.forEach((e) => cellMap.set(`${e.day_of_week}-${e.period_no}`, e));
+    const isFocusTmr = (wk.focusMode !== 'today') && (TC.ttStuDay === wk.focusDow);
 
     container.innerHTML = `
       <div class="v67-sw-head" style="margin-bottom:10px;">
         <div style="min-width:0;">
           <div class="v67-sw-title" style="font-size:15.5px;">Thời khóa biểu lớp ${NP.esc(cls)}</div>
-          <div class="v67-sw-sub">${NP.esc(ver.title)} · Áp dụng ${NP.esc(ver.effective_from || '')} · <strong style="color:#059669;">Đã lưu xem Offline</strong></div>
+          <div class="v67-sw-sub">${NP.esc(ver.title)} · <strong style="color:#059669;">Đã lưu xem Offline</strong>${wk.focusMode !== 'today' ? ` · <strong style="color:#D97706;">Đang chiếu sáng ngày mai để soạn bài!</strong>` : ''}</div>
         </div>
         <button type="button" class="btn btn-outline btn-sm" id="btn-stu-tt-ref">${NP.icon('refresh', 'ico-sm')}</button>
       </div>
 
-      <!-- Chọn nhanh Thứ trong tuần (Mobile-First, tự tô sáng Hôm nay) -->
+      <!-- Chọn nhanh Thứ trong tuần kèm Ngày Dương lịch thực tế + Hiệu ứng sáng Ngày mai buổi tối -->
       <div class="v69-day-bar">
-        ${DAYS_VN.map((x) => `
-          <button type="button" class="v69-day-btn ${TC.ttStuDay === x.d ? 'active' : ''} ${today === x.d ? 'is-today' : ''}" data-stu-day="${x.d}">
-            <span>${x.short}</span>${today === x.d ? '<em class="v69-today-dot"></em>' : ''}
-          </button>`).join('')}
+        ${DAYS_VN.map((x) => {
+          const isTmrBtn = wk.focusMode !== 'today' && x.d === wk.focusDow;
+          const isTodBtn = wk.todayDow === x.d;
+          return `
+            <button type="button" class="v69-day-btn ${TC.ttStuDay === x.d ? 'active' : ''} ${isTmrBtn ? 'v71-day-tmr' : (isTodBtn ? 'is-today' : '')}" data-stu-day="${x.d}">
+              <span>${x.short}</span>
+              <small style="font-size:9.5px; opacity:0.85; font-weight:700;">${wk.dateByDow[x.d]}</small>
+            </button>`;
+        }).join('')}
       </div>
 
-      <div class="card" style="margin-bottom:12px;">
-        <div class="card-header">
-          <strong>${(DAYS_VN.find((x) => x.d === TC.ttStuDay) || {}).name || ''}${TC.ttStuDay === today ? ' (Hôm nay)' : ''}</strong>
-          <span class="badge badge-teal">${dayEntries.length} tiết</span>
+      <div class="card ${isFocusTmr ? 'v71-tmr-glow' : ''}" style="margin-bottom:12px;">
+        <div class="card-header" style="gap:8px; flex-wrap:wrap;">
+          <strong>${(DAYS_VN.find((x) => x.d === TC.ttStuDay) || {}).name || ''} · ${wk.dateByDow[TC.ttStuDay]}</strong>
+          <div style="display:flex; gap:5px; align-items:center;">
+            ${isFocusTmr ? `<span class="badge badge-warm">✦ ${wk.focusBadge}</span>` : (TC.ttStuDay === wk.todayDow ? `<span class="badge badge-success">HÔM NAY</span>` : '')}
+            <span class="badge badge-teal">${dayEntries.length} tiết</span>
+          </div>
         </div>
         <div class="card-body" style="padding:10px 12px;">
           ${!dayEntries.length ? `<div style="text-align:center; padding:16px; font-size:13px; color:var(--text-muted);">Không có tiết học trong ngày này.</div>` : `
@@ -891,23 +1169,23 @@
               <div class="v69-ses-lbl">Buổi Sáng</div>
               <div class="v69-per-list">
                 ${morning.map((e) => `
-                  <div class="v69-per-row">
+                  <div class="v69-per-row" style="border-left-color:${getSubjColor(e.subject_name)};">
                     <span class="v69-per-num">Tiết ${e.period_no}</span>
                     <div style="flex:1; min-width:0;">
-                      <div style="font-size:13.8px; font-weight:800; color:var(--text-main);">${NP.esc(e.subject_name)}</div>
-                      ${(e.teacher_name || e.room) ? `<div style="font-size:11.6px; color:var(--text-sub);">${e.teacher_name ? `GV: ${NP.esc(e.teacher_name)}` : ''}${e.room ? ` · Phòng ${NP.esc(e.room)}` : ''}</div>` : ''}
+                      <div style="font-size:14px; font-weight:900; color:var(--text-main);">${NP.esc(e.subject_name)}</div>
+                      ${(e.teacher_name || e.room) ? `<div style="font-size:11.8px; color:var(--text-sub);">${e.teacher_name ? `GV: <strong>${NP.esc(e.teacher_name)}</strong>` : ''}${e.room ? ` · Phòng ${NP.esc(e.room)}` : ''}</div>` : ''}
                     </div>
                   </div>`).join('')}
               </div>` : ''}
             ${afternoon.length ? `
-              <div class="v69-ses-lbl" style="margin-top:10px;">Buổi Chiều</div>
+              <div class="v69-ses-lbl" style="margin-top:10px; color:#B45309;">Buổi Chiều</div>
               <div class="v69-per-list">
                 ${afternoon.map((e) => `
-                  <div class="v69-per-row is-pm">
+                  <div class="v69-per-row is-pm" style="border-left-color:${getSubjColor(e.subject_name)};">
                     <span class="v69-per-num">Tiết ${e.period_no}</span>
                     <div style="flex:1; min-width:0;">
-                      <div style="font-size:13.8px; font-weight:800; color:var(--text-main);">${NP.esc(e.subject_name)}</div>
-                      ${(e.teacher_name || e.room) ? `<div style="font-size:11.6px; color:var(--text-sub);">${e.teacher_name ? `GV: ${NP.esc(e.teacher_name)}` : ''}${e.room ? ` · Phòng ${NP.esc(e.room)}` : ''}</div>` : ''}
+                      <div style="font-size:14px; font-weight:900; color:var(--text-main);">${NP.esc(e.subject_name)}</div>
+                      ${(e.teacher_name || e.room) ? `<div style="font-size:11.8px; color:var(--text-sub);">${e.teacher_name ? `GV: <strong>${NP.esc(e.teacher_name)}</strong>` : ''}${e.room ? ` · Phòng ${NP.esc(e.room)}` : ''}</div>` : ''}
                     </div>
                   </div>`).join('')}
               </div>` : ''}
@@ -917,24 +1195,41 @@
 
       <div class="card">
         <div class="card-header" style="gap:8px; flex-wrap:wrap;">
-          <strong>Bảng tổng hợp cả tuần</strong>
+          <strong>Bảng Thời khóa biểu Cả tuần (Chuẩn mã màu môn học)</strong>
           ${hasAfternoon ? `
             <div class="v67-layout-toggle">
-              <button type="button" class="v67-lt-btn ${TC.ttStuSession === 'Sáng' ? 'active' : ''}" data-stu-tses="Sáng">Sáng</button>
-              <button type="button" class="v67-lt-btn ${TC.ttStuSession === 'Chiều' ? 'active' : ''}" data-stu-tses="Chiều">Chiều</button>
+              <button type="button" class="v67-lt-btn ${TC.ttStuSession === 'Sáng' ? 'active' : ''}" data-stu-tses="Sáng">Buổi Sáng</button>
+              <button type="button" class="v67-lt-btn ${TC.ttStuSession === 'Chiều' ? 'active' : ''}" data-stu-tses="Chiều">Buổi Chiều</button>
             </div>` : ''}
         </div>
         <div class="card-body" style="padding:8px;">
           <div class="table-wrap">
             <table class="data-table v69-tt-tbl">
-              <thead><tr><th style="width:44px; text-align:center;">Tiết</th>${DAYS_VN.map((x) => `<th style="text-align:center; ${x.d === today ? 'color:var(--primary-hover); background:var(--bg-soft-light);' : ''}">${x.short}</th>`).join('')}</tr></thead>
+              <thead><tr>
+                <th class="v71-sticky-col" style="width:46px; text-align:center;">Tiết</th>
+                ${DAYS_VN.map((x) => {
+                  const isTmrCol = wk.focusMode !== 'today' && x.d === wk.focusDow;
+                  const isTodCol = wk.todayDow === x.d;
+                  return `<th class="${isTmrCol ? 'v71-th-tmr' : (isTodCol ? 'v71-th-today' : '')}" style="text-align:center;">
+                    <div>${x.short} · ${wk.dateByDow[x.d]}</div>
+                    ${isTmrCol ? '<div style="font-size:9px; color:#B45309;">✦ NGÀY MAI</div>' : (isTodCol ? '<div style="font-size:9px; color:var(--primary-hover);">HÔM NAY</div>' : '')}
+                  </th>`;
+                }).join('')}
+              </tr></thead>
               <tbody>
                 ${[1, 2, 3, 4, 5].map((per) => `
                   <tr>
-                    <td style="text-align:center; font-weight:900; color:var(--primary-hover);">T${per}</td>
+                    <td class="v71-sticky-col" style="text-align:center; font-weight:900; color:var(--primary-hover);">T${per}</td>
                     ${DAYS_VN.map((x) => {
                       const c = cellMap.get(`${x.d}-${per}`);
-                      return `<td class="v69-tt-cell ${x.d === today ? 'is-today-col' : ''}">${c ? `<div class="v69-tt-sub">${NP.esc(c.subject_name)}</div>${c.teacher_name ? `<div class="v69-tt-gv">${NP.esc(c.teacher_name)}</div>` : ''}` : '—'}</td>`;
+                      const isTmrCol = wk.focusMode !== 'today' && x.d === wk.focusDow;
+                      const isTodCol = wk.todayDow === x.d;
+                      return `<td class="v69-tt-cell ${isTmrCol ? 'v71-col-tmr' : (isTodCol ? 'is-today-col' : '')}">
+                        ${c ? `<div class="v71-tt-chip" style="border-top:2.5px solid ${getSubjColor(c.subject_name)};">
+                          <div class="v69-tt-sub">${NP.esc(c.subject_name)}</div>
+                          ${c.teacher_name ? `<div class="v69-tt-gv">${NP.esc(c.teacher_name)}</div>` : ''}
+                        </div>` : '<span style="color:var(--border-strong);">—</span>'}
+                      </td>`;
                     }).join('')}
                   </tr>`).join('')}
               </tbody>
@@ -1477,7 +1772,7 @@
   // 6. GIÁO VIÊN: LỊCH DẠY CỦA TÔI (TỪ TKB 25 LỚP) & THI ĐUA LỚP CHỦ NHIỆM
   // ===================================================================
   async function renderTeacherScheduleView(container) {
-    container.innerHTML = `<div class="card"><div class="empty-state"><div class="spinner-ring" style="margin:0 auto 10px;"></div><p style="font-size:13px; color:var(--text-sub);">Đang tải Lịch dạy cá nhân...</p></div></div>`;
+    container.innerHTML = `<div class="card"><div class="empty-state"><div class="spinner-ring" style="margin:0 auto 10px;"></div><p style="font-size:13px; color:var(--text-sub);">Đang tải Lịch giảng dạy cá nhân...</p></div></div>`;
     const u = NP.state?.session?.user || {};
     const myNorm = normVi(u.full_name || '');
     const myLastWord = myNorm.split(' ').filter(Boolean).slice(-1)[0] || '';
@@ -1487,9 +1782,8 @@
     const tt = await loadTimetable(null, true);
     const entries = tt?.entries || [];
     const ver = tt?.version || null;
-    const today = getTodayDowVn();
+    const wk = getSmartWeekContext();
 
-    // Lọc các tiết dạy của giáo viên hiện tại (khớp tên GV hoặc khớp lớp+môn trong PCCM)
     const myLessons = entries.filter((e) => {
       const gn = normVi(e.teacher_name || '');
       if (gn && myNorm && (gn === myNorm || myNorm.includes(gn) || gn.includes(myNorm) || (myLastWord.length >= 2 && gn === myLastWord && mySubjectsNorm.has(normVi(e.subject_name))))) return true;
@@ -1497,42 +1791,59 @@
       return false;
     });
 
+    const amCnt = myLessons.filter((e) => e.session_part === 'Sáng').length;
+    const pmCnt = myLessons.filter((e) => e.session_part === 'Chiều').length;
     const cellMap = new Map();
     myLessons.filter((e) => e.session_part === TC.ttAdminSession).forEach((e) => cellMap.set(`${e.day_of_week}-${e.period_no}`, e));
 
     container.innerHTML = `
-      <div class="page-header" style="margin-bottom:10px;">
-        <div>
-          <h1 class="page-title">Lịch giảng dạy cá nhân</h1>
-          <p class="page-sub">${ver ? `${NP.esc(ver.title)} · Áp dụng ${NP.esc(ver.effective_from || '')} · Tìm thấy <strong>${myLessons.length} tiết/tuần</strong> của ${NP.esc(u.full_name)}` : 'Nhà trường chưa phát hành Thời khóa biểu.'}</p>
-        </div>
-        <div class="toolbar-right">
+      <div class="card">
+        <div class="card-header" style="gap:8px; flex-wrap:wrap;">
+          <div>
+            <strong>Lịch giảng dạy cá nhân (${myLessons.length} tiết/tuần: ${amCnt} Sáng · ${pmCnt} Chiều)</strong>
+            <div style="font-size:11.5px; color:var(--text-sub);">${ver ? `${NP.esc(ver.title)} · Áp dụng ${NP.esc(ver.effective_from || '')}` : 'Nhà trường chưa phát hành Thời khóa biểu.'}${wk.focusMode !== 'today' ? ' · <strong style="color:#D97706;">Đang chiếu sáng lịch dạy ngày mai!</strong>' : ''}</div>
+          </div>
           <div class="v67-layout-toggle">
-            <button type="button" class="v67-lt-btn ${TC.ttAdminSession === 'Sáng' ? 'active' : ''}" data-tch-tses="Sáng">Sáng</button>
-            <button type="button" class="v67-lt-btn ${TC.ttAdminSession === 'Chiều' ? 'active' : ''}" data-tch-tses="Chiều">Chiều</button>
+            <button type="button" class="v67-lt-btn ${TC.ttAdminSession === 'Sáng' ? 'active' : ''}" data-tch-tses="Sáng">Buổi Sáng (${amCnt})</button>
+            <button type="button" class="v67-lt-btn ${TC.ttAdminSession === 'Chiều' ? 'active' : ''}" data-tch-tses="Chiều">Buổi Chiều (${pmCnt})</button>
           </div>
         </div>
-      </div>
-
-      ${!ver ? `<div class="card"><div class="empty-state" style="padding:26px;"><p style="font-size:13px; color:var(--text-muted);">Khi Quản trị viên nạp Thời khóa biểu 25 lớp, lịch dạy từng tiết của thầy/cô sẽ tự động hiển thị tại đây.</p></div></div>` : `
-        <div class="card"><div class="card-body" style="padding:10px;">
-          <div class="table-wrap">
-            <table class="data-table v69-tt-tbl">
-              <thead><tr><th style="width:48px; text-align:center;">Tiết</th>${DAYS_VN.map((x) => `<th style="text-align:center; ${x.d === today ? 'color:var(--primary-hover); background:var(--bg-soft-light);' : ''}">${x.name}</th>`).join('')}</tr></thead>
-              <tbody>
-                ${[1, 2, 3, 4, 5].map((per) => `
-                  <tr>
-                    <td style="text-align:center; font-weight:900; color:var(--primary-hover);">T${per}</td>
-                    ${DAYS_VN.map((x) => {
-                      const c = cellMap.get(`${x.d}-${per}`);
-                      return `<td class="v69-tt-cell ${x.d === today ? 'is-today-col' : ''}">${c ? `<div class="v69-tt-sub">Lớp ${NP.esc(c.class_code)}</div><div class="v69-tt-gv">${NP.esc(c.subject_name)}</div>${c.room ? `<div class="v69-tt-rm">${NP.esc(c.room)}</div>` : ''}` : '—'}</td>`;
-                    }).join('')}
-                  </tr>`).join('')}
-              </tbody>
-            </table>
-          </div>
-        </div></div>`}
-    `;
+        <div class="card-body" style="padding:10px;">
+          ${!ver ? `<div class="empty-state" style="padding:24px;"><p style="font-size:13px; color:var(--text-muted);">Khi Quản trị viên nạp Thời khóa biểu 25 lớp (file Excel có sheet TKBGiaovien), lịch dạy Sáng &amp; Chiều của thầy/cô sẽ tự động hiển thị tại đây.</p></div>` : `
+            <div class="table-wrap">
+              <table class="data-table v69-tt-tbl">
+                <thead><tr>
+                  <th class="v71-sticky-col" style="width:46px; text-align:center;">Tiết</th>
+                  ${DAYS_VN.map((x) => {
+                    const isTmrCol = wk.focusMode !== 'today' && x.d === wk.focusDow;
+                    const isTodCol = wk.todayDow === x.d;
+                    return `<th class="${isTmrCol ? 'v71-th-tmr' : (isTodCol ? 'v71-th-today' : '')}" style="text-align:center;">
+                      <div>${x.short} · ${wk.dateByDow[x.d]}</div>
+                      ${isTmrCol ? '<div style="font-size:9px; color:#B45309;">✦ NGÀY MAI</div>' : (isTodCol ? '<div style="font-size:9px; color:var(--primary-hover);">HÔM NAY</div>' : '')}
+                    </th>`;
+                  }).join('')}
+                </tr></thead>
+                <tbody>
+                  ${[1, 2, 3, 4, 5].map((per) => `
+                    <tr>
+                      <td class="v71-sticky-col" style="text-align:center; font-weight:900; color:var(--primary-hover);">T${per}</td>
+                      ${DAYS_VN.map((x) => {
+                        const c = cellMap.get(`${x.d}-${per}`);
+                        const isTmrCol = wk.focusMode !== 'today' && x.d === wk.focusDow;
+                        const isTodCol = wk.todayDow === x.d;
+                        return `<td class="v69-tt-cell ${isTmrCol ? 'v71-col-tmr' : (isTodCol ? 'is-today-col' : '')}">
+                          ${c ? `<div class="v71-tt-chip" style="border-top:2.5px solid ${getSubjColor(c.subject_name)};">
+                            <div class="v69-tt-sub">Lớp ${NP.esc(c.class_code)}</div>
+                            <div class="v69-tt-gv">${NP.esc(c.subject_name)}</div>
+                          </div>` : '<span style="color:var(--border-strong);">—</span>'}
+                        </td>`;
+                      }).join('')}
+                    </tr>`).join('')}
+                </tbody>
+              </table>
+            </div>`}
+        </div>
+      </div>`;
 
     container.querySelectorAll('[data-tch-tses]').forEach((b) => {
       b.onclick = () => { TC.ttAdminSession = b.dataset.tchTses; renderTeacherScheduleView(container); };
@@ -1540,7 +1851,7 @@
   }
 
   NP.TkbConduct = {
-    version: 'V7.0',
+    version: 'V7.1',
     state: TC,
     loadTimetable,
     buildTodayMiniStripHtml,
