@@ -29,7 +29,8 @@
     calendar: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`,
     qr: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3h-1M14 20h6v-1"/></svg>`,
     menu: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>`,
-    palette: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="1.15" fill="currentColor" stroke="none"/><circle cx="17.5" cy="10.5" r="1.15" fill="currentColor" stroke="none"/><circle cx="8.5" cy="7.5" r="1.15" fill="currentColor" stroke="none"/><circle cx="6.5" cy="12.5" r="1.15" fill="currentColor" stroke="none"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.75 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"/></svg>`,
+    palette: `<svg viewBox="0 0 28 28" width="26" height="26" fill="none" aria-hidden="true"><path d="M14 2.5C7.6 2.5 2.5 7.4 2.5 13.7c0 6.2 5 11.3 11.2 11.3h1.6c1.5 0 2.6-1.2 2.6-2.6 0-.7-.3-1.3-.7-1.8-.4-.5-.6-1-.6-1.6 0-1.3 1.1-2.4 2.4-2.4h2.2c3 0 5.3-2.3 5.3-5.3C26.5 6.3 21 2.5 14 2.5z" fill="rgba(255,255,255,0.96)" stroke="rgba(15,23,42,0.18)" stroke-width="1.1"/><circle cx="8.2" cy="12.2" r="2.1" fill="#EF4444"/><circle cx="11.5" cy="7.8" r="2.1" fill="#F59E0B"/><circle cx="16.8" cy="7.6" r="2.1" fill="#10B981"/><circle cx="21.1" cy="11.2" r="2.1" fill="#3B82F6"/><circle cx="10.2" cy="17.6" r="2.1" fill="#A855F7"/></svg>`,
+    search: `<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="7.2"/><line x1="20.5" y1="20.5" x2="16.1" y2="16.1"/></svg>`,
     check: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
     x: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
     users: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
@@ -198,7 +199,7 @@
     UPD_STATE.lastCheckAt = now;
 
     try {
-      const localVerStr = window.NP?.CONFIG?.APP_VERSION || 'V7.4';
+      const localVerStr = window.NP?.CONFIG?.APP_VERSION || 'V7.5';
       const localNum = normVerNum(localVerStr);
 
       // Cách 1: Kiểm tra tệp version.json trực tiếp từ máy chủ (không qua cache)
@@ -426,6 +427,23 @@
   // ===================================================================
   // 1. DẢI TRẠNG THÁI & 3 NÚT TẮT NHANH DƯỚI HEADER (SUPER-APP RIBBON)
   // ===================================================================
+  // V7.5 Pro: Thanh Phóng to / Thu nhỏ Cỡ chữ Chống Lão thị (90% · 100% · 115% · 130%)
+  const ZOOM_KEY = 'np_v75_zoom_pct';
+  const ZOOM_STEPS = [90, 100, 115, 130];
+  function getZoomPct() {
+    try { const v = Number(localStorage.getItem(ZOOM_KEY)); if (ZOOM_STEPS.includes(v)) return v; } catch (e) {}
+    return document.documentElement.classList.contains('v51-large-text') ? 115 : 100;
+  }
+  function applyZoomPct(pctVal) {
+    const v = ZOOM_STEPS.includes(pctVal) ? pctVal : 100;
+    try { localStorage.setItem(ZOOM_KEY, String(v)); } catch (e) {}
+    document.documentElement.style.fontSize = `${Math.round(16 * v / 100)}px`;
+    document.documentElement.dataset.npZoom = String(v);
+    document.documentElement.classList.toggle('v51-large-text', v >= 115);
+    document.querySelectorAll('.v75-zoom-val').forEach((el) => { el.textContent = v + '%'; });
+  }
+  applyZoomPct(getZoomPct());
+
   function ensureQuickStrip() {
     const role = window.NP?.state?.session?.role || '';
     const isTeacher = role === 'teacher';
@@ -471,6 +489,11 @@
               <span class="v66-net-led"></span><span>${isOnline ? 'Trực tuyến' : 'Ngoại tuyến'}</span>
             </button>
             <button type="button" class="v46-qs-chip v70-qs-ref" id="v70-qs-tch-ref" title="Làm mới dữ liệu trang hiện tại">${SVG.refresh}<span class="v66-hide-xs">Làm mới</span></button>
+            <span class="v75-zoom-pill" title="Phóng to / Thu nhỏ cỡ chữ (chống mỏi mắt &amp; lão thị)">
+              <button type="button" class="v75-zb" data-zstep="-1" aria-label="Thu nhỏ chữ">A−</button>
+              <span class="v75-zoom-val">${getZoomPct()}%</span>
+              <button type="button" class="v75-zb" data-zstep="1" aria-label="Phóng to chữ">A+</button>
+            </span>
             ${offCnt > 0 ? `<button type="button" class="v46-qs-chip is-warn" id="v46-qs-off" title="Đồng bộ bài chấm Offline lên máy chủ">Chờ (${offCnt})</button>` : ''}
           </div>
           <div class="v46-qs-right">
@@ -478,6 +501,15 @@
             ${isAdmin ? `<button type="button" class="v46-qs-chip ${pendGv > 0 ? 'is-warn' : ''}" id="v46-qs-gv" title="Phê duyệt giáo viên mới">Duyệt GV (${pendGv})</button>` : ''}
           </div>
         `;
+        strip.querySelectorAll('.v75-zb').forEach((zb) => {
+          zb.onclick = (ev) => {
+            ev.stopPropagation();
+            const cur = getZoomPct(), idx = ZOOM_STEPS.indexOf(cur);
+            const nextIdx = Math.max(0, Math.min(ZOOM_STEPS.length - 1, (idx < 0 ? 1 : idx) + Number(zb.dataset.zstep || 0)));
+            applyZoomPct(ZOOM_STEPS[nextIdx]);
+            window.NP?.toast?.(`Đã chỉnh cỡ hiển thị: ${ZOOM_STEPS[nextIdx]}%`, 'info');
+          };
+        });
         const menuB = strip.querySelector('#v46-qs-menu');
         if (menuB) menuB.onclick = () => { if (window.NP?.toggleActiveSidebar) window.NP.toggleActiveSidebar(); };
         const netB = strip.querySelector('#v46-qs-net');
@@ -531,12 +563,26 @@
             <button type="button" class="v46-qs-chip v66-qs-net ${isOnline ? 'is-live' : 'is-off'}" id="v46-qs-net" title="${isOnline ? 'Đang trực tuyến' : 'Đang ngoại tuyến'}">
               <span class="v66-net-led"></span><span>${isOnline ? 'Trực tuyến' : 'Ngoại tuyến'}</span>
             </button>
+            <span class="v75-zoom-pill" title="Phóng to / Thu nhỏ cỡ chữ">
+              <button type="button" class="v75-zb" data-zstep="-1" aria-label="Thu nhỏ chữ">A−</button>
+              <span class="v75-zoom-val">${getZoomPct()}%</span>
+              <button type="button" class="v75-zb" data-zstep="1" aria-label="Phóng to chữ">A+</button>
+            </span>
           </div>
           <div class="v46-qs-right">
             <span class="v46-qs-chip" style="cursor:default;">Lớp ${window.NP ? window.NP.esc(clsCode) : clsCode}${stt}</span>
             <button type="button" class="v46-qs-chip" id="v46-qs-stu-ref" title="Tải lại bảng điểm &amp; đề thi mới nhất">${SVG.refresh}<span>Làm mới</span></button>
           </div>
         `;
+        strip.querySelectorAll('.v75-zb').forEach((zb) => {
+          zb.onclick = (ev) => {
+            ev.stopPropagation();
+            const cur = getZoomPct(), idx = ZOOM_STEPS.indexOf(cur);
+            const nextIdx = Math.max(0, Math.min(ZOOM_STEPS.length - 1, (idx < 0 ? 1 : idx) + Number(zb.dataset.zstep || 0)));
+            applyZoomPct(ZOOM_STEPS[nextIdx]);
+            window.NP?.toast?.(`Đã chỉnh cỡ hiển thị: ${ZOOM_STEPS[nextIdx]}%`, 'info');
+          };
+        });
         const menuB = strip.querySelector('#v46-qs-menu');
         if (menuB) menuB.onclick = () => { if (window.NP?.toggleActiveSidebar) window.NP.toggleActiveSidebar(); };
         const netB = strip.querySelector('#v46-qs-net');
@@ -763,8 +809,8 @@
             <button type="button" class="v45-set-row" id="v45-s-prof"><span class="v45-set-ico">${SVG.settings}</span><span class="v45-set-txt"><strong>Hồ sơ, Google Drive &amp; Sheets</strong><span>Thông tin đầu đề &amp; đồng bộ điểm</span></span><span class="v45-set-arr">›</span></button>
             <button type="button" class="v45-set-row" id="v45-s-clean"><span class="v45-set-ico">${SVG.trash}</span><span class="v45-set-txt"><strong>Dọn dữ liệu &amp; Bộ nhớ tạm</strong><span>Giải phóng dung lượng máy</span></span><span class="v45-set-arr">›</span></button>` : ''}
           <button type="button" class="v45-set-row" id="v45-s-guide"><span class="v45-set-ico">${SVG.book}</span><span class="v45-set-txt"><strong>${isTch ? 'Hướng dẫn nhanh &amp; In phiếu' : 'Hướng dẫn Cổng Học sinh'}</strong><span>${isTch ? 'Tóm tắt 3 bước thao tác' : 'Xem phiếu chấm, TKB &amp; Thi đua'}</span></span><span class="v45-set-arr">›</span></button>
-          <button type="button" class="v45-set-row" id="v45-s-update" style="${UPD_STATE.available ? 'background:rgba(249,115,22,0.10);' : ''}"><span class="v45-set-ico" style="${UPD_STATE.available ? 'background:#F97316;color:#fff;' : ''}">${SVG.refresh}</span><span class="v45-set-txt"><strong>${UPD_STATE.available ? `Cập nhật ngay (${window.NP ? window.NP.esc(UPD_STATE.remoteVer) : 'Mới'})` : 'Kiểm tra cập nhật &amp; Cài App (V7.4)'}</strong><span>${UPD_STATE.available ? (window.NP ? window.NP.esc(UPD_STATE.notes) : 'Chạm để nâng cấp ngay trong 2 giây') : 'Kiểm tra bản mới / Thêm ra màn hình chính'}</span></span>${UPD_STATE.available ? '<span class="v48-set-upd-pill">Mới</span>' : ''}<span class="v45-set-arr">›</span></button>
-          <button type="button" class="v45-set-row" id="v45-s-info"><span class="v45-set-ico">${SVG.info}</span><span class="v45-set-txt"><strong>Thông tin Hệ thống &amp; Bản quyền</strong><span>Đặng Ngọc Phú • THPT Chu Văn An A</span></span><span class="v45-set-arr">›</span></button>
+          <button type="button" class="v45-set-row" id="v45-s-update" style="${UPD_STATE.available ? 'background:rgba(249,115,22,0.10);' : ''}"><span class="v45-set-ico" style="${UPD_STATE.available ? 'background:#F97316;color:#fff;' : ''}">${SVG.refresh}</span><span class="v45-set-txt"><strong>${UPD_STATE.available ? `Cập nhật ngay (${window.NP ? window.NP.esc(UPD_STATE.remoteVer) : 'Mới'})` : 'Kiểm tra cập nhật &amp; Cài App (V7.5)'}</strong><span>${UPD_STATE.available ? (window.NP ? window.NP.esc(UPD_STATE.notes) : 'Chạm để nâng cấp ngay trong 2 giây') : 'Kiểm tra bản mới / Thêm ra màn hình chính'}</span></span>${UPD_STATE.available ? '<span class="v48-set-upd-pill">Mới</span>' : ''}<span class="v45-set-arr">›</span></button>
+          <button type="button" class="v45-set-row" id="v45-s-info"><span class="v45-set-ico">${SVG.info}</span><span class="v45-set-txt"><strong>Thông tin Hệ thống &amp; Bản quyền</strong><span>Đặng Ngọc Phú • P. Chơn Thành, TP. Đồng Nai • 0979.545.416</span></span><span class="v45-set-arr">›</span></button>
           <button type="button" class="v45-set-logout" id="v45-s-out">${SVG.logout}<span>Đăng xuất khỏi thiết bị</span></button>
         </div>
       </div>`;
@@ -811,7 +857,7 @@
       const found = await checkForAppUpdate(true);
       if (found) applyAppUpdateNow();
       else {
-        window.NP?.toast?.('Bạn đang dùng phiên bản mới nhất (V7.4). Đang làm mới bộ đệm...', 'success');
+        window.NP?.toast?.('Bạn đang dùng phiên bản mới nhất (V7.5). Đang làm mới bộ đệm...', 'success');
         applyAppUpdateNow();
       }
     };
@@ -1177,19 +1223,47 @@
       pwaBtn.onclick = () => window.NP?.promptInstallPwa?.();
       right.insertBefore(pwaBtn, right.querySelector('.user-pill') || right.firstChild);
     }
+    if (!right.querySelector('#v75-search-trigger')) {
+      const sBtn = document.createElement('button');
+      sBtn.id = 'v75-search-trigger'; sBtn.type = 'button'; sBtn.className = 'v75-search-trigger';
+      sBtn.title = 'Tìm kiếm Toàn năng 360° (Ctrl+K)'; sBtn.setAttribute('aria-label', 'Tìm kiếm toàn năng');
+      sBtn.innerHTML = SVG.search;
+      sBtn.onclick = (e) => { e.stopPropagation(); window.NP?.SpotlightV75?.openSpotlightSearch?.(); };
+      right.insertBefore(sBtn, right.querySelector('#v4-theme-trigger') || right.querySelector('.user-pill') || right.firstChild);
+    }
     if (!right.querySelector('#v4-theme-trigger')) {
       const trig = document.createElement('button');
-      trig.id = 'v4-theme-trigger'; trig.type = 'button'; trig.className = 'v4-theme-trigger'; trig.title = '6 Phong cách Giao diện';
+      trig.id = 'v4-theme-trigger'; trig.type = 'button'; trig.className = 'v4-theme-trigger v75-palette-noborder'; trig.title = '6 Phong cách Giao diện';
       trig.innerHTML = SVG.palette;
       trig.onclick = (e) => { e.stopPropagation(); openThemePickerOverlay(false); };
       right.insertBefore(trig, right.querySelector('.user-pill') || right.firstChild);
+    }
+    // V7.5 Pro: Nút Tìm kiếm nổi ảo (góc gần dưới-phải), tự hiện 3 giây khi cuộn/vuốt màn hình!
+    if (!document.getElementById('v75-float-search')) {
+      const fab = document.createElement('button');
+      fab.id = 'v75-float-search'; fab.type = 'button'; fab.className = 'v75-float-search no-print';
+      fab.title = 'Tìm kiếm nhanh 360°'; fab.setAttribute('aria-label', 'Tìm kiếm nhanh');
+      fab.innerHTML = SVG.search;
+      fab.onclick = (e) => { e.stopPropagation(); window.NP?.SpotlightV75?.openSpotlightSearch?.(); };
+      document.body.appendChild(fab);
+      let fabHideTmr = null;
+      const showFab3s = () => {
+        if (!window.NP?.state?.session?.token || document.querySelector('.login-page') || document.getElementById('exam-room-paper')) {
+          fab.classList.remove('is-visible'); return;
+        }
+        fab.classList.add('is-visible');
+        clearTimeout(fabHideTmr);
+        fabHideTmr = setTimeout(() => fab.classList.remove('is-visible'), 3000);
+      };
+      window.addEventListener('scroll', showFab3s, { passive: true });
+      window.addEventListener('touchmove', showFab3s, { passive: true });
     }
 
     if (topbar.dataset.v45TopbarReady === '1') return;
     topbar.dataset.v45TopbarReady = '1';
     const userTrigger = right.querySelector('.user-pill');
     [...right.querySelectorAll('button')].forEach((b) => {
-      if ((userTrigger && userTrigger.contains(b)) || b.id === 'v4-theme-trigger' || b.id === 'v4-pwa-install-btn') return;
+      if ((userTrigger && userTrigger.contains(b)) || b.id === 'v4-theme-trigger' || b.id === 'v75-search-trigger' || b.id === 'v4-pwa-install-btn') return;
       const t = ((b.textContent || '') + ' ' + (b.title || '') + ' ' + (b.id || '')).toLowerCase();
       if (t.includes('thoát') || t.includes('logout') || t.includes('tài khoản') || t.includes('profile') || t.includes('đổi mật khẩu') || b.id === 'btn-stu-cpw') b.classList.add('v35-hide-mobile');
     });
@@ -1466,11 +1540,12 @@
       ft.id = 'v47-inline-copyright';
       ft.className = 'v47-inline-copyright v57-cp-footer no-print';
       const c = window.NP?.CONFIG?.COPYRIGHT || { owner: 'Đặng Ngọc Phú', year: '2026' };
-      const ver = window.NP?.CONFIG?.APP_VERSION || 'V7.4';
+      const ver = window.NP?.CONFIG?.APP_VERSION || 'V7.5';
       const ownerEsc = window.NP ? window.NP.esc(c.owner) : c.owner;
+      const schoolLine = window.NP?.Ecosystem?.state?.settings?.school_name || 'Trường THPT Chu Văn An A';
       ft.innerHTML = `
-        <div class="v57-cp-l1">Ngọc Phú Physics Pro ${window.NP ? window.NP.esc(ver) : ver} • Hệ thống khảo thí &amp; chấm phiếu OMR • <span class="v57-cp-nowrap">THPT Chu Văn An A</span></div>
-        <div class="v57-cp-l2"><span class="v57-cp-owner">© ${window.NP ? window.NP.esc(c.year) : c.year} <strong>${ownerEsc}</strong></span><span class="v57-cp-sep">•</span><span>Bảo lưu mọi quyền</span></div>`;
+        <div class="v57-cp-l1">Ngọc Phú Physics Pro ${window.NP ? window.NP.esc(ver) : ver} • <span class="v57-cp-nowrap">${window.NP ? window.NP.esc(schoolLine) : schoolLine}, P. Chơn Thành, TP. Đồng Nai</span></div>
+        <div class="v57-cp-l2"><span class="v57-cp-owner">© 2026–2027 <strong>${ownerEsc}</strong></span><span class="v57-cp-sep">•</span><a href="tel:0979545416" style="color:inherit; text-decoration:none; font-weight:800;">ĐT/Zalo: 0979.545.416</a><span class="v57-cp-sep">•</span><span>Bảo lưu mọi quyền</span></div>`;
       ft.onclick = () => window.NP?.openCopyrightModal?.();
       main.appendChild(ft);
     }
@@ -1527,7 +1602,7 @@
     obs.observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
   }
 
-  window.NP_V35 = { __loaded: true, version: 'V7.4', applyAll, scrollToTopInstant, goBackSmart, openSettingsModal, openThemePickerOverlay, printHtmlClean, syncThemeUi: applyTheme, syncCustomDockHtml() {} };
+  window.NP_V35 = { __loaded: true, version: 'V7.5', applyAll, scrollToTopInstant, goBackSmart, openSettingsModal, openThemePickerOverlay, printHtmlClean, syncThemeUi: applyTheme, syncCustomDockHtml() {} };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();

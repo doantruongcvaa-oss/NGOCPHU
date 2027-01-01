@@ -1,6 +1,6 @@
 {
-  "version": "V7.4",
-  "build": 740,
+  "version": "V7.5",
+  "build": 750,
   "released_at": "2027-01-01",
-  "notes": "V7.4 Pro — Thống kê Tiến độ Đăng nhập & Đổi mật khẩu Toàn trường + Logo Thương hiệu mới sắc nét: (1) Bảng điều khiển Thống kê ĐN & MK chuẩn quốc tế gồm 4 Vòng tròn SVG Gauge, Thanh Vector SVG Tiến độ 3 tầng (An toàn · Còn MK mặc định · Chưa ĐN), Biểu đồ nhịp độ 14 ngày, Tiến độ chi tiết 25 lớp & Đội ngũ Giáo viên + Sao chép tin nhắc nhở Zalo 1 chạm + Xuất Báo cáo Excel 4 Sheet; (2) Logo NGỌC PHÚ PHYSICS thiết kế lại hoàn toàn dạng vector tròn trong suốt, nền xanh navy lượng tử sâu tương phản cao, đọc cực rõ NP · NGỌC PHÚ · PHYSICS ngay ở cỡ 40px trên điện thoại"
+  "notes": "V7.5 Pro — Tìm kiếm Toàn năng 360°, Dữ liệu Sạch & Trải nghiệm Quốc tế: (1) Sửa triệt để PCCM (chuẩn 100% tên 54 GV từ Từ điển Gốc, hết lỗi CN/GDTC/gán nhầm TK) + đọc chuẩn 2 tệp Excel vnEdu (Sổ chi tiết TX1–TX5 & Sổ Tổng kết 12 môn có sẵn CCCD 12 số); (2) Gợi ý họ tên GV khi đăng ký + Tự động gắn kết & đồng bộ lớp/HS về máy GV mới; (3) Tìm kiếm Toàn năng 360° (RBAC bảo mật tuyệt đối, Ctrl+K, nút SVG cố định bên trái Bảng màu + nút nổi 3 giây khi cuộn); (4) Icon Bảng màu 5 chấm rực rỡ không viền tròn + Thanh Phóng to/Thu nhỏ A−/A+ chống lão thị + 3 Không gian làm việc cho Admin Đặng Ngọc Phú + Chạm sửa trực tiếp GV/PCCM/HS & Trường dữ liệu động CCCD; (5) Tích hợp Logo NP PNG/SVG mới không viền tròn & Đuôi bản quyền chuẩn Nghị định 30/2020/NĐ-CP (P. Chơn Thành, TP. Đồng Nai • 0979.545.416)"
 }

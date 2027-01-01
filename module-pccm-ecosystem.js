@@ -106,8 +106,11 @@
     if (/^(gdkt|ktpl|gdkt pl|gdkt&pl|gdcd|kinh te phap luat|kt)$/.test(n) || n.includes('gdkt') || n.includes('ktpl') || n.includes('phap luat')) return 'GDKT & PL';
     if (/^(tin|tin hoc|th)$/.test(n) || n.startsWith('tin ')) return 'Tin học';
     if (n.includes('nong nghiep') || /^(cnnn|cn nn)$/.test(n)) return 'Công nghệ (Nông nghiệp)';
-    if (/^(cong nghe|cn|cncn|cn cn)$/.test(n) || n.includes('cong nghe')) return 'Công nghệ (Công nghiệp)';
+    if (/^(cong nghe|cncn|cn cn)$/.test(n) || n.includes('cong nghe')) return 'Công nghệ (Công nghiệp)';
+    if (n.includes('gdtc') || n.includes('the duc') || n.includes('the chat')) return 'Giáo dục thể chất';
     if (n.includes('qp') || n.includes('quoc phong') || n.includes('an ninh')) return 'Giáo dục QP & AN';
+    if (n.includes('hdtn') || n.includes('trai nghiem')) return 'HĐTN-HN';
+    if (n.includes('gddp') || n.includes('dia phuong')) return 'ND GDDP';
     if (n.includes('tieng phap')) return 'Tiếng Pháp';
     if (n.includes('tieng nhat')) return 'Tiếng Nhật';
     if (n.includes('tieng trung')) return 'Tiếng Trung';
@@ -235,18 +238,33 @@
     return out;
   }
 
-  // Tách các đoạn nhiều môn trong cùng 1 ô PCCM (VD: "Lý 12B1, 12B2, CNCN 12C2, 12C3" hoặc "Toán 12A2, 10D2; Tin 12D2")
+  const KNOWN_OCR_NAME_FIXES = {
+    'dau duc huu': 'Đậu Đức Hữu', 'ho si tho': 'Hồ Sĩ Thọ', 'nguyen thi vinh': 'Nguyễn Thị Vinh',
+    'pham thi thao': 'Phạm Thị Thao', 'ho thi thuy': 'Hồ Thị Thủy', 'thach thi to thuy': 'Thạch Thị Tố Thùy',
+    'chu thi tiem': 'Chu Thị Tiềm', 'trinh van the': 'Trịnh Văn Thể', 'phan thuy kim ngan': 'Phan Thùy Kim Ngân'
+  };
+  function restoreCanonicalTeacherName(rawName) {
+    const cleaned = cleanTeacherCellName(rawName);
+    if (!cleaned) return '';
+    const n = normVi(cleaned);
+    if (KNOWN_OCR_NAME_FIXES[n]) return KNOWN_OCR_NAME_FIXES[n];
+    const dict = Array.isArray(NP.ExamOps?.state?.data?.teacher_dictionary) ? NP.ExamOps.state.data.teacher_dictionary : [];
+    const exact = dict.find((d) => normVi(d.full_name) === n && /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(d.full_name || ''));
+    if (exact) return NP.ExamOps?.toTitleCaseVi ? NP.ExamOps.toTitleCaseVi(exact.full_name) : exact.full_name;
+    return cleaned;
+  }
   function parseMultiSubjectTeachingText(raw, fallbackSubj) {
-    const s = fixOcrClassGlitches(String(raw || '').normalize('NFC').replace(/\bILOA\b|\bHOD\b/gi, 'Hóa'));
-    const subRegex = /(To[áa]n(?:\s*h[ọo]c)?|Tin(?:\s*h[ọo]c)?|V[ậa]t\s*l[iíy]|L[iíy]|H[óo]a(?:\s*h[ọo]c)?|Sinh(?:\s*h[ọo]c)?|Ng[ữư]\s*v[ăa]n|V[ăa]n|L[ịi]ch\s*s[ửu]|S[ửu]|Đ[ịi]a(?:\s*l[iíy])?|GDKT\s*&\s*PL|GDKT|GDQP(?:\s*&\s*AN)?|GDTC|GD|CNCN|CNNN|C[ôo]ng\s*ngh[ệe]|Ti[ếe]ng\s*Anh|Anh)\b/gi;
+    let s = fixOcrClassGlitches(String(raw || '').normalize('NFC').replace(/\bILOA\b|\bHOD\b/gi, 'Hóa'));
+    s = s.replace(/\b(?:TT|TP|PBM|HT|P\.?\s*HT|P\.?\s*BTĐ|BT\.?\s*ĐTN)?[\s-]*CN\s*1[0-2][A-E]\d\b.*$/i, '');
+    s = s.replace(/\bND\s*GDDP\b.*$/i, '');
+    const subRegex = /(To[áa]n(?:\s*h[ọo]c)?|Tin(?:\s*h[ọo]c)?|V[ậa]t\s*l[iíy]|L[iíy]|H[óo]a(?:\s*h[ọo]c)?|Sinh(?:\s*h[ọo]c)?|Ng[ữư]\s*v[ăa]n|V[ăa]n|L[ịi]ch\s*s[ửu]|S[ửu]|Đ[ịi]a(?:\s*l[iíy])?|GDKT\s*&\s*PL|GDKT|GDQP(?:\s*&?\s*AN)?|GDTC|GD(?=\s*1[0-2])|CNCN|CNNN|C[ôo]ng\s*ngh[ệe]|Ti[ếe]ng\s*Anh|Anh)\b/gi;
     const hits = [...s.matchAll(subRegex)].map((m) => ({ idx: m.index, len: m[0].length, sub: normalizeSubjectName(m[1]) })).filter((h) => !!h.sub);
     const pairs = [];
     if (hits.length) {
       for (let i = 0; i < hits.length; i++) {
         const start = hits[i].idx + hits[i].len;
         const end = (i + 1 < hits.length) ? hits[i + 1].idx : s.length;
-        const chunk = s.slice(start, end);
-        extractClassCodesFromText(chunk).forEach((cls) => pairs.push({ subject: hits[i].sub, class_code: cls }));
+        extractClassCodesFromText(s.slice(start, end)).forEach((cls) => pairs.push({ subject: hits[i].sub, class_code: cls }));
       }
     } else if (fallbackSubj) {
       extractClassCodesFromText(s).forEach((cls) => pairs.push({ subject: fallbackSubj, class_code: cls }));
@@ -276,7 +294,7 @@
     const putRow = (cls, sub, tname, phone, isHr) => {
       const c = String(cls || '').toUpperCase().replace(/\s+/g, '');
       const s = normalizeSubjectName(sub);
-      const t = cleanTeacherCellName(tname);
+      const t = restoreCanonicalTeacherName(tname);
       if (!c || !s || !t) return;
       const key = `${c}||${s}`;
       const prev = outMap.get(key);
@@ -429,7 +447,7 @@
         // Dòng bắt đầu bằng STT (1..99) + Họ tên (>= 2 từ Tiếng Việt)
         const mRow = joined.match(/^\s*(\d{1,2})[.\s]+([A-ZÀ-Ỹ][a-zà-ỹA-ZÀ-Ỹ]+(?:\s+[A-ZÀ-Ỹ][a-zà-ỹA-ZÀ-Ỹ]+){1,4})\s+(?:HT|P\.?\s*HT|TT|TP|P\.?\s*BTĐ|BTĐ|GV)\b(.*)$/i);
         if (mRow) {
-          const tName = cleanTeacherCellName(mRow[2]);
+          const tName = restoreCanonicalTeacherName(mRow[2]);
           const rest = mRow[3] || '';
           const mCn = fixOcrClassGlitches(rest).match(/CN\s*(1[0-2][A-E]\d)/i);
           const hrCls = mCn ? mCn[1].toUpperCase() : '';
@@ -865,7 +883,7 @@
                     <tr>
                       <td><strong class="code-mono">${NP.esc(r.class_code)}</strong>${r.is_homeroom ? ' <span class="badge badge-warm" style="font-size:9.5px;">GVCN</span>' : ''}</td>
                       <td><span class="badge badge-teal">${NP.esc(r.subject_name)}</span></td>
-                      <td><strong>${NP.esc(r.teacher_name_raw)}</strong>${r.teacher_phone ? `<div style="font-size:11px; color:var(--text-muted);">${NP.esc(r.teacher_phone)}</div>` : ''}</td>
+                      <td><div style="display:flex; align-items:center; gap:5px;"><strong>${NP.esc(r.teacher_name_raw)}</strong><button type="button" class="btn-icon" data-edit-pccm="${r.id}" title="Chạm sửa trực tiếp tên GV / môn / GVCN" style="width:24px; height:24px; padding:0;">${NP.icon('edit', 'ico-sm')}</button></div>${r.teacher_phone ? `<div style="font-size:11px; color:var(--text-muted);">${NP.esc(r.teacher_phone)}</div>` : ''}</td>
                       <td>
                         <select class="form-control" data-bind-row="${r.id}" style="height:30px; padding:2px 6px; font-size:12px; min-width:155px; border-color:${r.teacher_id ? '#10B981' : '#F59E0B'};">
                           <option value="">-- Chưa gắn tài khoản --</option>
@@ -979,6 +997,7 @@
     document.getElementById('pccm-flt-cls').onchange = (e) => { ECO.pccmFilterCls = e.target.value; renderAdminPccmTab(container); };
     document.getElementById('pccm-flt-sub').onchange = (e) => { ECO.pccmFilterSub = e.target.value; renderAdminPccmTab(container); };
 
+    container.querySelectorAll('[data-edit-pccm]').forEach((b) => { b.onclick = () => { const rowObj = rows.find((x) => x.id === b.dataset.editPccm); if (rowObj && NP.SpotlightV75?.openInlineEditPccmModal) NP.SpotlightV75.openInlineEditPccmModal(rowObj, () => renderAdminPccmTab(container)); }; });
     container.querySelectorAll('[data-bind-row]').forEach((sel) => {
       sel.onchange = async () => {
         try {
@@ -1260,8 +1279,10 @@
 
           <button type="button" class="btn btn-primary btn-sm" id="btn-ec-save">${NP.icon('save', 'ico-sm')} Lưu &amp; Áp dụng toàn trường</button>
         </div>
-      </div>`;
+      </div>
+      <div id="v75-custom-fields-slot"></div>`;
 
+    if (NP.SpotlightV75?.renderCustomFieldsManagerCard) NP.SpotlightV75.renderCustomFieldsManagerCard(document.getElementById('v75-custom-fields-slot'));
     document.getElementById('btn-ec-save').onclick = async () => {
       const btn = document.getElementById('btn-ec-save');
       const payload = {
@@ -1515,7 +1536,7 @@
   }
 
   NP.Ecosystem = {
-    version: 'V7.4',
+    version: 'V7.5',
     state: ECO,
     loadBootstrap,
     autoSyncTeacherClassesFromPccm,

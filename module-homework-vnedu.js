@@ -625,110 +625,153 @@
     return den > 0 ? r1(sum / den) : null;
   }
 
+  function normVneduSummarySubj(raw) {
+    const n = normVi(raw);
+    if (!n) return '';
+    if (n === 'toan') return 'Toán học';
+    if (n === 'li' || n === 'ly' || n.includes('vat li') || n.includes('vat ly')) return 'Vật lí';
+    if (n === 'hoa') return 'Hóa học';
+    if (n === 'sinh') return 'Sinh học';
+    if (n === 'tin') return 'Tin học';
+    if (n === 'van') return 'Ngữ văn';
+    if (n === 'su') return 'Lịch sử';
+    if (n === 'dia') return 'Địa lí';
+    if (n.includes('ng ngu') || n.includes('ngoai ngu') || n === 'anh') return 'Tiếng Anh';
+    if (n.includes('gdkt') || n.includes('ktpl')) return 'GDKT & PL';
+    if (n.includes('gdtc') || n.includes('the duc')) return 'Giáo dục thể chất';
+    if (n.includes('gdqp') || n.includes('quoc phong')) return 'Giáo dục QP & AN';
+    if (n.includes('gddp') || n.includes('ndgdcdp') || n.includes('dia phuong')) return 'ND GDDP';
+    if (n.includes('hdtn') || n.includes('trai nghiem')) return 'HĐTN-HN';
+    if (n.includes('cnnn')) return 'Công nghệ (Nông nghiệp)';
+    if (n.includes('cncn') || n.includes('cong nghe')) return 'Công nghệ (Công nghiệp)';
+    return '';
+  }
+
   function parseVneduMatrixRows(rows, sheetName = '') {
     const clean = (rows || []).map((r) => (r || []).map((c) => String(c == null ? '' : c).normalize('NFC').replace(/\s+/g, ' ').trim())).filter((r) => r.some(Boolean));
-    if (!clean.length) return { rows: [], detectedClass: '', detectedSubject: '', detectedSemester: '' };
+    if (!clean.length) return { mode: 'detail', rows: [], detectedClass: '', detectedSubject: '', detectedSemester: '' };
 
-    // Tự đoán Lớp, Môn, Học kì từ 6 dòng tiêu đề đầu hoặc tên Sheet
     let detCls = '', detSub = '', detSem = '';
     const topBanner = clean.slice(0, 7).map((r) => r.join(' ')).join(' ') + ' ' + sheetName;
     const mCls = topBanner.match(/\b(1[0-2]\s*[A-E]\s*\d{1,2})\b/i);
     if (mCls) detCls = mCls[1].toUpperCase().replace(/\s+/g, '');
-    if (/h[ọo]c\s*k[ìiỳ]\s*(ii|2)|hk\s*2|hkii/i.test(topBanner)) detSem = 'HKII';
+    if (/c[ảa]\s*n[ăa]m/i.test(topBanner)) detSem = 'CA_NAM';
+    else if (/h[ọo]c\s*k[ìiỳ]\s*(ii|2)|hk\s*2|hkii/i.test(topBanner)) detSem = 'HKII';
     else if (/h[ọo]c\s*k[ìiỳ]\s*(i|1)|hk\s*1|hki/i.test(topBanner)) detSem = 'HKI';
-    const mSub = topBanner.match(/m[ôo]n\s*[:.]?\s*([A-Za-zÀ-ỹ&\s()]{2,26})/i);
+    const mSub = topBanner.match(/m[ôo]n\s*[:.\-]?\s*([A-Za-zÀ-ỹ&\s()]{2,26})/i);
     if (mSub && NP.Ecosystem?.normalizeSubjectName) {
       const hit = NP.Ecosystem.normalizeSubjectName(mSub[1].split(/[-–—,|]/)[0]);
       if (hit) detSub = hit;
     }
 
-    // Dò hàng tiêu đề bảng vnEdu (có thể trải qua 2 hàng gộp: Hàng 1 "ĐĐGtx", Hàng 2 "1 | 2 | 3 | 4")
-    let hdrRow = -1, cStt = -1, cVn = -1, cHoDem = -1, cTen = -1, cFull = -1, cCls = -1;
+    for (let r = 0; r < Math.min(10, clean.length); r++) {
+      const r1 = clean[r], r2 = (r + 1 < clean.length) ? clean[r + 1] : [];
+      const subjCols = [];
+      let cStt = -1, cVn = -1, cCccd = -1, cFull = -1, cDob = -1, cAcad = -1, cCond = -1, cSumCond = -1, cAbsP = -1, cAbsK = -1, cAbsT = -1, cAward = -1, cNote = -1;
+      for (let c = 0; c < Math.max(r1.length, r2.length); c++) {
+        const a = normVi(r1[c] || ''), b = normVi(r2[c] || '');
+        if (/^stt$/.test(a)) cStt = c;
+        else if (/(ma hoc sinh|ma hs|vnedu)/.test(a)) cVn = c;
+        else if (/(dinh danh|cccd|cmnd)/.test(a)) cCccd = c;
+        else if (/(ho va ten|ho ten)/.test(a)) cFull = c;
+        else if (/ngay sinh/.test(a)) cDob = c;
+        else if (/ket qua hoc tap/.test(a)) cAcad = c;
+        else if (/ket qua ren luyen/.test(a)) cCond = c;
+        else if (/kqrl sau he/.test(a)) cSumCond = c;
+        else if (/danh hieu/.test(a)) cAward = c;
+        else if (/ghi chu/.test(a)) cNote = c;
+        else if (b === 'p' && cAbsP < 0) cAbsP = c;
+        else if (b === 'k' && cAbsK < 0) cAbsK = c;
+        else if (b === 'tong' && cAbsT < 0) cAbsT = c;
+        else { const sn = normVneduSummarySubj(r1[c]); if (sn) subjCols.push({ col: c, name: sn }); }
+      }
+      if (subjCols.length >= 5 && (cVn >= 0 || cFull >= 0)) {
+        const startR = (r2.some((x) => /\(hs|n\.xet|hoc ky|ca nam|^p$/i.test(normVi(x)))) ? (r + 2) : (r + 1);
+        const sumRows = [];
+        for (let rr = startR; rr < clean.length; rr++) {
+          const rw = clean[rr], vnRaw = cVn >= 0 ? String(rw[cVn] || '').replace(/\D/g, '') : '', nameRaw = cFull >= 0 ? (rw[cFull] || '') : '';
+          if (vnRaw.length < 6 && (!nameRaw || /^(tong|cong|tot|kha|dat|chua)/i.test(normVi(nameRaw)))) continue;
+          const subsObj = {};
+          subjCols.forEach(({ col, name }) => { const val = String(rw[col] || '').trim(); if (val && !/^[-–—]+$/.test(val)) subsObj[name] = val; });
+          sumRows.push({
+            order_index: (cStt >= 0 && /^\d+$/.test(rw[cStt] || '')) ? parseInt(rw[cStt], 10) : (sumRows.length + 1),
+            student_vnedu: vnRaw, student_name: nameRaw, class_code: detCls,
+            cccd: cCccd >= 0 ? String(rw[cCccd] || '').replace(/\D/g, '') : '', dob: cDob >= 0 ? String(rw[cDob] || '').trim() : '',
+            subjects_json: subsObj, academic_rank: cAcad >= 0 ? String(rw[cAcad] || '').trim() : '',
+            conduct_rank: cCond >= 0 ? String(rw[cCond] || '').trim() : '', summer_conduct_rank: cSumCond >= 0 ? String(rw[cSumCond] || '').trim() : '',
+            absences_excused: cAbsP >= 0 ? (parseInt(rw[cAbsP], 10) || 0) : 0, absences_unexcused: cAbsK >= 0 ? (parseInt(rw[cAbsK], 10) || 0) : 0,
+            absences_total: cAbsT >= 0 ? (parseInt(rw[cAbsT], 10) || 0) : 0, award_title: cAward >= 0 ? String(rw[cAward] || '').trim() : '',
+            note: cNote >= 0 ? String(rw[cNote] || '').trim() : ''
+          });
+        }
+        return { mode: 'summary', rows: sumRows, detectedClass: detCls, detectedSubject: 'Tổng hợp đa môn', detectedSemester: detSem || 'HKI' };
+      }
+    }
+
+    let hdrRow = -1, cStt = -1, cVn = -1, cHoDem = -1, cTen = -1, cFull = -1, cFullSplitNext = false, cCls = -1, cDob = -1;
     let txCols = [], cGk = -1, cCk = -1, cAvg = -1, cNote = -1;
-
     for (let r = 0; r < Math.min(14, clean.length); r++) {
-      const r1 = clean[r];
-      const r2 = (r + 1 < clean.length) ? clean[r + 1] : [];
-      const maxCols = Math.max(r1.length, r2.length);
-      let st = -1, vn = -1, hd = -1, tn = -1, fl = -1, cl = -1, gk = -1, ck = -1, av = -1, nt = -1;
+      const r1 = clean[r], r2 = (r + 1 < clean.length) ? clean[r + 1] : [];
+      let st = -1, vn = -1, hd = -1, tn = -1, fl = -1, cl = -1, db = -1, gk = -1, ck = -1, av = -1, nt = -1;
       const txs = [];
-
-      for (let c = 0; c < maxCols; c++) {
-        const a = normVi(r1[c] || '');
-        const b = normVi(r2[c] || '');
-        const comb = (a + ' ' + b).trim();
+      for (let c = 0; c < Math.max(r1.length, r2.length); c++) {
+        const a = normVi(r1[c] || ''), b = normVi(r2[c] || ''), comb = (a + ' ' + b).trim();
         if (!comb) continue;
         if (/^stt$/.test(a) && st < 0) st = c;
         else if (/(ma hs|ma hoc sinh|vnedu|ma so)/.test(comb) && vn < 0) vn = c;
         else if (/(ho va ten|ho ten)/.test(comb) && fl < 0) fl = c;
         else if (/(ho dem|ho lot|^ho$)/.test(a) && hd < 0) hd = c;
         else if (/^ten$/.test(a) && tn < 0) tn = c;
+        else if (/ngay sinh/.test(comb) && db < 0) db = c;
         else if (/^(lop|chi doan)$/.test(a) && cl < 0) cl = c;
         else if (/(ddgtx|thuong xuyen|^tx\s*\d*$)/.test(a) || /(ddgtx|thuong xuyen|^tx\s*\d*$)/.test(b)) txs.push(c);
-        else if (/(ddggk|giua ki|giua ky|^gk$)/.test(comb) && gk < 0) gk = c;
-        else if (/(ddgck|cuoi ki|cuoi ky|^ck$)/.test(comb) && ck < 0) ck = c;
-        else if (/(dtbmhk|dtbmcn|diem tb|trung binh|^dtb$|^tbm$)/.test(comb) && av < 0) av = c;
+        else if (/(ddggk|giua ki|giua ky|^gk\d*$)/.test(comb) && gk < 0) gk = c;
+        else if (/(ddgck|cuoi ki|cuoi ky|^ck\d*$)/.test(comb) && ck < 0) ck = c;
+        else if (/(dtbmhk|dtbmcn|dtb mhk|dtb mcn|diem tb|trung binh|^dtb$|^tbm$)/.test(comb) && av < 0) av = c;
         else if (/(nhan xet|ghi chu)/.test(comb) && nt < 0) nt = c;
       }
-
       if ((fl >= 0 || (hd >= 0 && tn >= 0) || vn >= 0) && (txs.length > 0 || gk >= 0 || ck >= 0 || av >= 0)) {
-        // Kiểm tra hàng tiếp theo có phải hàng phụ "1 | 2 | 3 | 4" không
-        const r2IsSub = r2.some((x) => /^[1-6]$/.test(String(x || '').trim())) && !r2.some((x) => /\d{8,10}/.test(String(x || '')));
+        const r2IsSub = r2.some((x) => /^(?:[1-6]|tx\d+|gk\d*|ck\d*)$/i.test(normVi(x))) && !r2.some((x) => /\d{8,10}/.test(String(x || '')));
         hdrRow = r2IsSub ? (r + 1) : r;
-        cStt = st; cVn = vn; cHoDem = hd; cTen = tn; cFull = fl; cCls = cl;
-        txCols = txs; cGk = gk; cCk = ck; cAvg = av; cNote = nt;
+        const nextHdrEmpty = fl >= 0 && !(r1[fl + 1] || '').trim() && !(r2[fl + 1] || '').trim() && (db < 0 || fl + 1 < db);
+        cStt = st; cVn = vn; cHoDem = hd; cTen = tn; cFull = fl; cFullSplitNext = nextHdrEmpty; cCls = cl; cDob = db;
+        txCols = [...new Set(txs)].sort((x, y) => x - y); cGk = gk; cCk = ck; cAvg = av; cNote = nt;
         break;
       }
     }
-
-    if (hdrRow < 0) return { rows: [], detectedClass: detCls, detectedSubject: detSub, detectedSemester: detSem };
+    if (hdrRow < 0) return { mode: 'detail', rows: [], detectedClass: detCls, detectedSubject: detSub, detectedSemester: detSem };
 
     const out = [];
     for (let r = hdrRow + 1; r < clean.length; r++) {
-      const rw = clean[r];
-      const vnRaw = cVn >= 0 ? String(rw[cVn] || '').replace(/\D/g, '') : '';
-      const nameRaw = cFull >= 0
-        ? (rw[cFull] || '')
-        : ((cHoDem >= 0 || cTen >= 0) ? `${rw[cHoDem] || ''} ${rw[cTen] || ''}`.replace(/\s+/g, ' ').trim() : '');
+      const rw = clean[r], vnRaw = cVn >= 0 ? String(rw[cVn] || '').replace(/\D/g, '') : '';
+      let nameRaw = '';
+      if (cFull >= 0) {
+        const part1 = (rw[cFull] || '').trim(), part2 = cFullSplitNext ? (rw[cFull + 1] || '').trim() : '';
+        nameRaw = (part1 && part2) ? `${part1} ${part2}` : (part1 || part2);
+      } else if (cHoDem >= 0 || cTen >= 0) nameRaw = `${rw[cHoDem] || ''} ${rw[cTen] || ''}`.replace(/\s+/g, ' ').trim();
+      const firstCellNorm = normVi(rw[0] || '');
+      if (/(so hoc sinh|so luong|ti le|tong cong|trung binh|giao vien)/.test(firstCellNorm)) break;
       if (!nameRaw && vnRaw.length < 6) continue;
-      if (/^(t[ổo]ng|trung\s*b[ìi]nh|s[ĩi]\s*s[ốo]|gi[áa]o\s*vi[êe]n)/i.test(nameRaw)) continue;
-
+      if (/^(t[ổo]ng|trung\s*b[ìi]nh|s[ĩi]\s*s[ốo]|gi[áa]o\s*vi[êe]n|t[ốo]t|kh[áa]|đ[ạa]t|ch[ưưa]\s*đ[ạa]t)$/i.test(nameRaw)) continue;
       const cls = (cCls >= 0 && rw[cCls]) ? rw[cCls].toUpperCase().replace(/\s+/g, '') : detCls;
       const ord = (cStt >= 0 && /^\d+$/.test(rw[cStt] || '')) ? parseInt(rw[cStt], 10) : (out.length + 1);
       const txNums = [], txTexts = [];
-      txCols.forEach((col) => {
-        const p = parseScoreCell(rw[col]);
-        if (p.num !== null) txNums.push(p.num);
-        else if (p.text) txTexts.push(p.text);
-      });
+      txCols.forEach((col) => { const p = parseScoreCell(rw[col]); if (p.num !== null) txNums.push(p.num); else if (p.text) txTexts.push(p.text); });
       const gk = cGk >= 0 ? parseScoreCell(rw[cGk]) : { num: null, text: '' };
       const ck = cCk >= 0 ? parseScoreCell(rw[cCk]) : { num: null, text: '' };
       const av = cAvg >= 0 ? parseScoreCell(rw[cAvg]) : { num: null, text: '' };
-
       const isComment = (txNums.length === 0 && gk.num === null && ck.num === null && av.num === null) && (txTexts.length > 0 || !!gk.text || !!ck.text || !!av.text);
       const finalAvg = isComment ? null : (av.num !== null ? av.num : computeTt22Avg(txNums, gk.num, ck.num));
       const finalAvgTxt = isComment ? (av.text || ck.text || gk.text || txTexts[txTexts.length - 1] || 'Đ') : '';
-      const tt22 = classifyTt22(finalAvg, isComment ? 'comment' : 'score', finalAvgTxt);
-
       out.push({
-        order_index: ord,
-        student_vnedu: vnRaw,
-        student_name: nameRaw,
-        class_code: cls,
-        subject_name: detSub,
-        grade_mode: isComment ? 'comment' : 'score',
-        tx_scores: isComment ? txTexts : txNums,
-        gk_score: gk.num,
-        gk_text: gk.text,
-        ck_score: ck.num,
-        ck_text: ck.text,
-        avg_score: finalAvg,
-        avg_text: finalAvgTxt,
-        tt22_level: tt22,
+        order_index: ord, student_vnedu: vnRaw, student_name: nameRaw, class_code: cls, subject_name: detSub,
+        dob: cDob >= 0 ? String(rw[cDob] || '').trim() : '', grade_mode: isComment ? 'comment' : 'score',
+        tx_scores: isComment ? txTexts : txNums, gk_score: gk.num, gk_text: gk.text, ck_score: ck.num, ck_text: ck.text,
+        avg_score: finalAvg, avg_text: finalAvgTxt, tt22_level: classifyTt22(finalAvg, isComment ? 'comment' : 'score', finalAvgTxt),
         note: cNote >= 0 ? (rw[cNote] || '') : ''
       });
     }
-    return { rows: out, detectedClass: detCls, detectedSubject: detSub, detectedSemester: detSem };
+    return { mode: 'detail', rows: out, detectedClass: detCls, detectedSubject: detSub, detectedSemester: detSem };
   }
 
   async function parseVneduFile(file) {
@@ -736,7 +779,7 @@
     if (/\.(jpg|jpeg|png|webp|bmp)$/i.test(name) || (file.type && file.type.startsWith('image/'))) {
       return { rows: [], rawText: '', isImage: true, sourceType: 'ai_vision' };
     }
-    let allRows = [], detCls = '', detSub = '', detSem = '', rawText = '', sourceType = 'vnedu_excel';
+    let allRows = [], detCls = '', detSub = '', detSem = '', rawText = '', sourceType = 'vnedu_excel', fileMode = 'detail';
 
     if (/\.xlsx?$|\.csv$/i.test(name)) {
       if (typeof window.XLSX === 'undefined') throw new Error('Thư viện đọc Excel đang tải, thử lại sau 2 giây.');
@@ -758,6 +801,7 @@
         });
         parts.push(rows.slice(0, 80).map((r) => (r || []).filter(Boolean).join(' | ')).filter(Boolean).join('\n'));
         const res = parseVneduMatrixRows(rows, sn);
+        if (res.mode === 'summary') fileMode = 'summary';
         if (res.detectedClass && !detCls) detCls = res.detectedClass;
         if (res.detectedSubject && !detSub) detSub = res.detectedSubject;
         if (res.detectedSemester && !detSem) detSem = res.detectedSemester;
@@ -824,7 +868,7 @@
       throw new Error('Hỗ trợ Excel (.xls/.xlsx/.csv), Word (.docx), PDF (.pdf) và Ảnh chụp bảng điểm.');
     }
 
-    return { rows: allRows, detectedClass: detCls, detectedSubject: detSub, detectedSemester: detSem, rawText, isImage: false, sourceType };
+    return { mode: fileMode, rows: allRows, detectedClass: detCls, detectedSubject: detSub, detectedSemester: detSem, rawText, isImage: false, sourceType };
   }
 
   async function parseVneduWithAI(file, rawTextHint = '') {
@@ -1239,7 +1283,7 @@
       const dz = document.getElementById('vg-inline-dz'), inp = document.getElementById('vg-inline-inp');
       const dzF = document.getElementById('vg-inline-file'), pv = document.getElementById('vg-inline-pv');
       if (!dz || !inp) return;
-      let staged = [], lastFile = null, lastRaw = '', srcType = 'vnedu_excel', srcLbl = 'Offline <0,4s';
+      let staged = [], stagedMode = 'detail', lastFile = null, lastRaw = '', srcType = 'vnedu_excel', srcLbl = 'Offline <0,4s';
 
       const runAi = async () => {
         if (!lastFile) return;
@@ -1273,9 +1317,13 @@
             </div>
           </div>
           <div class="table-wrap" style="max-height:175px; overflow-y:auto; border:1px solid var(--border); border-radius:10px;">
-            <table class="data-table"><thead><tr><th>STT</th><th>Họ tên</th><th>ĐĐGtx</th><th>GK</th><th>CK</th><th>ĐTB</th><th>Thông tư 22</th></tr></thead><tbody>
-              ${staged.slice(0, 45).map((r) => `<tr><td>${r.order_index}</td><td><strong>${NP.esc(r.student_name)}</strong></td><td>${NP.esc((r.tx_scores || []).join(', '))}</td><td>${r.grade_mode === 'comment' ? NP.esc(r.gk_text) : fmtVn(r.gk_score)}</td><td>${r.grade_mode === 'comment' ? NP.esc(r.ck_text) : fmtVn(r.ck_score)}</td><td><strong>${r.grade_mode === 'comment' ? NP.esc(r.avg_text) : fmtVn(r.avg_score)}</strong></td><td><span class="badge badge-teal">${NP.esc(r.tt22_level)}</span></td></tr>`).join('')}
-            </tbody></table>
+            ${stagedMode === 'summary'
+              ? `<table class="data-table"><thead><tr><th>STT</th><th>Họ tên</th><th>CCCD (12 số)</th><th>Số môn</th><th>KQ Học tập</th><th>KQ Rèn luyện</th><th>Danh hiệu</th></tr></thead><tbody>
+                  ${staged.slice(0, 45).map((r) => `<tr><td>${r.order_index}</td><td><strong>${NP.esc(r.student_name)}</strong></td><td class="code-mono" style="font-size:11.5px;">${NP.esc(r.cccd || '—')}</td><td>${Object.keys(r.subjects_json || {}).length} môn</td><td><span class="badge badge-teal">${NP.esc(r.academic_rank || '—')}</span></td><td><span class="badge badge-success">${NP.esc(r.conduct_rank || '—')}</span></td><td>${NP.esc(r.award_title || '—')}</td></tr>`).join('')}
+                </tbody></table>`
+              : `<table class="data-table"><thead><tr><th>STT</th><th>Họ tên</th><th>ĐĐGtx</th><th>GK</th><th>CK</th><th>ĐTB</th><th>Thông tư 22</th></tr></thead><tbody>
+                  ${staged.slice(0, 45).map((r) => `<tr><td>${r.order_index}</td><td><strong>${NP.esc(r.student_name)}</strong></td><td>${NP.esc((r.tx_scores || []).join(', '))}</td><td>${r.grade_mode === 'comment' ? NP.esc(r.gk_text) : fmtVn(r.gk_score)}</td><td>${r.grade_mode === 'comment' ? NP.esc(r.ck_text) : fmtVn(r.ck_score)}</td><td><strong>${r.grade_mode === 'comment' ? NP.esc(r.avg_text) : fmtVn(r.avg_score)}</strong></td><td><span class="badge badge-teal">${NP.esc(r.tt22_level)}</span></td></tr>`).join('')}
+                </tbody></table>`}
           </div>`;
         document.getElementById('btn-vgi-ai-re').onclick = runAi;
         document.getElementById('btn-vgi-save').onclick = async () => {
@@ -1286,12 +1334,15 @@
           const btn = document.getElementById('btn-vgi-save');
           btn.disabled = true; btn.innerHTML = `<span class="spinner-sm"></span> Đang lưu...`;
           try {
-            const res = await NP.rpc('rpc_teacher_save_vnedu_grades', {
-              p_token: NP.state.session.token,
-              p_school_year: NP.Ecosystem?.state?.settings?.school_year || '2026 - 2027',
-              p_semester: sem, p_subject_name: sub, p_class_code: cls,
-              p_source_type: srcType, p_rows: staged
-            }, 24000);
+            const res = (stagedMode === 'summary')
+              ? await NP.rpc('rpc_teacher_save_vnedu_term_summaries', {
+                  p_token: NP.state.session.token, p_school_year: NP.Ecosystem?.state?.settings?.school_year || '2026 - 2027',
+                  p_semester: sem, p_class_code: cls, p_rows: staged
+                }, 26000)
+              : await NP.rpc('rpc_teacher_save_vnedu_grades', {
+                  p_token: NP.state.session.token, p_school_year: NP.Ecosystem?.state?.settings?.school_year || '2026 - 2027',
+                  p_semester: sem, p_subject_name: sub, p_class_code: cls, p_source_type: srcType, p_rows: staged
+                }, 24000);
             HV.vgSemester = sem; HV.vgSubject = sub; if (cls) HV.vgClass = cls;
             NP.toast(res.message || 'Đã lưu bảng điểm vnEdu!', 'success');
             renderTeacherVneduGrades(container);
@@ -1312,7 +1363,7 @@
           if (res.detectedSubject) document.getElementById('vg-up-sub').value = res.detectedSubject;
           if (res.detectedSemester) document.getElementById('vg-up-sem').value = res.detectedSemester;
           if (res.isImage) return runAi();
-          staged = res.rows || []; srcLbl = 'Offline <0,4s';
+          staged = res.rows || []; stagedMode = res.mode || 'detail'; srcLbl = stagedMode === 'summary' ? 'Bảng Tổng kết 12 môn + CCCD (<0,4s)' : 'Sổ điểm chi tiết vnEdu (<0,4s)';
           renderPv();
         } catch (err) { pv.innerHTML = `<div class="info-banner danger">${NP.esc(err.message)}</div>`; }
       };
@@ -1371,7 +1422,7 @@
   }
 
   NP.HomeworkVnedu = {
-    version: 'V7.3',
+    version: 'V7.5',
     state: HV,
     renderStudentHomeworkTab,
     renderTeacherHomeworkConsole,

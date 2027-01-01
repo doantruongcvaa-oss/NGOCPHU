@@ -232,6 +232,15 @@
             if (state.teacherTab === 'home') renderTeacherHome(document.getElementById('teacher-main'));
           }).catch(() => {});
         }
+        // V7.5 Pro: Tự động gắn kết PCCM, Lớp CN, Coi thi & đồng bộ danh sách HS lớp dạy về máy giáo viên!
+        NP.rpc('rpc_auto_link_teacher_ecosystem', { p_token: state.session.token }, 12000).then(async (lk) => {
+          if (lk && (lk.classes_created > 0 || lk.students_synced > 0 || lk.pccm_linked > 0)) {
+            await loadTeacherStudentsData().catch(() => {});
+            NP.Ecosystem?.loadBootstrap?.(true).catch(() => {});
+            NP.toast(`Đã tự động đồng bộ ${lk.classes_created || 0} lớp & ${lk.students_synced || 0} học sinh theo phân công chuyên môn!`, 'success');
+            if (state.teacherTab === 'home' || state.teacherTab === 'students') renderTeacherShell();
+          }
+        }).catch(() => {});
       }
     } else {
       NP.setGhostFooterActions('');
@@ -296,9 +305,10 @@
         <div id="login-error-box" class="info-banner danger" style="display:none;"></div>
         <div id="reg-success-box" class="info-banner success" style="display:none;"></div>
         <form id="register-form" class="v51-auth-form">
-          <div class="form-group">
-            <label class="form-label" for="reg-name">Họ và tên *</label>
-            <input id="reg-name" class="form-control v51-auth-inp" placeholder="VD: Nguyễn Văn A" required autocomplete="name" />
+          <div class="form-group" style="position:relative;">
+            <label class="form-label" for="reg-name">Họ và tên * <span style="font-weight:600; color:var(--text-muted); font-size:11px;">(gõ tên để chọn nhanh từ danh sách trường)</span></label>
+            <input id="reg-name" class="form-control v51-auth-inp" placeholder="Gõ họ tên (VD: Đậu Đức Hữu)..." required autocomplete="off" />
+            <div id="v75-reg-suggest" class="v75-reg-suggest" style="display:none;"></div>
           </div>
           <div class="v51-auth-row2">
             <div class="form-group">
@@ -395,6 +405,49 @@
 
     if (tab === 'register') {
       const phInp = document.getElementById('reg-phone'), unInp = document.getElementById('reg-username'), scInp = document.getElementById('reg-school');
+      // V7.5 Pro: Gợi ý họ tên giáo viên gần giống nhất khi đăng ký (chống sai chính tả, tự điền môn!)
+      const regNameInp = document.getElementById('reg-name');
+      const regSugBox = document.getElementById('v75-reg-suggest');
+      if (regNameInp && regSugBox) {
+        let sugTmr = null, sugSeq = 0;
+        regNameInp.addEventListener('input', () => {
+          clearTimeout(sugTmr);
+          const q = regNameInp.value.trim();
+          if (q.length < 2) { regSugBox.style.display = 'none'; regSugBox.innerHTML = ''; return; }
+          sugTmr = setTimeout(async () => {
+            const myS = ++sugSeq;
+            try {
+              const r = await NP.rpc('rpc_public_suggest_teacher_names', { p_query: q }, 6000);
+              if (myS !== sugSeq) return;
+              const list = (r && Array.isArray(r.suggestions)) ? r.suggestions : [];
+              if (!list.length) { regSugBox.style.display = 'none'; return; }
+              regSugBox.innerHTML = list.map((it, idx) => `
+                <button type="button" class="v75-reg-sug-item ${it.already_registered ? 'is-taken' : ''}" data-rsug="${idx}">
+                  <div><strong>${NP.esc(it.full_name)}</strong>${it.subject_name ? ` <span class="badge badge-teal" style="font-size:10px;">${NP.esc(it.subject_name)}</span>` : ''}${it.homeroom_class ? ` <span class="badge badge-warm" style="font-size:9.5px;">GVCN ${NP.esc(it.homeroom_class)}</span>` : ''}</div>
+                  <span style="font-size:10.5px; color:${it.already_registered ? '#D97706' : '#059669'}; font-weight:700;">${it.already_registered ? 'Đã có TK' : 'Chọn ›'}</span>
+                </button>`).join('');
+              regSugBox.style.display = 'block';
+              regSugBox.querySelectorAll('[data-rsug]').forEach((b) => {
+                b.onclick = () => {
+                  const pick = list[Number(b.dataset.rsug)];
+                  if (!pick) return;
+                  regNameInp.value = pick.full_name;
+                  if (pick.subject_name && subSel) {
+                    const optMatch = [...subSel.options].find((o) => o.value.toLowerCase() === pick.subject_name.toLowerCase() || pick.subject_name.toLowerCase().includes(o.value.toLowerCase()));
+                    if (optMatch) { subSel.value = optMatch.value; if (subOther) subOther.style.display = 'none'; }
+                    else { subSel.value = '__other__'; if (subOther) { subOther.style.display = 'block'; subOther.value = pick.subject_name; } }
+                  }
+                  regSugBox.style.display = 'none';
+                  NP.toast(`Đã chọn chính xác: ${pick.full_name} — khi được duyệt sẽ tự động gắn kết lớp & TKB!`, 'success');
+                };
+              });
+            } catch (e) {}
+          }, 220);
+        });
+        document.addEventListener('click', (ev) => {
+          if (!regSugBox.contains(ev.target) && ev.target !== regNameInp) regSugBox.style.display = 'none';
+        });
+      }
       const pwInp = document.getElementById('reg-pw'), pw2Inp = document.getElementById('reg-pw2');
       const pwMeter = document.getElementById('reg-pw-meter'), pwFill = document.getElementById('reg-pw-fill');
       const pwLbl = document.getElementById('reg-pw-lbl'), pwLen = document.getElementById('reg-pw-len'), pw2Msg = document.getElementById('reg-pw2-msg');
@@ -595,7 +648,7 @@
 
   async function handleLogout() {
     try { if (state.session?.token) await NP.rpc('rpc_logout', { p_token: state.session.token }); } catch (e) {}
-    if (NP.Modules?.studentHub?.clearCache) NP.Modules.studentHub.clearCache(); if (NP.Ecosystem?.clearCache) NP.Ecosystem.clearCache(); if (NP.TkbConduct?.clearCache) NP.TkbConduct.clearCache(); if (NP.ExamOps?.clearCache) NP.ExamOps.clearCache(); if (NP.ConductAnalytics?.clearCache) NP.ConductAnalytics.clearCache(); if (NP.HomeworkVnedu?.clearCache) NP.HomeworkVnedu.clearCache(); if (NP.AdoptionAnalytics?.clearCache) NP.AdoptionAnalytics.clearCache(); NP.setSession(null); state.session = null; state.studentPortalTab = 'home'; state.studentActiveSubject = ''; NP.toast('Đã đăng xuất an toàn.', 'info'); renderLogin();
+    if (NP.Modules?.studentHub?.clearCache) NP.Modules.studentHub.clearCache(); if (NP.Ecosystem?.clearCache) NP.Ecosystem.clearCache(); if (NP.TkbConduct?.clearCache) NP.TkbConduct.clearCache(); if (NP.ExamOps?.clearCache) NP.ExamOps.clearCache(); if (NP.ConductAnalytics?.clearCache) NP.ConductAnalytics.clearCache(); if (NP.HomeworkVnedu?.clearCache) NP.HomeworkVnedu.clearCache(); if (NP.AdoptionAnalytics?.clearCache) NP.AdoptionAnalytics.clearCache(); if (NP.SpotlightV75?.clearCache) NP.SpotlightV75.clearCache(); NP.setSession(null); state.session = null; state.studentPortalTab = 'home'; state.studentActiveSubject = ''; NP.toast('Đã đăng xuất an toàn.', 'info'); renderLogin();
   }
   NP.logout = handleLogout;
 
@@ -610,7 +663,7 @@
     NP.setSession(null);
     if (NP.Modules?.studentHub?.clearCache) NP.Modules.studentHub.clearCache();
     if (NP.Ecosystem?.clearCache) NP.Ecosystem.clearCache();
-    if (NP.TkbConduct?.clearCache) NP.TkbConduct.clearCache(); if (NP.ExamOps?.clearCache) NP.ExamOps.clearCache(); if (NP.ConductAnalytics?.clearCache) NP.ConductAnalytics.clearCache(); if (NP.HomeworkVnedu?.clearCache) NP.HomeworkVnedu.clearCache(); if (NP.AdoptionAnalytics?.clearCache) NP.AdoptionAnalytics.clearCache();
+    if (NP.TkbConduct?.clearCache) NP.TkbConduct.clearCache(); if (NP.ExamOps?.clearCache) NP.ExamOps.clearCache(); if (NP.ConductAnalytics?.clearCache) NP.ConductAnalytics.clearCache(); if (NP.HomeworkVnedu?.clearCache) NP.HomeworkVnedu.clearCache(); if (NP.AdoptionAnalytics?.clearCache) NP.AdoptionAnalytics.clearCache(); if (NP.SpotlightV75?.clearCache) NP.SpotlightV75.clearCache();
     try {
       NP.openModal({
         title: 'Phiên làm việc đã hết hạn',
@@ -831,7 +884,16 @@
         </header>
         <div class="sidebar-backdrop ${state.mobileSidebarOpen ? 'show' : ''}" id="sidebar-backdrop"></div>
         <div class="workspace">
-          <aside class="sidebar no-print ${state.sidebarCollapsed ? 'collapsed' : ''} ${state.mobileSidebarOpen ? 'open' : ''}" id="teacher-sidebar">
+          <aside class="sidebar no-print ${state.sidebarCollapsed ? 'collapsed' : ''} ${state.mobileSidebarOpen ? 'open' : ''}" id="teacher-sidebar" data-focus-ws="${isAdmin ? (NP.SpotlightV75?.getFocusWorkspace?.() || 'admin') : 'all'}">
+            ${isAdmin ? `
+              <div class="v75-ws-box">
+                <div class="v75-ws-lbl">KHÔNG GIAN LÀM VIỆC</div>
+                <div class="v75-ws-pills">
+                  <button type="button" class="v75-ws-pill ${(NP.SpotlightV75?.getFocusWorkspace?.() || 'admin') === 'teaching' ? 'active' : ''}" data-focus-set="teaching" title="Tập trung 100% giảng dạy Vật lí &amp; Công nghệ">⚡ Dạy học</button>
+                  <button type="button" class="v75-ws-pill ${(NP.SpotlightV75?.getFocusWorkspace?.() || 'admin') === 'youth' ? 'active' : ''}" data-focus-set="youth" title="Tập trung Công tác Đoàn trường &amp; 25 Chi đoàn">🚩 Đoàn</button>
+                  <button type="button" class="v75-ws-pill ${(NP.SpotlightV75?.getFocusWorkspace?.() || 'admin') === 'admin' ? 'active' : ''}" data-focus-set="admin" title="Toàn quyền Quản trị Hệ sinh thái">🛡️ Quản trị</button>
+                </div>
+              </div>` : ''}
             <div class="nav-section-label">Nghiệp vụ chính</div>
             <button class="nav-item ${state.teacherTab === 'home' ? 'active' : ''}" data-tab="home" title="Trang chủ">${NP.icon('home')} <span class="nav-label">Trang chủ</span></button>
             <button class="nav-item ${state.teacherTab === 'teacher_info' ? 'active' : ''}" data-tab="teacher_info" title="Hồ sơ GV, Lớp dạy, Lịch coi thi, Mốc &amp; Sơ đồ">${NP.icon('user')} <span class="nav-label">Thông tin GV</span></button>
@@ -857,6 +919,9 @@
       </div>`;
 
     document.getElementById('btn-logout').onclick = handleLogout;
+    document.querySelectorAll('[data-focus-set]').forEach((b) => {
+      b.onclick = () => { if (NP.SpotlightV75?.setFocusWorkspace) NP.SpotlightV75.setFocusWorkspace(b.dataset.focusSet); };
+    });
     const tp = document.getElementById('btn-top-profile');
     if (tp) tp.onclick = () => { state.teacherTab = 'profile'; renderTeacherShell(); };
 
