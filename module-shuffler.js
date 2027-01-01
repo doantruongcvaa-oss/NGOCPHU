@@ -790,7 +790,12 @@
     const u = NP.state?.session?.user || {};
     if (!SHUF.cfg.deptName) SHUF.cfg.deptName = u.department_name || NP.CONFIG.DEPARTMENT_NAME;
     if (!SHUF.cfg.schoolName) SHUF.cfg.schoolName = u.school_name || NP.CONFIG.SCHOOL_NAME;
-    if (u.subject_specialty && SHUF.cfg.subject === 'Vật lí' && !SHUF.parsed) SHUF.cfg.subject = u.subject_specialty;
+    if (!SHUF.parsed && !SHUF._v68Inited) {
+      SHUF._v68Inited = true;
+      const pSubj = NP.Ecosystem?.getMyPrimarySubject ? NP.Ecosystem.getMyPrimarySubject() : (u.subject_specialty || 'Vật lí');
+      if (pSubj) SHUF.cfg.subject = pSubj;
+      if (NP.Ecosystem?.getDefaultCodeRange) SHUF.cfg.codesText = NP.Ecosystem.getDefaultCodeRange(SHUF.cfg.subject, 4).text;
+    }
 
     const p = SHUF.parsed;
     const c1 = p ? p.sections[1].questions.length : 0;

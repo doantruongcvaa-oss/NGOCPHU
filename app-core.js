@@ -204,13 +204,20 @@
       if (navigator.onLine !== false && !state.isOfflineMode) {
         if (NP.Roster && typeof NP.Roster.syncFromCloud === 'function') NP.Roster.syncFromCloud(false).catch(() => {});
         if (state.session.user.teacher_role === 'super_admin') loadAdminPendingBadge().catch(() => {});
+        if (NP.Ecosystem?.loadBootstrap) {
+          NP.Ecosystem.loadBootstrap(true).then(async () => {
+            const added = await NP.Ecosystem.autoSyncTeacherClassesFromPccm();
+            if (added > 0 && (state.teacherTab === 'home' || state.teacherTab === 'students')) renderTeacherShell();
+          }).catch(() => {});
+        }
       }
     } else {
       NP.setGhostFooterActions('');
       state.studentPortalTab = state.studentPortalTab || 'home';
       await Promise.all([
         loadStudentExams(),
-        NP.Modules.studentHub?.loadData ? NP.Modules.studentHub.loadData(true).catch(() => null) : Promise.resolve()
+        NP.Modules.studentHub?.loadData ? NP.Modules.studentHub.loadData(true).catch(() => null) : Promise.resolve(),
+        NP.Ecosystem?.loadBootstrap ? NP.Ecosystem.loadBootstrap(true).catch(() => null) : Promise.resolve()
       ]);
       renderStudentShell();
       if (state.session.user.must_change_password) openChangePasswordModal(true);
@@ -549,7 +556,7 @@
 
   async function handleLogout() {
     try { if (state.session?.token) await NP.rpc('rpc_logout', { p_token: state.session.token }); } catch (e) {}
-    if (NP.Modules?.studentHub?.clearCache) NP.Modules.studentHub.clearCache(); NP.setSession(null); state.session = null; state.studentPortalTab = 'home'; state.studentActiveSubject = ''; NP.toast('Đã đăng xuất an toàn.', 'info'); renderLogin();
+    if (NP.Modules?.studentHub?.clearCache) NP.Modules.studentHub.clearCache(); if (NP.Ecosystem?.clearCache) NP.Ecosystem.clearCache(); NP.setSession(null); state.session = null; state.studentPortalTab = 'home'; state.studentActiveSubject = ''; NP.toast('Đã đăng xuất an toàn.', 'info'); renderLogin();
   }
   NP.logout = handleLogout;
 
@@ -655,7 +662,11 @@
     else if (state.teacherTab === 'omr') NP.Modules.omr?.render ? NP.Modules.omr.render(main) : renderPending(main, 'camera', 'Chấm phiếu Camera OMR', 'Chưa tải được module-omr.js.');
     else if (state.teacherTab === 'essay') NP.Modules.essay?.render ? NP.Modules.essay.render(main) : renderPending(main, 'edit', 'Chấm Tự luận Ngữ văn (AI)', 'Chưa tải được module-essay.js.');
     else if (state.teacherTab === 'monitor') NP.Modules.monitor?.render ? NP.Modules.monitor.render(main) : renderPending(main, 'chart', 'Giám thị & Bảng điểm', 'Chưa tải được module-monitor.js.');
-    else if (state.teacherTab === 'admin' && isAdmin) renderAdminTeachersView(main);
+    else if (state.teacherTab === 'feedback') NP.Ecosystem?.renderTeacherFeedbackInbox ? NP.Ecosystem.renderTeacherFeedbackInbox(main) : renderPending(main, 'bell', 'Phản hồi điểm HS', 'Đang tải module-pccm-ecosystem.js...');
+    else if (state.teacherTab === 'admin' && isAdmin) {
+      if (NP.Ecosystem?.renderAdminConsole) NP.Ecosystem.renderAdminConsole(main, renderAdminTeachersView);
+      else renderAdminTeachersView(main);
+    }
     else if (state.teacherTab === 'cleanup') renderCleanupView(main);
     else if (state.teacherTab === 'profile') renderProfileAndDriveView(main);
 
@@ -707,8 +718,9 @@
             <button class="nav-item ${state.teacherTab === 'omr' ? 'active' : ''}" data-tab="omr" title="Chấm phiếu Camera OMR">${NP.icon('camera')} <span class="nav-label">Chấm phiếu Camera</span></button>
             <button class="nav-item ${state.teacherTab === 'essay' ? 'active' : ''}" data-tab="essay" title="Chấm Tự luận Ngữ văn AI (Chấm Mở)">${NP.icon('edit')} <span class="nav-label">Chấm Tự luận Ngữ văn</span></button>
             <button class="nav-item ${state.teacherTab === 'monitor' ? 'active' : ''}" data-tab="monitor" title="Giám thị & Bảng điểm">${NP.icon('chart')} <span class="nav-label">Giám thị &amp; Bảng điểm</span></button>
+            <button class="nav-item ${state.teacherTab === 'feedback' ? 'active' : ''}" data-tab="feedback" title="Hộp thư Phản hồi điểm từ Học sinh">${NP.icon('bell')} <span class="nav-label">Phản hồi điểm HS</span><span class="nav-badge alert" id="nav-stu-fb-badge" style="display:${(NP.Ecosystem?.state?.pendingFeedbackCount || 0) > 0 ? 'inline-flex' : 'none'};">${NP.Ecosystem?.state?.pendingFeedbackCount || 0}</span></button>
             <div class="nav-section-label">Quản trị &amp; Hệ thống</div>
-            ${isAdmin ? `<button class="nav-item ${state.teacherTab === 'admin' ? 'active' : ''}" data-tab="admin" title="Duyệt & Quản lý Giáo viên">${NP.icon('crown')} <span class="nav-label">Quản lý giáo viên</span><span class="nav-badge alert" id="nav-pending-gv-badge" style="display:${state.pendingTeacherCount > 0 ? 'inline-flex' : 'none'};">${state.pendingTeacherCount}</span></button>` : ''}
+            ${isAdmin ? `<button class="nav-item ${state.teacherTab === 'admin' ? 'active' : ''}" data-tab="admin" title="Trung tâm Quản trị (GV · PCCM · Mã môn · Cấu hình)">${NP.icon('crown')} <span class="nav-label">Trung tâm Quản trị</span><span class="nav-badge alert" id="nav-pending-gv-badge" style="display:${state.pendingTeacherCount > 0 ? 'inline-flex' : 'none'};">${state.pendingTeacherCount}</span></button>` : ''}
             <button class="nav-item ${state.teacherTab === 'cleanup' ? 'active' : ''}" data-tab="cleanup" title="Dọn sạch dữ liệu">${NP.icon('cleanup')} <span class="nav-label">Dọn sạch dữ liệu</span></button>
             <button class="nav-item ${state.teacherTab === 'profile' ? 'active' : ''}" data-tab="profile" title="Tài khoản, Vân tay & Google Drive">${NP.icon('settings')} <span class="nav-label">Tài khoản &amp; Drive</span></button>
           </aside>

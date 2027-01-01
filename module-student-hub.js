@@ -160,6 +160,14 @@
       if (n.teacher_name) card.teachers.add(n.teacher_name);
     });
 
+    // V6.8 Pro: Tự động nạp đủ mọi môn học & đúng tên GVBM theo Bảng Phân công Chuyên môn của lớp!
+    const pccmList = Array.isArray(NP.Ecosystem?.state?.classAssignments) ? NP.Ecosystem.state.classAssignments : [];
+    pccmList.forEach((a) => {
+      const card = ensure(a.subject_name);
+      if (a.teacher_name) card.teachers.add(a.teacher_name);
+      if (a.teacher_id && !card.teacherId) card.teacherId = a.teacher_id;
+    });
+
     const stuExams = Array.isArray(NP.state?.studentExams) ? NP.state.studentExams : [];
     stuExams.forEach((ex) => {
       const card = ensure(ex.subject);
@@ -359,8 +367,22 @@
             </div>
             <div class="v54-detail-dig-col">${digHtml}</div>
           </div>`,
-        footerHtml: `<button type="button" class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Đóng</button>`
+        footerHtml: `${NP.Ecosystem?.getFlag?.('score_feedback', true) ? `<button type="button" class="btn btn-soft btn-sm" id="btn-omr-det-fb">${NP.icon('edit', 'ico-sm')} Phản hồi điểm GVBM</button>` : ''}<button type="button" class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Đóng</button>`
       });
+
+      const bFbOmr = document.getElementById('btn-omr-det-fb');
+      if (bFbOmr && NP.Ecosystem?.openStudentFeedbackModal) {
+        bFbOmr.onclick = () => NP.Ecosystem.openStudentFeedbackModal({
+          subject_name: normSubjName(det.subject),
+          teacher_name: det.teacher_name,
+          assessment_kind: 'omr',
+          assessment_id: String(det.id || item.result_id || ''),
+          assessment_title: det.title,
+          exam_code: det.exam_code || '',
+          score_display: `${fmtVn(det.total_score)}/${fmtVn(det.max_score)}`,
+          lockTitle: true
+        });
+      }
 
       if (!det.image_url && det.drive_file_id && NP.DriveVault?.loadProtectedImage) {
         const slot = document.getElementById('v55-stu-img-slot');
@@ -405,8 +427,20 @@
           <div>${item.can_view_score ? 'Giáo viên chưa mở chế độ xem đáp án chi tiết cho kỳ kiểm tra trực tuyến này.' : 'Điểm số và đáp án sẽ tự động hiển thị ngay khi giáo viên mở công bố.'}</div>
         </div>
         ${item.teacher_comment ? `<div class="info-banner teal" style="margin-top:8px;"><strong>Lời nhắn của Thầy/Cô:</strong> ${NP.esc(item.teacher_comment)}</div>` : ''}`,
-      footerHtml: `<button type="button" class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Đóng</button>`
+      footerHtml: `${NP.Ecosystem?.getFlag?.('score_feedback', true) ? `<button type="button" class="btn btn-soft btn-sm" id="btn-onl-det-fb">${NP.icon('edit', 'ico-sm')} Phản hồi điểm GVBM</button>` : ''}<button type="button" class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Đóng</button>`
     });
+    const bFbOnl = document.getElementById('btn-onl-det-fb');
+    if (bFbOnl && NP.Ecosystem?.openStudentFeedbackModal) {
+      bFbOnl.onclick = () => NP.Ecosystem.openStudentFeedbackModal({
+        subject_name: normSubjName(item.subject),
+        teacher_name: item.teacher_name,
+        assessment_kind: 'online',
+        assessment_id: String(item.attempt_id || ''),
+        assessment_title: item.title,
+        score_display: (item.can_view_score && item.score !== null) ? `${fmtVn(item.score)}/${fmtVn(item.max_score)}` : 'Chờ công bố',
+        lockTitle: true
+      });
+    }
   }
 
   // ===================================================================
@@ -444,8 +478,35 @@
         <button type="button" class="btn btn-primary btn-sm" id="btn-v67-open-live" style="white-space:nowrap;">${NP.icon('play', 'ico-sm')} Vào thi ngay</button>
       </div>` : '';
 
+    const ecoSet = NP.Ecosystem?.state?.settings || {};
+    const annHtml = (ecoSet.announcement_active && ecoSet.announcement_text) ? `
+      <div class="info-banner teal" style="margin-bottom:10px; font-size:12.5px;">
+        ${NP.icon('bell', 'ico-sm')}
+        <div><strong>Thông báo nhà trường:</strong> ${NP.esc(ecoSet.announcement_text)}</div>
+      </div>` : '';
+
+    let cdHtml = '';
+    if (NP.Ecosystem?.getFlag?.('show_countdown', true) && ecoSet.countdown_title && ecoSet.countdown_date) {
+      const targetMs = new Date(ecoSet.countdown_date + 'T00:00:00').getTime();
+      const diffDays = Math.ceil((targetMs - Date.now()) / 86400000);
+      if (!isNaN(diffDays) && diffDays >= 0) {
+        cdHtml = `<div class="v68-cd-card">
+          <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+            <span class="v66-kpi-ico warm">${NP.icon('clock', 'ico-sm')}</span>
+            <div style="min-width:0;">
+              <div style="font-size:12.5px; font-weight:800; color:var(--text-main); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${NP.esc(ecoSet.countdown_title)}</div>
+              <div style="font-size:11px; color:var(--text-sub);">Ngày thi: ${fmtDate(ecoSet.countdown_date)}</div>
+            </div>
+          </div>
+          <div class="v68-cd-days"><strong>${diffDays}</strong><span>ngày nữa</span></div>
+        </div>`;
+      }
+    }
+
     container.innerHTML = `
       ${errBanner}
+      ${annHtml}
+      ${cdHtml}
       ${liveBanner}
 
       <div class="v66-kpi-row" style="margin-bottom:12px;">
@@ -623,7 +684,18 @@
           <div class="card-header"><strong>Biểu đồ Tiến bộ — ${NP.esc(subj.subject)}</strong><span class="badge badge-teal">${subj.scoredItems.length} đợt</span></div>
           <div class="card-body">${buildProgressLineChartSvg(subj.scoredItems)}</div>
         </div>
-        ${buildTargetCalculatorHtml(subj.scoredItems, subj.subject)}`;
+        ${NP.Ecosystem?.getFlag?.('target_calc', true) ? buildTargetCalculatorHtml(subj.scoredItems, subj.subject) : ''}`;
+    } else if (subTab === 'feedback') {
+      bodyHtml = `
+        <div class="card">
+          <div class="card-header" style="gap:8px; flex-wrap:wrap;">
+            <div><strong>Phản hồi điểm số với GVBM (${NP.esc(subj.teacherText)})</strong></div>
+            ${NP.Ecosystem?.getFlag?.('score_feedback', true) ? `<button type="button" class="btn btn-primary btn-sm" id="btn-sw-new-fb">${NP.icon('edit', 'ico-sm')} Gửi thắc mắc cho GVBM</button>` : '<span class="badge badge-gray">Đang tạm khóa</span>'}
+          </div>
+          <div class="card-body">
+            ${NP.Ecosystem?.renderStudentFeedbackListHtml ? NP.Ecosystem.renderStudentFeedbackListHtml(subj.subject) : ''}
+          </div>
+        </div>`;
     } else {
       bodyHtml = !subj.onlineExams.length
         ? `<div class="card"><div class="empty-state" style="padding:24px 12px;"><p style="font-size:13px; color:var(--text-muted);">Chưa có bài kiểm tra trực tuyến nào ở môn ${NP.esc(subj.subject)}.</p></div></div>`
@@ -669,10 +741,11 @@
         </div>
       </div>
 
-      <div class="v67-sw-tabs">
-        <button type="button" class="v67-sw-tab ${subTab === 'tests' ? 'active' : ''}" data-sw-tab="tests">Phiếu chấm (${revItems.length})</button>
-        <button type="button" class="v67-sw-tab ${subTab === 'progress' ? 'active' : ''}" data-sw-tab="progress">Tiến bộ &amp; TT22</button>
-        <button type="button" class="v67-sw-tab ${subTab === 'online' ? 'active' : ''}" data-sw-tab="online">Đề Online (${subj.onlineExams.length})</button>
+      <div class="v67-sw-tabs v68-cols-4">
+        <button type="button" class="v67-sw-tab ${subTab === 'tests' ? 'active' : ''}" data-sw-tab="tests">Phiếu (${revItems.length})</button>
+        <button type="button" class="v67-sw-tab ${subTab === 'progress' ? 'active' : ''}" data-sw-tab="progress">Tiến bộ</button>
+        <button type="button" class="v67-sw-tab ${subTab === 'online' ? 'active' : ''}" data-sw-tab="online">Đề (${subj.onlineExams.length})</button>
+        <button type="button" class="v67-sw-tab ${subTab === 'feedback' ? 'active' : ''}" data-sw-tab="feedback">Phản hồi</button>
       </div>
 
       <div id="v67-sw-body">${bodyHtml}</div>
@@ -696,6 +769,17 @@
     container.querySelectorAll('[data-sw-exam]').forEach((b) => {
       b.onclick = () => NP.openStudentExamLobby(b.dataset.swExam);
     });
+    const bNewFb = document.getElementById('btn-sw-new-fb');
+    if (bNewFb && NP.Ecosystem?.openStudentFeedbackModal) {
+      bNewFb.onclick = () => NP.Ecosystem.openStudentFeedbackModal({
+        subject_name: subj.subject,
+        teacher_name: subj.teacherText,
+        teacher_id: subj.teacherId || '',
+        assessment_kind: 'general',
+        assessment_title: `Trao đổi điểm môn ${subj.subject}`,
+        onSent: () => renderSubjectWorkspace(container, normName, onBackHome)
+      });
+    }
     container.querySelectorAll('[data-calc-target]').forEach((b) => {
       b.onclick = () => {
         SH.targetAvg = Number(b.dataset.calcTarget) || 8.0;
@@ -881,7 +965,7 @@
   }
 
   NP.Modules.studentHub = {
-    version: 'V6.7',
+    version: 'V6.8',
     loadData,
     getSubjectCardsData,
     renderHomeSubjects,

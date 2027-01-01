@@ -1,6 +1,6 @@
 {
-  "version": "V6.7",
-  "build": 670,
+  "version": "V6.8",
+  "build": 680,
   "released_at": "2026-12-31",
-  "notes": "V6.7 Pro — Cổng Học sinh Toàn diện Đa Môn: (1) Vá triệt để lỗi SQL r.created_at để 1.045 HS xem tức thì điểm & ảnh phiếu chấm OMR cuối HKI; (2) Đồng bộ 100% khung điều hướng V6.6 (Topbar sạch, Thanh tiện ích ☰ + Trực tuyến/Ngoại tuyến, Nút ☰ ảo 6 chủ đề, Sidebar danh sách môn, Bottom Dock 5 nút & dời nút Quay lại khỏi Topbar); (3) Bỏ bước chọn giáo viên lúc đăng nhập; (4) Màn hình chính Lưới Môn học (Grid/List) + Không gian từng môn phân nhóm Thông tư 22 & Tính điểm mục tiêu"
+  "notes": "V6.8 Pro — Chặng 2 Hệ sinh thái Toàn trường: (1) Trung tâm Quản trị 4 phân khu (Giáo viên • Phân công Chuyên môn • Mã môn Bộ GD • Cấu hình & Feature Flags); (2) Bộ đọc Bảng Phân công Chuyên môn Đa tầng (Excel/Word/PDF/Ảnh + AI Vision) tự động khớp GVBM – Lớp – 1.045 HS khi đăng ký/duyệt; (3) Bảng đầu mã 2 chữ số chuẩn Bộ GD&ĐT (0101, 0201, 0501...) tự điền môn & dải mã khi chấm OMR và Đảo đề; (4) Hộp thư Phản hồi điểm số định tuyến trực tiếp từ Học sinh tới đúng GVBM"
 }

@@ -1850,8 +1850,9 @@
 
   function openCodeRangeModal(session) {
     const existing = Object.keys(session.answer_keys || {}).sort();
-    const defFrom = existing.length ? existing[0] : '0201';
-    const defTo = existing.length ? String(parseInt(existing[0], 10) + 3).padStart(4, '0') : '0204';
+    const ecoRng = NP.Ecosystem?.getDefaultCodeRange ? NP.Ecosystem.getDefaultCodeRange(session.subject || 'Vật lí', 4) : { from: '0201', to: '0204' };
+    const defFrom = existing.length ? existing[0] : ecoRng.from;
+    const defTo = existing.length ? String(parseInt(existing[0], 10) + 3).padStart(4, '0') : ecoRng.to;
     NP.openModal({
       title: 'Tạo nhanh dải mã đề thi', icon: 'key',
       bodyHtml: `
@@ -1899,12 +1900,14 @@
 
   function openCreateSessionModal() {
     const u = NP.state?.session?.user || {}, st = defaultStructure();
+    const defSubj = NP.Ecosystem?.getMyPrimarySubject ? NP.Ecosystem.getMyPrimarySubject() : (u.subject_specialty || 'Vật lí');
+    const defRng = NP.Ecosystem?.getDefaultCodeRange ? NP.Ecosystem.getDefaultCodeRange(defSubj, 4) : { from: '0201', to: '0204', text: '0201, 0202, 0203, 0204' };
     NP.openModal({
       title: 'Tạo kỳ chấm mới', icon: 'camera', size: 'lg',
       bodyHtml: `
         <div class="form-group"><label class="form-label">Tên kỳ chấm *</label><input id="ns-title" class="form-control" autocomplete="off" placeholder="Gõ nhanh: cuối, giữa, tx, thi thử..." /></div>
         <div class="form-grid-3">
-          <div class="form-group"><label class="form-label">Môn thi</label>${buildSubjectSelectHtml('ns-sub', u.subject_specialty || 'Vật lí')}</div>
+          <div class="form-group"><label class="form-label">Môn thi</label>${buildSubjectSelectHtml('ns-sub', defSubj)}</div>
           <div class="form-group"><label class="form-label">Khối</label><select id="ns-grade" class="form-control"><option value="12">Khối 12</option><option value="11">Khối 11</option><option value="10">Khối 10</option></select></div>
           <div class="form-group"><label class="form-label">Mẫu nhanh</label>
             <select id="ns-preset" class="form-control">
@@ -1919,9 +1922,9 @@
         <div class="v66-range-box">
           <div style="font-size:12px; font-weight:800; color:var(--primary-hover); margin-bottom:6px;">Tạo nhanh dải mã đề theo môn (VD: 0201 → 0204 hoặc 0501 → 0504)</div>
           <div class="v66-range-grid">
-            <input id="ns-code-from" class="form-control code-mono" value="0201" maxlength="4" inputmode="numeric" placeholder="Từ mã (0201)" />
+            <input id="ns-code-from" class="form-control code-mono" value="${defRng.from}" maxlength="4" inputmode="numeric" placeholder="Từ mã (${defRng.from})" />
             <div class="v66-range-arrow">→</div>
-            <input id="ns-code-to" class="form-control code-mono" value="0204" maxlength="4" inputmode="numeric" placeholder="Đến mã (0204)" />
+            <input id="ns-code-to" class="form-control code-mono" value="${defRng.to}" maxlength="4" inputmode="numeric" placeholder="Đến mã (${defRng.to})" />
             <button type="button" class="btn btn-soft btn-sm" id="ns-code-gen" style="white-space:nowrap;">Tạo dải</button>
           </div>
           <div id="ns-range-pv" class="v66-range-pv" style="margin-top:5px;"></div>
@@ -1934,7 +1937,7 @@
               <option value="vnedu">8 số cuối mã vnEdu (Thường xuyên)</option>
             </select>
           </div>
-          <div class="form-group"><label class="form-label">Danh sách mã đề 4 số ban đầu</label><input id="ns-codes" class="form-control code-mono" value="0201, 0202, 0203, 0204" /></div>
+          <div class="form-group"><label class="form-label">Danh sách mã đề 4 số ban đầu</label><input id="ns-codes" class="form-control code-mono" value="${defRng.text}" /></div>
         </div>`,
       footerHtml: `<button class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Hủy</button><button class="btn btn-primary btn-sm" id="ns-save">${NP.icon('check', 'ico-sm')} Tạo kỳ chấm</button>`
     });
@@ -1961,6 +1964,15 @@
     cfEl.addEventListener('input', () => applyRangeToNs(false));
     ctEl.addEventListener('input', () => applyRangeToNs(false));
     document.getElementById('ns-code-gen').onclick = () => applyRangeToNs(true);
+    const nsSubEl = document.getElementById('ns-sub');
+    if (nsSubEl) {
+      nsSubEl.addEventListener('change', () => {
+        if (!NP.Ecosystem?.getDefaultCodeRange || nsSubEl.value === '__other__') return;
+        const r = NP.Ecosystem.getDefaultCodeRange(nsSubEl.value, 4);
+        cfEl.value = r.from; ctEl.value = r.to;
+        applyRangeToNs(false);
+      });
+    }
     applyRangeToNs(false);
 
     document.getElementById('ns-preset').onchange = (e) => {

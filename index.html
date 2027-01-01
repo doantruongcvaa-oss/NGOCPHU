@@ -39,7 +39,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 
   <link rel="stylesheet" href="styles.css?v=5.1" />
-  <link rel="stylesheet" href="v35-ui.css?v=6.7" />
+  <link rel="stylesheet" href="v35-ui.css?v=6.8" />
 </head>
 <body>
   <div id="app" class="app-root">
@@ -106,7 +106,7 @@
 
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('./sw.js?v=6.7', { scope: './' }).catch(function () {});
+          navigator.serviceWorker.register('./sw.js?v=6.8', { scope: './' }).catch(function () {});
         });
       }
 
@@ -153,7 +153,7 @@
       APP_NAME: 'NGỌC PHÚ PHYSICS',
       APP_BRAND_EN: 'NGỌC PHÚ PHYSICS',
       APP_SYSTEM_TITLE: 'Hệ thống khảo thí trực tuyến',
-      APP_VERSION: 'V6.7',
+      APP_VERSION: 'V6.8',
       APP_TAGLINE: 'Kiểm tra trực tuyến • Đảo đề • Chấm phiếu Camera',
       SCHOOL_NAME: 'TRƯỜNG THPT CHU VĂN AN A',
       DEPARTMENT_NAME: 'SỞ GD&ĐT ĐỒNG NAI',
@@ -163,7 +163,7 @@
         phone: '0979545416',
         phoneDisplay: '0979 545 416',
         year: '2026',
-        version: 'V6.7 Pro'
+        version: 'V6.8 Pro'
       },
       SUPABASE_URL: 'https://vjvrjcvqbgjpotonxmme.supabase.co',
       SUPABASE_KEY: 'sb_publishable_jkvq7p5aNlCCnulZcTVUag_n5XepalB',
@@ -625,6 +625,7 @@
     // Biểu tượng Vector SVG + Logo huy hiệu tròn NP sắc nét
 
     window.NP.ICONS = {
+      bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>',
       logo: `<img src="./logo.png?v=5.1" alt="NGỌC PHÚ PHYSICS" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" />`,
       palette: `<svg viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="17.5" cy="10.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="8.5" cy="7.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="6.5" cy="12.5" r="1.2" fill="currentColor" stroke="none"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.75 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"/></svg>`,
       mic: `<svg viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 10.5a7 7 0 0 0 14 0"/><line x1="12" y1="17.5" x2="12" y2="21.5"/><line x1="8.5" y1="21.5" x2="15.5" y2="21.5"/></svg>`,
@@ -804,20 +805,21 @@
   </script>
 
   <!-- ĐỒNG BỘ MÔ-ĐUN v5.1 Pro (NẠP NHANH DEFER + CACHE-FIRST OFFLINE 100%) -->
-  <script defer src="app-core.js?v=6.7" onerror="window.__NP_ERRORS__.push('Không tải được app-core.js.')"></script>
-  <script defer src="v35-ui.js?v=6.7"></script>
+  <script defer src="app-core.js?v=6.8" onerror="window.__NP_ERRORS__.push('Không tải được app-core.js.')"></script>
+  <script defer src="v35-ui.js?v=6.8"></script>
+  <script defer src="module-pccm-ecosystem.js?v=6.8" onerror="this.dataset.pending='1'"></script>
   <script defer src="roster-hybrid.js?v=5.1" onerror="this.dataset.pending='1'"></script>
   <script defer src="docx-parser.js?v=5.1" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-exams.js?v=5.3" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-take-exam.js?v=6.7" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-monitor.js?v=5.4" onerror="this.dataset.pending='1'"></script>
   <script defer src="omr-sheet-cv1239.js?v=5.1" onerror="this.dataset.pending='1'"></script>
-  <script defer src="module-shuffler.js?v=5.1" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-shuffler.js?v=6.8" onerror="this.dataset.pending='1'"></script>
   <script defer src="omr-engine.js?v=6.4" onerror="this.dataset.pending='1'"></script>
   <script defer src="omr-cam-export.js?v=6.4" onerror="this.dataset.pending='1'"></script>
-  <script defer src="module-omr.js?v=6.6" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-omr.js?v=6.8" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-gradebook.js?v=5.5" onerror="this.dataset.pending='1'"></script>
-  <script defer src="module-student-hub.js?v=6.7" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-student-hub.js?v=6.8" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-drive-vault.js?v=5.5.1" onerror="this.dataset.pending='1'"></script>
   <script defer src="essay-engine.js?v=6.4" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-essay.js?v=6.4" onerror="this.dataset.pending='1'"></script>
