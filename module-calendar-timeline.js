@@ -51,6 +51,7 @@
     calendar_teacher: { label: 'Lịch công tác GV', badge: 'badge-teal',   color: '#2563EB', icon: 'calendar' },
     calendar_student: { label: 'Lịch hoạt động HS', badge: 'badge-warm',  color: '#7C3AED', icon: 'calendar' },
     conduct:          { label: 'Thi đua Đoàn',    badge: 'badge-warm',    color: '#D97706', icon: 'award' },
+    youth_contest:    { label: 'Cuộc thi Đoàn',   badge: 'badge-warm',    color: '#7C3AED', icon: 'flag' },
     grades:           { label: 'Bảng điểm vnEdu', badge: 'badge-success', color: '#10B981', icon: 'sheet' },
     milestone:        { label: 'Mốc quan trọng',  badge: 'badge-danger',  color: '#E11D48', icon: 'bell' },
     profile:          { label: 'Hồ sơ GV / HS',   badge: 'badge-gray',    color: '#475569', icon: 'user' },
@@ -791,7 +792,8 @@
           { k: 'timetable_override', l: 'Đổi tiết / Dạy thay' },
           { k: 'exam_schedule', l: 'Lịch kiểm tra' },
           { k: 'calendar_student', l: 'Lịch hoạt động' },
-          { k: 'conduct', l: 'Thi đua Đoàn' }
+          { k: 'conduct', l: 'Thi đua Đoàn' },
+          { k: 'youth_contest', l: 'Cuộc thi Đoàn' }
         ]
       : [
           { k: 'all', l: `Tất cả (${totalAll})` },
@@ -803,6 +805,7 @@
           { k: 'calendar_teacher', l: 'Lịch công tác GV' },
           { k: 'calendar_student', l: 'Lịch HS' },
           { k: 'conduct', l: 'Thi đua Đoàn' },
+          { k: 'youth_contest', l: 'Cuộc thi Đoàn' },
           { k: 'grades', l: 'Bảng điểm' }
         ];
 
@@ -889,7 +892,7 @@
   }
 
   NP.CalendarTimeline = {
-    version: 'V7.7',
+    version: 'V7.8',
     state: CT,
     renderUserCalendarHub,
     renderAdminCalendarTab,

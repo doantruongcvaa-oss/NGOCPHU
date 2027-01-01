@@ -273,6 +273,11 @@
       if (NP.HomeworkVnedu?.preloadStudentVneduGrades) {
         NP.HomeworkVnedu.preloadStudentVneduGrades().catch(() => {});
       }
+      if (NP.StudentPillars?.preloadStudentPillarData) {
+        NP.StudentPillars.preloadStudentPillarData().then(() => {
+          if (state.session?.role === 'student' && (state.studentPortalTab || 'home') === 'home') renderStudentShell();
+        }).catch(() => {});
+      }
       if (state.session.user.must_change_password) openChangePasswordModal(true);
       else if (state.pendingExamCode) NP.openStudentExamLobby(state.pendingExamCode);
     }
@@ -654,7 +659,7 @@
 
   async function handleLogout() {
     try { if (state.session?.token) await NP.rpc('rpc_logout', { p_token: state.session.token }); } catch (e) {}
-    if (NP.Modules?.studentHub?.clearCache) NP.Modules.studentHub.clearCache(); if (NP.Ecosystem?.clearCache) NP.Ecosystem.clearCache(); if (NP.TkbConduct?.clearCache) NP.TkbConduct.clearCache(); if (NP.ExamOps?.clearCache) NP.ExamOps.clearCache(); if (NP.ConductAnalytics?.clearCache) NP.ConductAnalytics.clearCache(); if (NP.HomeworkVnedu?.clearCache) NP.HomeworkVnedu.clearCache(); if (NP.AdoptionAnalytics?.clearCache) NP.AdoptionAnalytics.clearCache(); if (NP.SpotlightV75?.clearCache) NP.SpotlightV75.clearCache(); if (NP.CalendarTimeline?.clearCache) NP.CalendarTimeline.clearCache(); if (NP.TimetableSub?.clearCache) NP.TimetableSub.clearCache(); NP.setSession(null); state.session = null; state.studentPortalTab = 'home'; state.studentActiveSubject = ''; NP.toast('Đã đăng xuất an toàn.', 'info'); renderLogin();
+    if (NP.Modules?.studentHub?.clearCache) NP.Modules.studentHub.clearCache(); if (NP.Ecosystem?.clearCache) NP.Ecosystem.clearCache(); if (NP.TkbConduct?.clearCache) NP.TkbConduct.clearCache(); if (NP.ExamOps?.clearCache) NP.ExamOps.clearCache(); if (NP.ConductAnalytics?.clearCache) NP.ConductAnalytics.clearCache(); if (NP.HomeworkVnedu?.clearCache) NP.HomeworkVnedu.clearCache(); if (NP.AdoptionAnalytics?.clearCache) NP.AdoptionAnalytics.clearCache(); if (NP.SpotlightV75?.clearCache) NP.SpotlightV75.clearCache(); if (NP.CalendarTimeline?.clearCache) NP.CalendarTimeline.clearCache(); if (NP.TimetableSub?.clearCache) NP.TimetableSub.clearCache(); if (NP.StudentPillars?.clearCache) NP.StudentPillars.clearCache(); NP.setSession(null); state.session = null; state.studentPortalTab = 'home'; state.studentActiveSubject = ''; NP.toast('Đã đăng xuất an toàn.', 'info'); renderLogin();
   }
   NP.logout = handleLogout;
 
@@ -669,7 +674,7 @@
     NP.setSession(null);
     if (NP.Modules?.studentHub?.clearCache) NP.Modules.studentHub.clearCache();
     if (NP.Ecosystem?.clearCache) NP.Ecosystem.clearCache();
-    if (NP.TkbConduct?.clearCache) NP.TkbConduct.clearCache(); if (NP.ExamOps?.clearCache) NP.ExamOps.clearCache(); if (NP.ConductAnalytics?.clearCache) NP.ConductAnalytics.clearCache(); if (NP.HomeworkVnedu?.clearCache) NP.HomeworkVnedu.clearCache(); if (NP.AdoptionAnalytics?.clearCache) NP.AdoptionAnalytics.clearCache(); if (NP.SpotlightV75?.clearCache) NP.SpotlightV75.clearCache(); if (NP.CalendarTimeline?.clearCache) NP.CalendarTimeline.clearCache(); if (NP.TimetableSub?.clearCache) NP.TimetableSub.clearCache();
+    if (NP.TkbConduct?.clearCache) NP.TkbConduct.clearCache(); if (NP.ExamOps?.clearCache) NP.ExamOps.clearCache(); if (NP.ConductAnalytics?.clearCache) NP.ConductAnalytics.clearCache(); if (NP.HomeworkVnedu?.clearCache) NP.HomeworkVnedu.clearCache(); if (NP.AdoptionAnalytics?.clearCache) NP.AdoptionAnalytics.clearCache(); if (NP.SpotlightV75?.clearCache) NP.SpotlightV75.clearCache(); if (NP.CalendarTimeline?.clearCache) NP.CalendarTimeline.clearCache(); if (NP.TimetableSub?.clearCache) NP.TimetableSub.clearCache(); if (NP.StudentPillars?.clearCache) NP.StudentPillars.clearCache();
     try {
       NP.openModal({
         title: 'Phiên làm việc đã hết hạn',
@@ -846,6 +851,7 @@
     else if (state.teacherTab === 'timeline') NP.CalendarTimeline?.renderAuditTimelineView ? NP.CalendarTimeline.renderAuditTimelineView(main) : renderPending(main, 'fileText', 'Dòng thời gian', 'Đang tải module-calendar-timeline.js...');
     else if (state.teacherTab === 'teacher_info') NP.ExamOps?.renderTeacherInfoHub ? NP.ExamOps.renderTeacherInfoHub(main) : renderPending(main, 'user', 'Thông tin Giáo viên', 'Đang tải module-exam-ops.js...');
     else if (state.teacherTab === 'homeroom') NP.ConductAnalytics?.renderHomeroomDashboard ? NP.ConductAnalytics.renderHomeroomDashboard(main) : renderPending(main, 'award', 'Lớp Chủ nhiệm', 'Đang tải module-conduct-analytics.js...');
+    else if (state.teacherTab === 'youth_contests') NP.StudentPillars?.renderTeacherContestsConsole ? NP.StudentPillars.renderTeacherContestsConsole(main) : renderPending(main, 'flag', 'Cuộc thi & Phong trào', 'Đang tải module-student-pillars.js...');
     else if (state.teacherTab === 'adoption') NP.AdoptionAnalytics?.render ? NP.AdoptionAnalytics.render(main, true) : renderPending(main, 'shield', 'Thống kê ĐN & MK', 'Đang tải module-adoption-analytics.js...');
     else if (state.teacherTab === 'admin' && isAdmin) {
       if (NP.Ecosystem?.renderAdminConsole) NP.Ecosystem.renderAdminConsole(main, renderAdminTeachersView);
@@ -907,6 +913,7 @@
             <button class="nav-item ${state.teacherTab === 'home' ? 'active' : ''}" data-tab="home" title="Trang chủ">${NP.icon('home')} <span class="nav-label">Trang chủ</span></button>
             <button class="nav-item ${state.teacherTab === 'teacher_info' ? 'active' : ''}" data-tab="teacher_info" title="Hồ sơ GV, Lớp dạy, Lịch coi thi, Mốc &amp; Sơ đồ">${NP.icon('user')} <span class="nav-label">Thông tin GV</span></button>
             <button class="nav-item ${state.teacherTab === 'homeroom' ? 'active' : ''}" data-tab="homeroom" title="Không gian Giáo viên Chủ nhiệm: Thi đua lớp &amp; Ban Cán Sự">${NP.icon('award')} <span class="nav-label">Lớp chủ nhiệm</span></button>
+            <button class="nav-item ${state.teacherTab === 'youth_contests' ? 'active' : ''}" data-tab="youth_contests" title="Trung tâm Cuộc thi Trực tuyến TW Đoàn / Trường &amp; Thống kê 25 Chi đoàn">${NP.icon('flag')} <span class="nav-label">Cuộc thi &amp; Phong trào</span></button>
             <button class="nav-item ${state.teacherTab === 'adoption' ? 'active' : ''}" data-tab="adoption" title="Thống kê tiến độ Đăng nhập &amp; Đổi mật khẩu HS, GV">${NP.icon('shield')} <span class="nav-label">Thống kê ĐN &amp; MK</span></button>
             <button class="nav-item ${state.teacherTab === 'students' ? 'active' : ''}" data-tab="students" title="Quản lý học sinh">${NP.icon('users')} <span class="nav-label">Quản lý học sinh</span></button>
             <button class="nav-item ${state.teacherTab === 'exams' ? 'active' : ''}" data-tab="exams" title="Kiểm tra trực tuyến">${NP.icon('fileText')} <span class="nav-label">Kiểm tra trực tuyến</span></button>
@@ -2895,19 +2902,25 @@
         <div class="workspace">
           <div class="sidebar-backdrop ${state.mobileSidebarOpen ? 'show' : ''}" id="student-sidebar-backdrop"></div>
           <aside class="sidebar ${state.sidebarCollapsed ? 'collapsed' : ''} ${state.mobileSidebarOpen ? 'open' : ''}" id="student-sidebar">
-            <div class="nav-section-label">Cổng học tập</div>
-            <button class="nav-item ${tab === 'home' ? 'active' : ''}" data-snav="home" title="Trang chủ &amp; Lưới môn học">
+            <div class="nav-section-label">1. Trụ cột Học tập</div>
+            <button class="nav-item ${tab === 'home' ? 'active' : ''}" data-snav="home" title="Trang chủ: 2 Trụ cột Học tập &amp; Phong trào">
               ${NP.icon('home')} <span class="nav-text">Trang chủ</span>
             </button>
             <button class="nav-item ${tab === 'student_info' ? 'active' : ''}" data-snav="student_info" title="SBD, Mã vnEdu, Lịch kiểm tra &amp; Sơ đồ phòng thi">
               ${NP.icon('user')} <span class="nav-text">Thông tin HS</span>
             </button>
+            <button class="nav-item ${tab === 'stu_transcript' ? 'active' : ''}" data-snav="stu_transcript" title="Bảng điểm tổng hợp các môn HK1, HK2, Cả năm &amp; Xếp loại TT22">
+              ${NP.icon('sheet')} <span class="nav-text">Bảng điểm Tổng hợp</span>
+            </button>
+            <button class="nav-item ${tab === 'stu_exam_center' ? 'active' : ''}" data-snav="stu_exam_center" title="Kỳ kiểm tra: Phòng thi đa môn, SBD, Lịch thi, Sơ đồ &amp; Thi Online">
+              ${NP.icon('flag')} <span class="nav-text">Trung tâm Kỳ kiểm tra</span>
+            </button>
             <button class="nav-item ${tab === 'exams' ? 'active' : ''}" data-snav="exams" title="Phòng thi trực tuyến">
               ${NP.icon('fileText')} <span class="nav-text">Phòng thi trực tuyến</span>
               ${openExamCount ? `<span class="badge badge-success" style="margin-left:auto; font-size:10px; padding:1px 6px;">${openExamCount}</span>` : ''}
             </button>
-            <button class="nav-item ${tab === 'progress' ? 'active' : ''}" data-snav="progress" title="Bảng điểm &amp; Biểu đồ tiến bộ">
-              ${NP.icon('chart')} <span class="nav-text">Bảng điểm &amp; Tiến bộ</span>
+            <button class="nav-item ${tab === 'progress' ? 'active' : ''}" data-snav="progress" title="Điểm bài kiểm tra &amp; Biểu đồ tiến bộ">
+              ${NP.icon('chart')} <span class="nav-text">Điểm &amp; Biểu đồ</span>
             </button>
             ${NP.Ecosystem?.getFlag?.('timetable', true) !== false ? `<button class="nav-item ${tab === 'timetable' ? 'active' : ''}" data-snav="timetable" title="Thời khóa biểu tuần (xem Offline 100%)">
               ${NP.icon('calendar')} <span class="nav-text">Thời khóa biểu</span>
@@ -2915,17 +2928,22 @@
             <button class="nav-item ${tab === 'stu_school_tt' ? 'active' : ''}" data-snav="stu_school_tt" title="Tra cứu Thời khóa biểu Toàn trường (25 lớp &amp; 54 Giáo viên)">
               ${NP.icon('users')} <span class="nav-text">TKB 25 Lớp &amp; 54 GV</span>
             </button>
+            <button class="nav-item" id="snav-join-code" title="Nhập mã đề thi nhanh">
+              ${NP.icon('qr')} <span class="nav-text">Nhập mã đề thi</span>
+            </button>
+
+            <div class="nav-section-label">2. Trụ cột Phong trào</div>
+            <button class="nav-item ${tab === 'stu_contests' ? 'active' : ''}" data-snav="stu_contests" title="Cuộc thi Trực tuyến TW Đoàn / Nhà trường &amp; Nộp minh chứng">
+              ${NP.icon('flag')} <span class="nav-text">Cuộc thi Trực tuyến</span>
+            </button>
             ${NP.Ecosystem?.getFlag?.('conduct_hub', true) !== false ? `<button class="nav-item ${tab === 'conduct' ? 'active' : ''}" data-snav="conduct" title="Điểm Thi đua Chi đoàn &amp; Khiếu nại">
               ${NP.icon('award')} <span class="nav-text">Thi đua &amp; Rèn luyện</span>
             </button>` : ''}
-            <button class="nav-item ${tab === 'stu_calendar' ? 'active' : ''}" data-snav="stu_calendar" title="Lịch hoạt động Nhà trường &amp; Lịch ôn tập cá nhân">
-              ${NP.icon('clock')} <span class="nav-text">Lịch hoạt động</span>
+            <button class="nav-item ${tab === 'stu_calendar' ? 'active' : ''}" data-snav="stu_calendar" title="Lịch hoạt động Nhà trường &amp; Lịch cá nhân">
+              ${NP.icon('clock')} <span class="nav-text">Kế hoạch &amp; Lịch</span>
             </button>
-            <button class="nav-item ${tab === 'stu_timeline' ? 'active' : ''}" data-snav="stu_timeline" title="Dòng thời gian &amp; Lịch sử cập nhật TKB, lịch thi, thi đua">
-              ${NP.icon('fileText')} <span class="nav-text">Dòng thời gian</span>
-            </button>
-            <button class="nav-item" id="snav-join-code" title="Nhập mã đề thi nhanh">
-              ${NP.icon('qr')} <span class="nav-text">Nhập mã đề thi</span>
+            <button class="nav-item ${tab === 'stu_timeline' ? 'active' : ''}" data-snav="stu_timeline" title="Thông báo &amp; Dòng thời gian cập nhật mới nhất">
+              ${NP.icon('bell')} <span class="nav-text">Dòng thời gian</span>
             </button>
 
             ${subjCards.length ? `
@@ -2966,9 +2984,12 @@
                 <div class="v53-home-meta">${NP.esc(schoolDisp)} · Mã vnEdu <span class="code-mono">${NP.esc(u.vnedu_code || '')}</span>${u.exam_sbd ? ` · SBD <span class="code-mono">${NP.esc(u.exam_sbd)}</span>` : ''}</div>
               </div>
               ${NP.TimetableSub?.buildUpcomingAlertsBannerHtml ? NP.TimetableSub.buildUpcomingAlertsBannerHtml() : ''}
-              ${NP.TkbConduct?.buildTodayMiniStripHtml ? NP.TkbConduct.buildTodayMiniStripHtml() : ''}
-              <div id="v67-student-slot"></div>
-            ` : (tab === 'subject' || tab === 'timetable' || tab === 'conduct' || tab === 'student_info' || tab === 'stu_calendar' || tab === 'stu_timeline' || tab === 'stu_school_tt' ? `
+              ${NP.StudentPillars?.buildStudentDualPillarHtml ? NP.StudentPillars.buildStudentDualPillarHtml() : ''}
+              ${(!NP.StudentPillars || NP.StudentPillars.state?.activePillar !== 'movement') ? `
+                ${NP.TkbConduct?.buildTodayMiniStripHtml ? NP.TkbConduct.buildTodayMiniStripHtml() : ''}
+                <div id="v67-student-slot"></div>
+              ` : ''}
+            ` : (tab === 'subject' || tab === 'timetable' || tab === 'conduct' || tab === 'student_info' || tab === 'stu_calendar' || tab === 'stu_timeline' || tab === 'stu_school_tt' || tab === 'stu_transcript' || tab === 'stu_exam_center' || tab === 'stu_contests' ? `
               <div id="v67-student-slot"></div>
             ` : (tab === 'exams' ? `
               <div class="v67-sec-bar" style="margin-bottom:10px;">
@@ -3074,11 +3095,18 @@
         NP.CalendarTimeline.renderAuditTimelineView(slot);
       } else if (tab === 'stu_school_tt' && NP.TimetableSub?.renderSchoolTimetableHub) {
         NP.TimetableSub.renderSchoolTimetableHub(slot, true);
+      } else if (tab === 'stu_transcript' && NP.StudentPillars?.renderStudentTranscriptSummary) {
+        NP.StudentPillars.renderStudentTranscriptSummary(slot);
+      } else if (tab === 'stu_exam_center' && NP.StudentPillars?.renderStudentExamCenter) {
+        NP.StudentPillars.renderStudentExamCenter(slot);
+      } else if (tab === 'stu_contests' && NP.StudentPillars?.renderStudentContestsHub) {
+        NP.StudentPillars.renderStudentContestsHub(slot, false);
       }
     }
     const stuWel = document.getElementById('v71-stu-welcome-card');
     if (stuWel) stuWel.onclick = () => { state.studentPortalTab = 'student_info'; if (window.NP_V35?.scrollToTopInstant) window.NP_V35.scrollToTopInstant(); renderStudentShell(); };
     if (NP.TimetableSub?.bindAlertJumpButton) NP.TimetableSub.bindAlertJumpButton(document.getElementById('student-main'));
+    if (NP.StudentPillars?.bindStudentDualPillarHome) NP.StudentPillars.bindStudentDualPillarHome(document.getElementById('student-main'));
     const todayStrip = document.getElementById('v69-home-today-strip');
     if (todayStrip) {
       todayStrip.onclick = () => {

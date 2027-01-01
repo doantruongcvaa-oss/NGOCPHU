@@ -1,6 +1,6 @@
 {
-  "version": "V7.7",
-  "build": 770,
+  "version": "V7.8",
+  "build": 780,
   "released_at": "2027-01-01",
-  "notes": "V7.7 Pro — Thời khóa biểu Toàn trường (25 Lớp & 54 Giáo viên) & Động cơ Dạy thay / Đổi tiết Thông minh Tự Hoàn Tác: (1) Mọi người dùng (Admin, GV, HS) đều tra cứu được TKB 25 lớp & TKB 54 giáo viên (cả Sáng/Chiều, xem rõ ô trống tiết); (2) Trợ lý Dạy thay / Đổi tiết 3 tầng khi GV đi công tác 1–7 ngày: tự lọc GV trống tiết, ưu tiên đổi tiết trong cùng lớp kèm gợi ý ngày/tiết dạy trả 1 chạm (hoặc hẹn ngày dạy trả tùy chọn cho GV B, C, D); (3) Tự động đồng bộ đổi màu nền cam-hổ phách & khung viền phát sáng trên TKB GV & HS + Banner thông báo nổi bật + Tự động hoàn tác 100% về TKB gốc khi qua ngày hiệu lực + Ghi tự động vào Dòng thời gian & Xuất Excel bù trừ tiết"
+  "notes": "V7.8 Pro — Tái cấu trúc Cổng Học sinh 2 Trụ cột (Học tập & Phong trào), Phòng thi Đa môn & Cuộc thi Trực tuyến TW Đoàn: (1) Màn hình chính & Sidebar Học sinh chia 2 trụ cột Học tập và Phong trào trẻ trung mạch lạc; (2) Bảng điểm Tổng hợp toàn môn HK1/HK2/Cả năm (Xếp loại Học tập, Rèn luyện, Danh hiệu, Buổi nghỉ & Biểu đồ cột SVG); (3) Trung tâm Kỳ kiểm tra hỗ trợ 1 học sinh nhiều phòng thi theo từng môn (bấm Xem sơ đồ phát sáng đúng phòng), SBD & Kiểm tra trực tuyến; (4) Trung tâm Cuộc thi Trực tuyến TW Đoàn / Trường: HS vào thi & nộp ảnh minh chứng lên Google Drive; Phó Bí thư Đoàn & GVCN xem thống kê 25 Chi đoàn (Khen thưởng/Phê bình), Báo cáo Zalo & Xuất Excel 2 sheet"
 }

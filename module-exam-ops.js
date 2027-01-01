@@ -968,11 +968,12 @@
         </div>
       </div>
 
-      <div class="v67-sw-tabs v68-cols-4" style="margin-bottom:12px;">
+      <div class="v67-sw-tabs v73-cols-5" style="margin-bottom:12px;">
         <button type="button" class="v67-sw-tab ${sub === 'schedule' ? 'active' : ''}" data-eo-sub="schedule">Lịch thi (${schedules.length})</button>
+        <button type="button" class="v67-sw-tab ${sub === 'multiroom' ? 'active' : ''}" data-eo-sub="multiroom">Phân phòng</button>
         <button type="button" class="v67-sw-tab ${sub === 'proctor' ? 'active' : ''}" data-eo-sub="proctor">Coi thi (${proctors.length})</button>
         <button type="button" class="v67-sw-tab ${sub === 'milestones' ? 'active' : ''}" data-eo-sub="milestones">Mốc GV (${milestones.length})</button>
-        <button type="button" class="v67-sw-tab ${sub === 'map' ? 'active' : ''}" data-eo-sub="map">Sơ đồ phòng</button>
+        <button type="button" class="v67-sw-tab ${sub === 'map' ? 'active' : ''}" data-eo-sub="map">Sơ đồ</button>
       </div>
       <div id="v71-eo-adm-body"></div>`;
 
@@ -982,6 +983,7 @@
 
     const body = document.getElementById('v71-eo-adm-body');
     if (sub === 'schedule') renderAdminScheduleInline(body, () => renderAdminExamOpsTab(container));
+    else if (sub === 'multiroom') NP.StudentPillars?.renderAdminMultiRoomInline?.(body);
     else if (sub === 'proctor') renderAdminProctorInline(body, () => renderAdminExamOpsTab(container));
     else if (sub === 'milestones') renderAdminMilestonesInline(body, () => renderAdminExamOpsTab(container));
     else renderAdminMapAndRanges(body);
@@ -1567,7 +1569,7 @@
   }
 
   NP.ExamOps = {
-    version: 'V7.6',
+    version: 'V7.8',
     state: EO,
     loadHub,
     resolveFullTeacherName,
