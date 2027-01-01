@@ -1,6 +1,6 @@
 {
-  "version": "V7.3",
-  "build": 730,
+  "version": "V7.4",
+  "build": 740,
   "released_at": "2027-01-01",
-  "notes": "V7.3 Pro — Hoàn thiện Hệ sinh thái Giáo dục Toàn diện: (1) Kéo-thả nộp bài tập hàng ngày của Học sinh tự động đẩy lên Google Drive Private (xác thực vé HMAC-SHA256, 0 tốn bộ nhớ DB) — GVBM & Admin xem trực tiếp ảnh/PDF và chấm nhận xét ngay trong trang; (2) Form Inline nạp Bảng điểm Tổng hợp vnEdu đa định dạng (xls, xlsx, docx, pdf, ảnh + AI Vision) không mở popup, tự phân loại chuẩn Thông tư 22 (Tốt/Khá/Đạt/Chưa đạt) cùng 3 Đồ thị SVG So sánh Tiến bộ (Phân bố TT22 · Tiến bộ tập thể lớp · Xu hướng cá nhân từng HS)"
+  "notes": "V7.4 Pro — Thống kê Tiến độ Đăng nhập & Đổi mật khẩu Toàn trường + Logo Thương hiệu mới sắc nét: (1) Bảng điều khiển Thống kê ĐN & MK chuẩn quốc tế gồm 4 Vòng tròn SVG Gauge, Thanh Vector SVG Tiến độ 3 tầng (An toàn · Còn MK mặc định · Chưa ĐN), Biểu đồ nhịp độ 14 ngày, Tiến độ chi tiết 25 lớp & Đội ngũ Giáo viên + Sao chép tin nhắc nhở Zalo 1 chạm + Xuất Báo cáo Excel 4 Sheet; (2) Logo NGỌC PHÚ PHYSICS thiết kế lại hoàn toàn dạng vector tròn trong suốt, nền xanh navy lượng tử sâu tương phản cao, đọc cực rõ NP · NGỌC PHÚ · PHYSICS ngay ở cỡ 40px trên điện thoại"
 }

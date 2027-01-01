@@ -732,6 +732,9 @@
           <button type="button" class="v68-adm-tab ${tab === 'codes' ? 'active' : ''}" data-atab="codes">
             ${NP.icon('key', 'ico-sm')}<span>Mã môn</span>
           </button>
+          <button type="button" class="v68-adm-tab ${tab === 'adoption' ? 'active' : ''}" data-atab="adoption">
+            ${NP.icon('shield', 'ico-sm')}<span>Thống kê ĐN</span>
+          </button>
           <button type="button" class="v68-adm-tab ${tab === 'settings' ? 'active' : ''}" data-atab="settings">
             ${NP.icon('settings', 'ico-sm')}<span>Cấu hình</span>
           </button>
@@ -757,6 +760,8 @@
       if (NP.ConductAnalytics?.renderAdminConductPro) await NP.ConductAnalytics.renderAdminConductPro(body); else if (NP.TkbConduct?.renderAdminConductTab) await NP.TkbConduct.renderAdminConductTab(body);
     } else if (tab === 'examops') {
       if (NP.ExamOps?.renderAdminExamOpsTab) await NP.ExamOps.renderAdminExamOpsTab(body);
+    } else if (tab === 'adoption') {
+      if (NP.AdoptionAnalytics?.render) await NP.AdoptionAnalytics.render(body, true);
     } else if (tab === 'codes') {
       renderAdminSubjectCodesTab(body);
     } else {
@@ -1510,7 +1515,7 @@
   }
 
   NP.Ecosystem = {
-    version: 'V7.2',
+    version: 'V7.4',
     state: ECO,
     loadBootstrap,
     autoSyncTeacherClassesFromPccm,

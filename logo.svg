@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Nền xanh navy lượng tử sâu (độ tương phản > 13:1 với chữ trắng & vàng) -->
+    <radialGradient id="bgCore" cx="50%" cy="35%" r="64%">
+      <stop offset="0%" stop-color="#133D66"/>
+      <stop offset="56%" stop-color="#0A213B"/>
+      <stop offset="100%" stop-color="#051120"/>
+    </radialGradient>
+
+    <!-- Viền vàng kim sang trọng -->
+    <linearGradient id="goldRim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFF2AE"/>
+      <stop offset="35%" stop-color="#F2C14E"/>
+      <stop offset="70%" stop-color="#C6861A"/>
+      <stop offset="100%" stop-color="#FCE38A"/>
+    </linearGradient>
+
+    <!-- Quỹ đạo nguyên tử xanh điện quang -->
+    <linearGradient id="orbitGrad1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#67E8F9" stop-opacity="0.95"/>
+      <stop offset="50%" stop-color="#0891B2" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.92"/>
+    </linearGradient>
+    <linearGradient id="orbitGrad2" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FDE047" stop-opacity="0.92"/>
+      <stop offset="50%" stop-color="#22D3EE" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.92"/>
+    </linearGradient>
+
+    <clipPath id="circleClip">
+      <circle cx="256" cy="256" r="243"/>
+    </clipPath>
+  </defs>
+
+  <!-- Nền tròn chính -->
+  <circle cx="256" cy="256" r="245" fill="url(#bgCore)"/>
+
+  <!-- Nội dung bên trong vòng tròn -->
+  <g clip-path="url(#circleClip)">
+    <!-- Quầng sáng lượng tử tinh tế ở tâm trên -->
+    <ellipse cx="256" cy="186" rx="168" ry="118" fill="#0EA5E9" fill-opacity="0.16"/>
+
+    <!-- Hai quỹ đạo nguyên tử tối giản ôm lấy chữ NP (biểu tượng Vật lí rõ nét) -->
+    <g transform="translate(256, 194)">
+      <ellipse cx="0" cy="0" rx="188" ry="62" transform="rotate(-23)" fill="none" stroke="url(#orbitGrad1)" stroke-width="8"/>
+      <ellipse cx="0" cy="0" rx="188" ry="62" transform="rotate(23)" fill="none" stroke="url(#orbitGrad2)" stroke-width="8"/>
+      <!-- 2 hạt electron sáng nổi bật trên quỹ đạo -->
+      <circle cx="154" cy="-56" r="15" fill="#FDE047" fill-opacity="0.28"/>
+      <circle cx="154" cy="-56" r="8" fill="#FEF08A"/>
+      <circle cx="-156" cy="-54" r="14" fill="#22D3EE" fill-opacity="0.30"/>
+      <circle cx="-156" cy="-54" r="7.5" fill="#67E8F9"/>
+    </g>
+
+    <!-- Đệm viền tối sạch sau chữ NP để quỹ đạo không bao giờ cắt rối nét chữ -->
+    <text x="256" y="254" text-anchor="middle" font-family="Noto Sans, DejaVu Sans, sans-serif" font-weight="900" font-size="184" letter-spacing="-6" fill="#071729" stroke="#071729" stroke-width="24" stroke-linejoin="round">NP</text>
+    <!-- Bóng nổi nhẹ -->
+    <text x="256" y="258" text-anchor="middle" font-family="Noto Sans, DejaVu Sans, sans-serif" font-weight="900" font-size="184" letter-spacing="-6" fill="#020B14" fill-opacity="0.55">NP</text>
+    <!-- Monogram NP trắng tinh khiết, sắc nét tuyệt đối ở mọi kích thước -->
+    <text x="256" y="254" text-anchor="middle" font-family="Noto Sans, DejaVu Sans, sans-serif" font-weight="900" font-size="184" letter-spacing="-6" fill="#FFFFFF">NP</text>
+
+    <!-- Dải phân cách tinh tế -->
+    <line x1="106" y1="286" x2="406" y2="286" stroke="url(#goldRim)" stroke-width="3" stroke-opacity="0.80" stroke-linecap="round"/>
+
+    <!-- Tên thương hiệu NGỌC PHÚ (vàng sáng rực rỡ, sắc nét từng dấu tiếng Việt) -->
+    <text x="256" y="348" text-anchor="middle" font-family="Noto Sans, DejaVu Sans, sans-serif" font-weight="900" font-size="56" letter-spacing="1" fill="#020B14" fill-opacity="0.55" dy="3">NGỌC PHÚ</text>
+    <text x="256" y="348" text-anchor="middle" font-family="Noto Sans, DejaVu Sans, sans-serif" font-weight="900" font-size="56" letter-spacing="1" fill="#FFD859">NGỌC PHÚ</text>
+
+    <!-- Ngành học PHYSICS sắc nét bên dưới -->
+    <text x="256" y="396" text-anchor="middle" font-family="Noto Sans, DejaVu Sans, sans-serif" font-weight="800" font-size="29" letter-spacing="7.5" fill="#67E8F9">PHYSICS</text>
+
+    <!-- Điểm nhấn 3 hạt lượng tử ở đáy huy hiệu -->
+    <circle cx="256" cy="435" r="5" fill="#FFD859"/>
+    <circle cx="232" cy="435" r="2.8" fill="#38BDF8"/>
+    <circle cx="280" cy="435" r="2.8" fill="#38BDF8"/>
+  </g>
+
+  <!-- Đường viền tinh xảo 2 lớp -->
+  <circle cx="256" cy="256" r="233" fill="none" stroke="#38BDF8" stroke-opacity="0.38" stroke-width="2.2"/>
+  <circle cx="256" cy="256" r="244" fill="none" stroke="url(#goldRim)" stroke-width="9"/>
+</svg>
