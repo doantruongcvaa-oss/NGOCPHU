@@ -1052,7 +1052,7 @@
             p_mode: 'replace',
             p_rows: staged
           }, 18000);
-          NP.toast(r.message || 'Đã phát hành Lịch kiểm tra!', 'success');
+          NP.toast(r.message || 'Đã phát hành Lịch kiểm tra!', 'success'); NP.CalendarTimeline?.logAudit?.('exam_schedule', 'all', 'Phát hành Lịch kiểm tra: ' + (document.getElementById('eo-sch-title')?.value?.trim() || '3 Khối'), 'Đã cập nhật ' + staged.length + ' ca kiểm tra cho các khối 10, 11, 12.', { total_slots: staged.length });
           onReload();
         } catch (err) { NP.toast(err.message, 'error'); btn.disabled = false; btn.textContent = 'Phát hành ngay'; }
       };
@@ -1222,7 +1222,7 @@
           const r = await NP.rpc('rpc_admin_save_proctor_assignments', {
             p_token: NP.state.session.token, p_exam_title: 'Phân công coi kiểm tra', p_mode: 'replace', p_rows: staged
           }, 20000);
-          NP.toast(r.message || 'Đã lưu phân công coi kiểm tra!', 'success');
+          NP.toast(r.message || 'Đã lưu phân công coi kiểm tra!', 'success'); NP.CalendarTimeline?.logAudit?.('proctor', 'teacher', 'Cập nhật Phân công Giáo viên Coi kiểm tra', 'Đã lưu ' + staged.length + ' lượt giám thị coi kiểm tra theo phòng.', { total_shifts: staged.length });
           onReload();
         } catch (err) { NP.toast(err.message, 'error'); btn.disabled = false; btn.textContent = 'Lưu & Thông báo GV'; }
       };
@@ -1567,7 +1567,7 @@
   }
 
   NP.ExamOps = {
-    version: 'V7.2',
+    version: 'V7.6',
     state: EO,
     loadHub,
     resolveFullTeacherName,

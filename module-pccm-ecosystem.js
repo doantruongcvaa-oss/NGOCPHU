@@ -750,6 +750,12 @@
           <button type="button" class="v68-adm-tab ${tab === 'codes' ? 'active' : ''}" data-atab="codes">
             ${NP.icon('key', 'ico-sm')}<span>Mã môn</span>
           </button>
+          <button type="button" class="v68-adm-tab ${tab === 'calendar' ? 'active' : ''}" data-atab="calendar">
+            ${NP.icon('clock', 'ico-sm')}<span>Lịch công tác</span>
+          </button>
+          <button type="button" class="v68-adm-tab ${tab === 'timeline' ? 'active' : ''}" data-atab="timeline">
+            ${NP.icon('fileText', 'ico-sm')}<span>Dòng thời gian</span>
+          </button>
           <button type="button" class="v68-adm-tab ${tab === 'adoption' ? 'active' : ''}" data-atab="adoption">
             ${NP.icon('shield', 'ico-sm')}<span>Thống kê ĐN</span>
           </button>
@@ -780,6 +786,10 @@
       if (NP.ExamOps?.renderAdminExamOpsTab) await NP.ExamOps.renderAdminExamOpsTab(body);
     } else if (tab === 'adoption') {
       if (NP.AdoptionAnalytics?.render) await NP.AdoptionAnalytics.render(body, true);
+    } else if (tab === 'calendar') {
+      if (NP.CalendarTimeline?.renderAdminCalendarTab) await NP.CalendarTimeline.renderAdminCalendarTab(body);
+    } else if (tab === 'timeline') {
+      if (NP.CalendarTimeline?.renderAuditTimelineView) await NP.CalendarTimeline.renderAuditTimelineView(body);
     } else if (tab === 'codes') {
       renderAdminSubjectCodesTab(body);
     } else {
@@ -955,6 +965,7 @@
               p_mode: 'merge', p_rows: parsedRows
             }, 22000);
             NP.toast(res.message || `Đã lưu ${parsedRows.length} phân công chuyên môn!`, 'success');
+            NP.CalendarTimeline?.logAudit?.('pccm', 'teacher', `Cập nhật Bảng Phân công Chuyên môn (${ECO.settings.semester || 'HKI'})`, `Đã nạp & tự khớp ${parsedRows.length} phân công giảng dạy cho ${clsSet.length} lớp (${gvSet.length} GV).`, { count: parsedRows.length, classes: clsSet.length, teachers: gvSet.length });
             await loadBootstrap(true);
             renderAdminPccmTab(container);
           } catch (err) { NP.toast(err.message, 'error'); btn.disabled = false; btn.textContent = 'Lưu & Tự khớp GV'; }
@@ -1536,7 +1547,7 @@
   }
 
   NP.Ecosystem = {
-    version: 'V7.5',
+    version: 'V7.6',
     state: ECO,
     loadBootstrap,
     autoSyncTeacherClassesFromPccm,

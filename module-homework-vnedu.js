@@ -1344,7 +1344,7 @@
                   p_semester: sem, p_subject_name: sub, p_class_code: cls, p_source_type: srcType, p_rows: staged
                 }, 24000);
             HV.vgSemester = sem; HV.vgSubject = sub; if (cls) HV.vgClass = cls;
-            NP.toast(res.message || 'Đã lưu bảng điểm vnEdu!', 'success');
+            NP.toast(res.message || 'Đã lưu bảng điểm vnEdu!', 'success'); NP.CalendarTimeline?.logAudit?.('grades', 'teacher', (stagedMode === 'summary' ? 'Nạp Bảng Tổng kết 12 môn vnEdu' : 'Nạp Sổ điểm chi tiết vnEdu') + ' (' + sem + ' · ' + (cls || 'Nhiều lớp') + ')', res.message || ('Đã lưu ' + staged.length + ' hồ sơ điểm.'), { mode: stagedMode, semester: sem, class_code: cls, subject: sub, count: staged.length });
             renderTeacherVneduGrades(container);
           } catch (err) { NP.toast(err.message, 'error'); btn.disabled = false; btn.textContent = 'Lưu Bảng điểm vnEdu'; }
         };
@@ -1422,7 +1422,7 @@
   }
 
   NP.HomeworkVnedu = {
-    version: 'V7.5',
+    version: 'V7.6',
     state: HV,
     renderStudentHomeworkTab,
     renderTeacherHomeworkConsole,

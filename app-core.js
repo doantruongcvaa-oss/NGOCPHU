@@ -648,7 +648,7 @@
 
   async function handleLogout() {
     try { if (state.session?.token) await NP.rpc('rpc_logout', { p_token: state.session.token }); } catch (e) {}
-    if (NP.Modules?.studentHub?.clearCache) NP.Modules.studentHub.clearCache(); if (NP.Ecosystem?.clearCache) NP.Ecosystem.clearCache(); if (NP.TkbConduct?.clearCache) NP.TkbConduct.clearCache(); if (NP.ExamOps?.clearCache) NP.ExamOps.clearCache(); if (NP.ConductAnalytics?.clearCache) NP.ConductAnalytics.clearCache(); if (NP.HomeworkVnedu?.clearCache) NP.HomeworkVnedu.clearCache(); if (NP.AdoptionAnalytics?.clearCache) NP.AdoptionAnalytics.clearCache(); if (NP.SpotlightV75?.clearCache) NP.SpotlightV75.clearCache(); NP.setSession(null); state.session = null; state.studentPortalTab = 'home'; state.studentActiveSubject = ''; NP.toast('Đã đăng xuất an toàn.', 'info'); renderLogin();
+    if (NP.Modules?.studentHub?.clearCache) NP.Modules.studentHub.clearCache(); if (NP.Ecosystem?.clearCache) NP.Ecosystem.clearCache(); if (NP.TkbConduct?.clearCache) NP.TkbConduct.clearCache(); if (NP.ExamOps?.clearCache) NP.ExamOps.clearCache(); if (NP.ConductAnalytics?.clearCache) NP.ConductAnalytics.clearCache(); if (NP.HomeworkVnedu?.clearCache) NP.HomeworkVnedu.clearCache(); if (NP.AdoptionAnalytics?.clearCache) NP.AdoptionAnalytics.clearCache(); if (NP.SpotlightV75?.clearCache) NP.SpotlightV75.clearCache(); if (NP.CalendarTimeline?.clearCache) NP.CalendarTimeline.clearCache(); NP.setSession(null); state.session = null; state.studentPortalTab = 'home'; state.studentActiveSubject = ''; NP.toast('Đã đăng xuất an toàn.', 'info'); renderLogin();
   }
   NP.logout = handleLogout;
 
@@ -663,7 +663,7 @@
     NP.setSession(null);
     if (NP.Modules?.studentHub?.clearCache) NP.Modules.studentHub.clearCache();
     if (NP.Ecosystem?.clearCache) NP.Ecosystem.clearCache();
-    if (NP.TkbConduct?.clearCache) NP.TkbConduct.clearCache(); if (NP.ExamOps?.clearCache) NP.ExamOps.clearCache(); if (NP.ConductAnalytics?.clearCache) NP.ConductAnalytics.clearCache(); if (NP.HomeworkVnedu?.clearCache) NP.HomeworkVnedu.clearCache(); if (NP.AdoptionAnalytics?.clearCache) NP.AdoptionAnalytics.clearCache(); if (NP.SpotlightV75?.clearCache) NP.SpotlightV75.clearCache();
+    if (NP.TkbConduct?.clearCache) NP.TkbConduct.clearCache(); if (NP.ExamOps?.clearCache) NP.ExamOps.clearCache(); if (NP.ConductAnalytics?.clearCache) NP.ConductAnalytics.clearCache(); if (NP.HomeworkVnedu?.clearCache) NP.HomeworkVnedu.clearCache(); if (NP.AdoptionAnalytics?.clearCache) NP.AdoptionAnalytics.clearCache(); if (NP.SpotlightV75?.clearCache) NP.SpotlightV75.clearCache(); if (NP.CalendarTimeline?.clearCache) NP.CalendarTimeline.clearCache();
     try {
       NP.openModal({
         title: 'Phiên làm việc đã hết hạn',
@@ -835,6 +835,8 @@
     else if (state.teacherTab === 'vnedu_grades') NP.HomeworkVnedu?.renderTeacherVneduGrades ? NP.HomeworkVnedu.renderTeacherVneduGrades(main) : renderPending(main, 'sheet', 'Điểm vnEdu & Thông tư 22', 'Đang tải module-homework-vnedu.js...');
     else if (state.teacherTab === 'feedback') NP.Ecosystem?.renderTeacherFeedbackInbox ? NP.Ecosystem.renderTeacherFeedbackInbox(main) : renderPending(main, 'bell', 'Phản hồi điểm HS', 'Đang tải module-pccm-ecosystem.js...');
     else if (state.teacherTab === 'schedule') NP.TkbConduct?.renderTeacherScheduleView ? NP.TkbConduct.renderTeacherScheduleView(main) : renderPending(main, 'calendar', 'Lịch giảng dạy', 'Đang tải module-timetable-conduct.js...');
+    else if (state.teacherTab === 'work_calendar') NP.CalendarTimeline?.renderUserCalendarHub ? NP.CalendarTimeline.renderUserCalendarHub(main, true) : renderPending(main, 'clock', 'Lịch công tác', 'Đang tải module-calendar-timeline.js...');
+    else if (state.teacherTab === 'timeline') NP.CalendarTimeline?.renderAuditTimelineView ? NP.CalendarTimeline.renderAuditTimelineView(main) : renderPending(main, 'fileText', 'Dòng thời gian', 'Đang tải module-calendar-timeline.js...');
     else if (state.teacherTab === 'teacher_info') NP.ExamOps?.renderTeacherInfoHub ? NP.ExamOps.renderTeacherInfoHub(main) : renderPending(main, 'user', 'Thông tin Giáo viên', 'Đang tải module-exam-ops.js...');
     else if (state.teacherTab === 'homeroom') NP.ConductAnalytics?.renderHomeroomDashboard ? NP.ConductAnalytics.renderHomeroomDashboard(main) : renderPending(main, 'award', 'Lớp Chủ nhiệm', 'Đang tải module-conduct-analytics.js...');
     else if (state.teacherTab === 'adoption') NP.AdoptionAnalytics?.render ? NP.AdoptionAnalytics.render(main, true) : renderPending(main, 'shield', 'Thống kê ĐN & MK', 'Đang tải module-adoption-analytics.js...');
@@ -909,6 +911,8 @@
             <button class="nav-item ${state.teacherTab === 'vnedu_grades' ? 'active' : ''}" data-tab="vnedu_grades" title="Nạp Bảng điểm Tổng hợp vnEdu &amp; Phân tích Thông tư 22">${NP.icon('sheet')} <span class="nav-label">Điểm vnEdu &amp; TT22</span></button>
             <button class="nav-item ${state.teacherTab === 'feedback' ? 'active' : ''}" data-tab="feedback" title="Hộp thư Phản hồi điểm từ Học sinh">${NP.icon('bell')} <span class="nav-label">Phản hồi điểm HS</span><span class="nav-badge alert" id="nav-stu-fb-badge" style="display:${(NP.Ecosystem?.state?.pendingFeedbackCount || 0) > 0 ? 'inline-flex' : 'none'};">${NP.Ecosystem?.state?.pendingFeedbackCount || 0}</span></button>
             <button class="nav-item ${state.teacherTab === 'schedule' ? 'active' : ''}" data-tab="schedule" title="Lịch giảng dạy cá nhân theo TKB 25 lớp">${NP.icon('calendar')} <span class="nav-label">Lịch giảng dạy</span></button>
+            <button class="nav-item ${state.teacherTab === 'work_calendar' ? 'active' : ''}" data-tab="work_calendar" title="Lịch công tác Nhà trường (riêng GV) &amp; Lịch cá nhân">${NP.icon('clock')} <span class="nav-label">Lịch công tác</span></button>
+            <button class="nav-item ${state.teacherTab === 'timeline' ? 'active' : ''}" data-tab="timeline" title="Dòng thời gian &amp; Lịch sử mọi cập nhật toàn hệ thống">${NP.icon('fileText')} <span class="nav-label">Dòng thời gian</span></button>
             <div class="nav-section-label">Quản trị &amp; Hệ thống</div>
             ${isAdmin ? `<button class="nav-item ${state.teacherTab === 'admin' ? 'active' : ''}" data-tab="admin" title="Trung tâm Quản trị (GV · PCCM · Mã môn · Cấu hình)">${NP.icon('crown')} <span class="nav-label">Trung tâm Quản trị</span><span class="nav-badge alert" id="nav-pending-gv-badge" style="display:${state.pendingTeacherCount > 0 ? 'inline-flex' : 'none'};">${state.pendingTeacherCount}</span></button>` : ''}
             <button class="nav-item ${state.teacherTab === 'cleanup' ? 'active' : ''}" data-tab="cleanup" title="Dọn sạch dữ liệu">${NP.icon('cleanup')} <span class="nav-label">Dọn sạch dữ liệu</span></button>
@@ -2901,6 +2905,12 @@
             ${NP.Ecosystem?.getFlag?.('conduct_hub', true) !== false ? `<button class="nav-item ${tab === 'conduct' ? 'active' : ''}" data-snav="conduct" title="Điểm Thi đua Chi đoàn &amp; Khiếu nại">
               ${NP.icon('award')} <span class="nav-text">Thi đua &amp; Rèn luyện</span>
             </button>` : ''}
+            <button class="nav-item ${tab === 'stu_calendar' ? 'active' : ''}" data-snav="stu_calendar" title="Lịch hoạt động Nhà trường &amp; Lịch ôn tập cá nhân">
+              ${NP.icon('clock')} <span class="nav-text">Lịch hoạt động</span>
+            </button>
+            <button class="nav-item ${tab === 'stu_timeline' ? 'active' : ''}" data-snav="stu_timeline" title="Dòng thời gian &amp; Lịch sử cập nhật TKB, lịch thi, thi đua">
+              ${NP.icon('fileText')} <span class="nav-text">Dòng thời gian</span>
+            </button>
             <button class="nav-item" id="snav-join-code" title="Nhập mã đề thi nhanh">
               ${NP.icon('qr')} <span class="nav-text">Nhập mã đề thi</span>
             </button>
@@ -2944,7 +2954,7 @@
               </div>
               ${NP.TkbConduct?.buildTodayMiniStripHtml ? NP.TkbConduct.buildTodayMiniStripHtml() : ''}
               <div id="v67-student-slot"></div>
-            ` : (tab === 'subject' || tab === 'timetable' || tab === 'conduct' || tab === 'student_info' ? `
+            ` : (tab === 'subject' || tab === 'timetable' || tab === 'conduct' || tab === 'student_info' || tab === 'stu_calendar' || tab === 'stu_timeline' ? `
               <div id="v67-student-slot"></div>
             ` : (tab === 'exams' ? `
               <div class="v67-sec-bar" style="margin-bottom:10px;">
@@ -3044,6 +3054,10 @@
         else if (NP.TkbConduct?.renderStudentConduct) NP.TkbConduct.renderStudentConduct(slot);
       } else if (tab === 'student_info' && NP.ExamOps?.renderStudentInfoHub) {
         NP.ExamOps.renderStudentInfoHub(slot);
+      } else if (tab === 'stu_calendar' && NP.CalendarTimeline?.renderUserCalendarHub) {
+        NP.CalendarTimeline.renderUserCalendarHub(slot, true);
+      } else if (tab === 'stu_timeline' && NP.CalendarTimeline?.renderAuditTimelineView) {
+        NP.CalendarTimeline.renderAuditTimelineView(slot);
       }
     }
     const stuWel = document.getElementById('v71-stu-welcome-card');

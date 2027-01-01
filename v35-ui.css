@@ -3726,3 +3726,150 @@ body.v35-omr-fullscreen .v66-float-menu {
 #teacher-sidebar[data-focus-ws="youth"] [data-tab="homework"],
 #teacher-sidebar[data-focus-ws="youth"] [data-tab="vnedu_grades"],
 #teacher-sidebar[data-focus-ws="youth"] [data-tab="feedback"] { display: none !important; }
+
+
+/* =====================================================================
+   NGỌC PHÚ PHYSICS V7.6 PRO — LỊCH CÔNG TÁC 3 LỚP & DÒNG THỜI GIAN
+   ===================================================================== */
+
+@media (min-width: 1120px) {
+  .v68-adm-tabs.v69-cols-6 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+
+.v76-toolbar-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; flex-wrap: wrap; margin-bottom: 10px;
+}
+.v76-inline-form-card {
+  border: 1.5px solid var(--primary) !important;
+  box-shadow: 0 8px 24px rgba(7, 164, 181, 0.12) !important;
+}
+.v76-cal-head-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; flex-wrap: wrap; padding: 10px 12px;
+  border-bottom: 1px solid var(--border); background: var(--surface);
+}
+.v76-month-lbl {
+  font-size: 15px; font-weight: 900; color: var(--text-main);
+  min-width: 122px; text-align: center;
+}
+.v76-legend-inline {
+  display: flex; gap: 10px; flex-wrap: wrap;
+  font-size: 11.2px; font-weight: 700; color: var(--text-sub);
+}
+.v76-legend-inline span { display: inline-flex; align-items: center; gap: 4px; }
+.v76-legend-inline i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+
+.v76-week-hdr {
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
+  background: var(--bg-main); border-bottom: 1px solid var(--border);
+}
+.v76-week-hdr > div {
+  text-align: center; padding: 7px 2px;
+  font-size: 11.5px; font-weight: 900; color: var(--text-sub);
+}
+
+.v76-month-grid {
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.v76-day-cell {
+  min-height: 82px; padding: 5px 4px;
+  border-right: 1px solid var(--border); border-bottom: 1px solid var(--border);
+  background: var(--surface); cursor: pointer;
+  display: flex; flex-direction: column; gap: 3px;
+  transition: background 0.14s ease;
+}
+.v76-day-cell:nth-child(7n) { border-right: none; }
+.v76-day-cell:hover { background: var(--bg-soft-light); }
+.v76-day-cell.is-out { opacity: 0.45; background: var(--bg-main); }
+.v76-day-cell.is-today { background: rgba(7, 164, 181, 0.10); }
+.v76-day-cell.is-tmr { background: rgba(245, 158, 11, 0.08); }
+.v76-day-cell.is-selected {
+  box-shadow: inset 0 0 0 2px var(--primary);
+  background: rgba(7, 164, 181, 0.12);
+}
+.v76-day-num {
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 12px; font-weight: 800; color: var(--text-main);
+}
+.v76-day-cell.is-today .v76-day-num span {
+  background: var(--primary); color: #FFFFFF;
+  width: 22px; height: 22px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 11.2px; font-weight: 900;
+}
+.v76-day-cnt {
+  font-size: 9.5px; font-weight: 900; padding: 1px 5px; border-radius: 999px;
+  background: var(--bg-soft); color: var(--primary-hover);
+}
+.v76-day-pills { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.v76-ev-pill {
+  font-size: 10.4px; font-weight: 700; line-height: 1.25;
+  padding: 2px 4px; border-radius: 4px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.v76-ev-pill.is-personal { border-left-style: dashed !important; }
+.v76-ev-more { font-size: 9.5px; font-weight: 800; color: var(--primary-hover); padding-left: 2px; }
+
+@media (max-width: 560px) {
+  .v76-day-cell { min-height: 58px; padding: 4px 2px; }
+  .v76-ev-pill { font-size: 9px; padding: 1px 3px; }
+}
+
+/* Chế độ Tuần & Thẻ Chi tiết Toàn văn (Chống cắt chữ, cực rõ cho GV lớn tuổi) */
+.v76-wk-day {
+  padding: 10px 12px; border-radius: 12px;
+  background: var(--bg-main); border: 1px solid var(--border);
+}
+.v76-wk-day.is-today { border-color: var(--primary); background: rgba(7, 164, 181, 0.06); }
+.v76-wk-day.is-tmr { border-color: #F59E0B; background: rgba(245, 158, 11, 0.06); }
+.v76-wk-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13.5px; }
+
+.v76-ev-card {
+  padding: 10px 12px; border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--border);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+.v76-ev-title { font-size: 14.2px; font-weight: 900; color: var(--text-main); line-height: 1.35; }
+.v76-ev-meta {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  font-size: 12px; font-weight: 600; color: var(--text-sub); margin-top: 3px;
+}
+.v76-ev-desc {
+  margin-top: 5px; font-size: 12.6px; color: var(--text-main); line-height: 1.48;
+  white-space: pre-wrap; padding: 6px 9px; border-radius: 8px;
+  background: var(--bg-main);
+}
+
+/* Phong cách trẻ trung năng động riêng cho Học sinh */
+.v76-cal-wrap.is-student-vibe .v76-ev-card { border-radius: 15px; }
+.v76-cal-wrap.is-student-vibe .v76-day-detail-card { border: 1.5px solid rgba(7, 164, 181, 0.35); }
+
+/* Dòng Thời Gian / Lịch Sử Cập Nhật (Vertical Audit Rail) */
+.v76-chip-on {
+  background: var(--primary) !important;
+  color: #FFFFFF !important;
+  border-color: var(--primary) !important;
+}
+.v76-tl-rail {
+  position: relative; padding-left: 20px;
+  border-left: 2.5px solid var(--border-strong);
+  display: flex; flex-direction: column; gap: 12px;
+}
+.v76-tl-item { position: relative; }
+.v76-tl-dot {
+  position: absolute; left: -28px; top: 12px;
+  width: 13px; height: 13px; border-radius: 50%;
+  border: 2.5px solid var(--surface);
+  box-shadow: 0 0 0 2px var(--border-strong);
+}
+.v76-tl-card {
+  padding: 11px 13px; border-radius: 13px;
+  background: var(--bg-main); border: 1px solid var(--border);
+}
+.v76-tl-snap {
+  margin-top: 8px; padding: 8px 10px; border-radius: 9px;
+  background: var(--surface); border: 1px dashed var(--border-strong);
+  font-size: 11.6px; display: flex; flex-direction: column; gap: 3px;
+  word-break: break-word;
+}
