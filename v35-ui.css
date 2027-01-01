@@ -3873,3 +3873,133 @@ body.v35-omr-fullscreen .v66-float-menu {
   font-size: 11.6px; display: flex; flex-direction: column; gap: 3px;
   word-break: break-word;
 }
+
+
+/* =====================================================================
+   NGỌC PHÚ PHYSICS V7.7 PRO — TKB 25 LỚP / 54 GV & ĐỔI TIẾT CẢNH BÁO
+   ===================================================================== */
+
+@keyframes v77OvPulse {
+  0%, 100% { box-shadow: inset 0 0 0 2px rgba(234, 88, 12, 0.72), 0 0 0 0 rgba(245, 158, 11, 0.35); }
+  50%      { box-shadow: inset 0 0 0 2.5px rgba(220, 38, 38, 0.92), 0 0 12px rgba(245, 158, 11, 0.45); }
+}
+
+.v77-ov-cell {
+  background: rgba(254, 243, 199, 0.72) !important;
+  border: 2px dashed #EA580C !important;
+  animation: v77OvPulse 2.4s ease-in-out infinite;
+}
+.v77-ov-out {
+  background: rgba(241, 245, 249, 0.85) !important;
+  border: 1.5px dashed #94A3B8 !important;
+  opacity: 0.86;
+}
+.v77-ov-chip {
+  padding: 4px 5px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.88);
+  text-align: center;
+}
+.v77-ov-chip.is-out {
+  background: rgba(248, 250, 252, 0.9);
+}
+.v77-ov-tag {
+  display: inline-block;
+  font-size: 8.8px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: #EA580C;
+  color: #FFFFFF;
+  margin-bottom: 2px;
+}
+.v77-ov-chip.is-out .v77-ov-tag { background: #64748B; }
+.v77-ov-orig {
+  font-size: 9.4px;
+  color: #64748B;
+  margin-top: 2px;
+  line-height: 1.2;
+}
+.v77-free-slot {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #10B981;
+  opacity: 0.72;
+}
+
+.v77-per-ov {
+  background: rgba(254, 243, 199, 0.55) !important;
+  border: 2px dashed #EA580C !important;
+  border-left: 4px solid #DC2626 !important;
+}
+.v77-pill-ov {
+  background: rgba(254, 243, 199, 0.95) !important;
+  border: 1.5px dashed #EA580C !important;
+  color: #9A3412 !important;
+  font-weight: 800 !important;
+}
+.v77-pill-ov em { font-style: normal; font-size: 9.5px; color: #DC2626; font-weight: 900; }
+
+/* Banner thông báo Đổi tiết / Dạy thay nổi bật trên Trang chủ GV & HS */
+.v77-sub-alert-banner {
+  border-radius: 15px;
+  padding: 11px 13px;
+  margin-bottom: 12px;
+  background: linear-gradient(135deg, #B45309 0%, #EA580C 58%, #D97706 100%);
+  color: #FFFFFF;
+  border: 1.5px solid rgba(254, 240, 138, 0.65);
+  box-shadow: 0 8px 22px rgba(234, 88, 12, 0.25);
+}
+.v77-sub-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11px; font-weight: 900; letter-spacing: 0.04em;
+  padding: 3px 9px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22); border: 1px solid rgba(255, 255, 255, 0.42);
+}
+.v77-sub-jumpbtn {
+  background: #FFFFFF !important; color: #B45309 !important;
+  border: none !important; font-weight: 900 !important;
+}
+.v77-sub-alert-row {
+  padding: 7px 10px; border-radius: 10px;
+  background: rgba(15, 23, 42, 0.20); border: 1px solid rgba(255, 255, 255, 0.24);
+  font-size: 12.8px;
+}
+
+/* Giao diện Trợ lý Dạy thay / Đổi tiết 3 Tầng */
+.v77-lesson-card {
+  padding: 11px 13px; border-radius: 13px;
+  background: var(--bg-main); border: 1.5px solid var(--border);
+}
+.v77-lesson-card.is-done {
+  border-color: #10B981;
+  background: rgba(16, 185, 129, 0.06);
+}
+.v77-sugg-box {
+  margin-top: 10px; padding-top: 10px;
+  border-top: 1.5px dashed var(--border-strong);
+  display: flex; flex-direction: column; gap: 7px;
+}
+.v77-tier-hdr {
+  font-size: 11.4px; font-weight: 900; letter-spacing: 0.03em;
+  color: var(--primary-hover);
+}
+.v77-cand-card {
+  padding: 9px 11px; border-radius: 11px;
+  background: var(--surface); border: 1px solid var(--border);
+}
+.v77-ret-bar {
+  margin-top: 7px; padding-top: 7px;
+  border-top: 1px dashed var(--border);
+}
+.v77-ret-pill {
+  border: 1.5px solid #10B981; background: rgba(16, 185, 129, 0.10);
+  color: #065F46; border-radius: 999px; padding: 4px 10px;
+  font-size: 11.2px; font-weight: 800; cursor: pointer;
+}
+.v77-ret-pill:hover { background: #10B981; color: #FFFFFF; }
+.v77-custom-ret {
+  margin-top: 8px; padding: 8px 10px; border-radius: 10px;
+  background: var(--bg-main); border: 1px solid var(--primary);
+}

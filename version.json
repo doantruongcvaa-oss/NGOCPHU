@@ -1,6 +1,6 @@
 {
-  "version": "V7.6",
-  "build": 760,
+  "version": "V7.7",
+  "build": 770,
   "released_at": "2027-01-01",
-  "notes": "V7.6 Pro — Lịch Công tác Nhà trường 3 Lớp & Dòng Thời Gian Lịch Sử Cập Nhật: (1) Lịch công tác gốc không phụ thuộc quyền Google Calendar, tách riêng Lịch Nhà trường cho Giáo viên (54 GV), Lịch Hoạt động cho Học sinh (1.045 HS, lọc theo khối) và Lịch Cá nhân tự nhập cho từng GV/HS; hỗ trợ 3 góc nhìn (Tháng · Tuần · Danh sách dễ đọc chống lão thị), chạm xem toàn văn không cắt chữ, kéo-thả nhập file .ICS & xuất .ICS; (2) Danh mục Dòng thời gian / Lịch sử tự động lưu vết mọi đợt cập nhật TKB, PCCM, Khảo thí, Coi thi, Lịch công tác, Thi đua Đoàn, Bảng điểm kèm xem bản chụp chi tiết & Xuất Excel kiểm tra"
+  "notes": "V7.7 Pro — Thời khóa biểu Toàn trường (25 Lớp & 54 Giáo viên) & Động cơ Dạy thay / Đổi tiết Thông minh Tự Hoàn Tác: (1) Mọi người dùng (Admin, GV, HS) đều tra cứu được TKB 25 lớp & TKB 54 giáo viên (cả Sáng/Chiều, xem rõ ô trống tiết); (2) Trợ lý Dạy thay / Đổi tiết 3 tầng khi GV đi công tác 1–7 ngày: tự lọc GV trống tiết, ưu tiên đổi tiết trong cùng lớp kèm gợi ý ngày/tiết dạy trả 1 chạm (hoặc hẹn ngày dạy trả tùy chọn cho GV B, C, D); (3) Tự động đồng bộ đổi màu nền cam-hổ phách & khung viền phát sáng trên TKB GV & HS + Banner thông báo nổi bật + Tự động hoàn tác 100% về TKB gốc khi qua ngày hiệu lực + Ghi tự động vào Dòng thời gian & Xuất Excel bù trừ tiết"
 }

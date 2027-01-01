@@ -113,9 +113,11 @@
     else monday.setDate(monday.getDate() - (jsDay - 1));
 
     const dateByDow = {};
+    const isoByDow = {};
     for (let d = 2; d <= 7; d++) {
       const dt = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + (d - 2));
       dateByDow[d] = `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`;
+      isoByDow[d] = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
     }
 
     const todayDow = (jsDay >= 1 && jsDay <= 6) ? (jsDay + 1) : 0;
@@ -131,7 +133,7 @@
       focusMode = 'tomorrow';
       focusBadge = 'NGÀY MAI';
     }
-    return { todayDow, focusDow, focusMode, focusBadge, isEvening, dateByDow };
+    return { todayDow, focusDow, focusMode, focusBadge, isEvening, dateByDow, isoByDow };
   }
 
   function splitSubjTeacherCell(raw, ctxClass = '') {
@@ -1099,14 +1101,24 @@
           <span style="font-size:11px; font-weight:800; color:var(--primary);">Cả tuần ›</span>
         </div>
         <div class="v69-today-pills">
-          ${list.map((e) => `<span class="v69-today-pill" style="border-left:3px solid ${getSubjColor(e.subject_name)};"><strong>${e.session_part === 'Chiều' ? 'C' : 'T'}${e.period_no}</strong> ${NP.esc(e.subject_name)}</span>`).join('')}
+          ${list.map((e) => {
+            const cls = d.class_code || NP.state?.session?.user?.class_code || '';
+            const ov = NP.TimetableSub?.getActiveOverrideForClassSlot?.(wk.isoByDow[targetDay], cls, e.session_part, e.period_no);
+            if (ov) {
+              return `<span class="v69-today-pill v77-pill-ov" title="Đổi tiết/Dạy thay: ${NP.esc(ov.new_subject)} (${NP.esc(ov.new_teacher)})"><strong>${e.session_part === 'Chiều' ? 'C' : 'T'}${e.period_no}</strong> ${NP.esc(ov.new_subject)} <em>(Đổi)</em></span>`;
+            }
+            return `<span class="v69-today-pill" style="border-left:3px solid ${getSubjColor(e.subject_name)};"><strong>${e.session_part === 'Chiều' ? 'C' : 'T'}${e.period_no}</strong> ${NP.esc(e.subject_name)}</span>`;
+          }).join('')}
         </div>
       </div>`;
   }
 
   async function renderStudentTimetable(container) {
     container.innerHTML = `<div class="card"><div class="empty-state"><div class="spinner-ring" style="margin:0 auto 10px;"></div><p style="font-size:13px; color:var(--text-sub);">Đang mở Thời khóa biểu của lớp em...</p></div></div>`;
-    const data = await loadTimetable(null, navigator.onLine !== false);
+    const [data] = await Promise.all([
+      loadTimetable(null, navigator.onLine !== false),
+      NP.TimetableSub?.loadFullTimetable ? NP.TimetableSub.loadFullTimetable(false).catch(() => null) : Promise.resolve()
+    ]);
     const ver = data?.version || null;
     const entries = data?.entries || [];
     const cls = data?.class_code || NP.state?.session?.user?.class_code || '';
@@ -1139,8 +1151,12 @@
           <div class="v67-sw-title" style="font-size:15.5px;">Thời khóa biểu lớp ${NP.esc(cls)}</div>
           <div class="v67-sw-sub">${NP.esc(ver.title)} · <strong style="color:#059669;">Đã lưu xem Offline</strong>${wk.focusMode !== 'today' ? ` · <strong style="color:#D97706;">Đang chiếu sáng ngày mai để soạn bài!</strong>` : ''}</div>
         </div>
-        <button type="button" class="btn btn-outline btn-sm" id="btn-stu-tt-ref">${NP.icon('refresh', 'ico-sm')}</button>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button type="button" class="btn btn-soft btn-sm" id="btn-stu-all-tt" style="white-space:nowrap;">TKB 25 Lớp &amp; 54 GV ›</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-stu-tt-ref">${NP.icon('refresh', 'ico-sm')}</button>
+        </div>
       </div>
+      ${NP.TimetableSub?.buildUpcomingAlertsBannerHtml ? NP.TimetableSub.buildUpcomingAlertsBannerHtml() : ''}
 
       <!-- Chọn nhanh Thứ trong tuần kèm Ngày Dương lịch thực tế + Hiệu ứng sáng Ngày mai buổi tối -->
       <div class="v69-day-bar">
@@ -1168,14 +1184,25 @@
             ${morning.length ? `
               <div class="v69-ses-lbl">Buổi Sáng</div>
               <div class="v69-per-list">
-                ${morning.map((e) => `
-                  <div class="v69-per-row" style="border-left-color:${getSubjColor(e.subject_name)};">
+                ${morning.map((e) => {
+                  const ov = NP.TimetableSub?.getActiveOverrideForClassSlot?.(wk.isoByDow[TC.ttStuDay], cls, 'Sáng', e.period_no);
+                  if (ov) {
+                    return `<div class="v69-per-row v77-per-ov">
+                      <span class="v69-per-num" style="background:#EA580C; color:#FFF;">Tiết ${e.period_no}</span>
+                      <div style="flex:1; min-width:0;">
+                        <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;"><strong style="font-size:14px; color:#9A3412;">${NP.esc(ov.new_subject)}</strong><span class="v77-ov-tag">${NP.TimetableSub.ovTypeLabel(ov.override_type)}</span></div>
+                        <div style="font-size:11.8px; color:#B45309;">GV: <strong>${NP.esc(ov.new_teacher)}</strong>${ov.original_subject ? ` · <span style="text-decoration:line-through; opacity:0.75;">Gốc: ${NP.esc(ov.original_subject)}</span>` : ''}</div>
+                      </div>
+                    </div>`;
+                  }
+                  return `<div class="v69-per-row" style="border-left-color:${getSubjColor(e.subject_name)};">
                     <span class="v69-per-num">Tiết ${e.period_no}</span>
                     <div style="flex:1; min-width:0;">
                       <div style="font-size:14px; font-weight:900; color:var(--text-main);">${NP.esc(e.subject_name)}</div>
                       ${(e.teacher_name || e.room) ? `<div style="font-size:11.8px; color:var(--text-sub);">${e.teacher_name ? `GV: <strong>${NP.esc(e.teacher_name)}</strong>` : ''}${e.room ? ` · Phòng ${NP.esc(e.room)}` : ''}</div>` : ''}
                     </div>
-                  </div>`).join('')}
+                  </div>`;
+                }).join('')}
               </div>` : ''}
             ${afternoon.length ? `
               <div class="v69-ses-lbl" style="margin-top:10px; color:#B45309;">Buổi Chiều</div>
@@ -1224,6 +1251,16 @@
                       const c = cellMap.get(`${x.d}-${per}`);
                       const isTmrCol = wk.focusMode !== 'today' && x.d === wk.focusDow;
                       const isTodCol = wk.todayDow === x.d;
+                      const ov = NP.TimetableSub?.getActiveOverrideForClassSlot?.(wk.isoByDow[x.d], cls, TC.ttStuSession, per);
+                      if (ov) {
+                        return `<td class="v69-tt-cell v77-ov-cell">
+                          <div class="v77-ov-chip">
+                            <span class="v77-ov-tag">${NP.TimetableSub.ovTypeLabel(ov.override_type)}</span>
+                            <div class="v69-tt-sub" style="color:#9A3412;">${NP.esc(ov.new_subject)}</div>
+                            <div class="v69-tt-gv" style="color:#B45309; font-weight:800;">${NP.esc(ov.new_teacher)}</div>
+                          </div>
+                        </td>`;
+                      }
                       return `<td class="v69-tt-cell ${isTmrCol ? 'v71-col-tmr' : (isTodCol ? 'is-today-col' : '')}">
                         ${c ? `<div class="v71-tt-chip" style="border-top:2.5px solid ${getSubjColor(c.subject_name)};">
                           <div class="v69-tt-sub">${NP.esc(c.subject_name)}</div>
@@ -1238,7 +1275,9 @@
         </div>
       </div>`;
 
-    document.getElementById('btn-stu-tt-ref').onclick = async () => { await loadTimetable(null, true); renderStudentTimetable(container); };
+    document.getElementById('btn-stu-tt-ref').onclick = async () => { await Promise.all([loadTimetable(null, true), NP.TimetableSub?.loadFullTimetable?.(true)]); renderStudentTimetable(container); };
+    const bAllTt = document.getElementById('btn-stu-all-tt');
+    if (bAllTt) bAllTt.onclick = () => { NP.state.studentPortalTab = 'stu_school_tt'; NP.renderStudentShell?.(); };
     container.querySelectorAll('[data-stu-day]').forEach((b) => {
       b.onclick = () => { TC.ttStuDay = Number(b.dataset.stuDay); renderStudentTimetable(container); };
     });
@@ -1779,7 +1818,7 @@
     const myPccmClasses = new Set((NP.Ecosystem?.getMyPccmClassCodes ? NP.Ecosystem.getMyPccmClassCodes() : []));
     const mySubjectsNorm = new Set((NP.Ecosystem?.getMySubjects ? NP.Ecosystem.getMySubjects() : [u.subject_specialty || 'Vật lí']).map(normVi));
 
-    const tt = await loadTimetable(null, true);
+    const [tt] = await Promise.all([loadTimetable(null, true), NP.TimetableSub?.loadFullTimetable ? NP.TimetableSub.loadFullTimetable(false).catch(() => null) : Promise.resolve()]);
     const entries = tt?.entries || [];
     const ver = tt?.version || null;
     const wk = getSmartWeekContext();
@@ -1803,9 +1842,12 @@
             <strong>Lịch giảng dạy cá nhân (${myLessons.length} tiết/tuần: ${amCnt} Sáng · ${pmCnt} Chiều)</strong>
             <div style="font-size:11.5px; color:var(--text-sub);">${ver ? `${NP.esc(ver.title)} · Áp dụng ${NP.esc(ver.effective_from || '')}` : 'Nhà trường chưa phát hành Thời khóa biểu.'}${wk.focusMode !== 'today' ? ' · <strong style="color:#D97706;">Đang chiếu sáng lịch dạy ngày mai!</strong>' : ''}</div>
           </div>
-          <div class="v67-layout-toggle">
-            <button type="button" class="v67-lt-btn ${TC.ttAdminSession === 'Sáng' ? 'active' : ''}" data-tch-tses="Sáng">Buổi Sáng (${amCnt})</button>
-            <button type="button" class="v67-lt-btn ${TC.ttAdminSession === 'Chiều' ? 'active' : ''}" data-tch-tses="Chiều">Buổi Chiều (${pmCnt})</button>
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            <div class="v67-layout-toggle">
+              <button type="button" class="v67-lt-btn ${TC.ttAdminSession === 'Sáng' ? 'active' : ''}" data-tch-tses="Sáng">Buổi Sáng (${amCnt})</button>
+              <button type="button" class="v67-lt-btn ${TC.ttAdminSession === 'Chiều' ? 'active' : ''}" data-tch-tses="Chiều">Buổi Chiều (${pmCnt})</button>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-tsv-sub-engine">⚡ Dạy thay / Đổi tiết &amp; TKB 54 GV</button>
           </div>
         </div>
         <div class="card-body" style="padding:10px;">
@@ -1831,6 +1873,17 @@
                         const c = cellMap.get(`${x.d}-${per}`);
                         const isTmrCol = wk.focusMode !== 'today' && x.d === wk.focusDow;
                         const isTodCol = wk.todayDow === x.d;
+                        const eff = NP.TimetableSub?.getEffectiveTeacherSlot?.(wk.isoByDow[x.d], u.full_name || '', TC.ttAdminSession, per);
+                        if (eff && eff.isOverride) {
+                          return `<td class="v69-tt-cell ${eff.isReplacedOut ? 'v77-ov-out' : 'v77-ov-cell'}">
+                            <div class="v77-ov-chip ${eff.isReplacedOut ? 'is-out' : ''}">
+                              <span class="v77-ov-tag">${eff.isReplacedOut ? 'ĐÃ CÓ NGƯỜI THAY' : NP.TimetableSub.ovTypeLabel(eff.kind)}</span>
+                              <div class="v69-tt-sub">Lớp ${NP.esc(eff.class_code)}</div>
+                              <div class="v69-tt-gv">${NP.esc(eff.subject_name)}</div>
+                              ${eff.note ? `<div class="v77-ov-orig">${NP.esc(eff.note)}</div>` : ''}
+                            </div>
+                          </td>`;
+                        }
                         return `<td class="v69-tt-cell ${isTmrCol ? 'v71-col-tmr' : (isTodCol ? 'is-today-col' : '')}">
                           ${c ? `<div class="v71-tt-chip" style="border-top:2.5px solid ${getSubjColor(c.subject_name)};">
                             <div class="v69-tt-sub">Lớp ${NP.esc(c.class_code)}</div>
@@ -1848,10 +1901,16 @@
     container.querySelectorAll('[data-tch-tses]').forEach((b) => {
       b.onclick = () => { TC.ttAdminSession = b.dataset.tchTses; renderTeacherScheduleView(container); };
     });
+    const bSubE = document.getElementById('btn-tsv-sub-engine');
+    if (bSubE) bSubE.onclick = () => {
+      if (NP.TimetableSub?.state) NP.TimetableSub.state.hubTab = 'sub_engine';
+      NP.state.teacherTab = 'school_timetable';
+      NP.renderTeacherShell?.();
+    };
   }
 
   NP.TkbConduct = {
-    version: 'V7.1',
+    version: 'V7.7',
     state: TC,
     loadTimetable,
     buildTodayMiniStripHtml,

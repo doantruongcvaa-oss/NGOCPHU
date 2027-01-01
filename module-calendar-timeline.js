@@ -44,6 +44,7 @@
 
   const TL_TYPE_META = {
     timetable:        { label: 'Thời khóa biểu',  badge: 'badge-teal',    color: '#07A4B5', icon: 'calendar' },
+    timetable_override: { label: 'Đổi tiết / Dạy thay', badge: 'badge-warm', color: '#EA580C', icon: 'shuffle' },
     pccm:             { label: 'Phân công CM',    badge: 'badge-success', color: '#059669', icon: 'users' },
     exam_schedule:    { label: 'Lịch kiểm tra',   badge: 'badge-danger',  color: '#DC2626', icon: 'flag' },
     proctor:          { label: 'Coi kiểm tra',    badge: 'badge-warm',    color: '#EA580C', icon: 'shield' },
@@ -787,6 +788,7 @@
       ? [
           { k: 'all', l: `Tất cả (${totalAll})` },
           { k: 'timetable', l: 'Thời khóa biểu' },
+          { k: 'timetable_override', l: 'Đổi tiết / Dạy thay' },
           { k: 'exam_schedule', l: 'Lịch kiểm tra' },
           { k: 'calendar_student', l: 'Lịch hoạt động' },
           { k: 'conduct', l: 'Thi đua Đoàn' }
@@ -794,6 +796,7 @@
       : [
           { k: 'all', l: `Tất cả (${totalAll})` },
           { k: 'timetable', l: 'Thời khóa biểu' },
+          { k: 'timetable_override', l: 'Đổi tiết / Dạy thay' },
           { k: 'pccm', l: 'Phân công CM' },
           { k: 'exam_schedule', l: 'Lịch thi' },
           { k: 'proctor', l: 'Coi thi' },
@@ -886,7 +889,7 @@
   }
 
   NP.CalendarTimeline = {
-    version: 'V7.6',
+    version: 'V7.7',
     state: CT,
     renderUserCalendarHub,
     renderAdminCalendarTab,

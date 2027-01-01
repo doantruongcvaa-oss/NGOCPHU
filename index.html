@@ -39,7 +39,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 
   <link rel="stylesheet" href="styles.css?v=5.1" />
-  <link rel="stylesheet" href="v35-ui.css?v=7.6" />
+  <link rel="stylesheet" href="v35-ui.css?v=7.7" />
 </head>
 <body>
   <div id="app" class="app-root">
@@ -106,7 +106,7 @@
 
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('./sw.js?v=7.6', { scope: './' }).catch(function () {});
+          navigator.serviceWorker.register('./sw.js?v=7.7', { scope: './' }).catch(function () {});
         });
       }
 
@@ -153,7 +153,7 @@
       APP_NAME: 'NGỌC PHÚ PHYSICS',
       APP_BRAND_EN: 'NGỌC PHÚ PHYSICS',
       APP_SYSTEM_TITLE: 'Hệ thống khảo thí trực tuyến',
-      APP_VERSION: 'V7.6',
+      APP_VERSION: 'V7.7',
       APP_TAGLINE: 'Kiểm tra trực tuyến • Đảo đề • Chấm phiếu Camera',
       SCHOOL_NAME: 'TRƯỜNG THPT CHU VĂN AN A',
       DEPARTMENT_NAME: 'SỞ GD&ĐT ĐỒNG NAI',
@@ -163,7 +163,7 @@
         phone: '0979545416',
         phoneDisplay: '0979 545 416',
         year: '2026',
-        version: 'V7.6 Pro'
+        version: 'V7.7 Pro'
       },
       SUPABASE_URL: 'https://vjvrjcvqbgjpotonxmme.supabase.co',
       SUPABASE_KEY: 'sb_publishable_jkvq7p5aNlCCnulZcTVUag_n5XepalB',
@@ -864,16 +864,17 @@
   </script>
 
   <!-- ĐỒNG BỘ MÔ-ĐUN v5.1 Pro (NẠP NHANH DEFER + CACHE-FIRST OFFLINE 100%) -->
-  <script defer src="app-core.js?v=7.6" onerror="window.__NP_ERRORS__.push('Không tải được app-core.js.')"></script>
-  <script defer src="v35-ui.js?v=7.6"></script>
+  <script defer src="app-core.js?v=7.7" onerror="window.__NP_ERRORS__.push('Không tải được app-core.js.')"></script>
+  <script defer src="v35-ui.js?v=7.7"></script>
   <script defer src="module-pccm-ecosystem.js?v=7.6" onerror="this.dataset.pending='1'"></script>
-  <script defer src="module-timetable-conduct.js?v=7.1" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-timetable-conduct.js?v=7.7" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-exam-ops.js?v=7.6" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-conduct-analytics.js?v=7.2" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-homework-vnedu.js?v=7.6" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-adoption-analytics.js?v=7.4" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-spotlight-v75.js?v=7.5" onerror="this.dataset.pending='1'"></script>
-  <script defer src="module-calendar-timeline.js?v=7.6" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-calendar-timeline.js?v=7.7" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-timetable-sub.js?v=7.7" onerror="this.dataset.pending='1'"></script>
   <script defer src="roster-hybrid.js?v=5.1" onerror="this.dataset.pending='1'"></script>
   <script defer src="docx-parser.js?v=5.1" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-exams.js?v=5.3" onerror="this.dataset.pending='1'"></script>
