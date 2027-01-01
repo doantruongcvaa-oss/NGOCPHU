@@ -1,6 +1,6 @@
 {
-  "version": "V7.2",
-  "build": 720,
+  "version": "V7.3",
+  "build": 730,
   "released_at": "2027-01-01",
-  "notes": "V7.2 Pro — Thi đua 25 Chi đoàn theo Tuần thực tế, Chức danh Bí thư / Sao đỏ & Không gian GVCN: (1) Xếp hạng 25 Chi đoàn đúng tuần học thực tế kèm biến động ▲/▼, chọn xem bất kỳ Tuần / Tất cả tuần / HKI / HKII / Cả năm; (2) Đồ thị Xếp hạng Chi đoàn đảo trục (Hạng 1 đỉnh cao nhất) & Lời khuyên động viên tích cực trên Cổng HS; (3) Huy hiệu Chức danh Bí thư / Sao đỏ + Đồ thị khối lượng công việc cập nhật điểm thi đua theo Ngày / Tuần / Học kì / Năm học; (4) Không gian Lớp Chủ Nhiệm (GVCN) theo dõi đồ thị lớp mình, hiệu suất Ban cán sự & chi tiết nề nếp học sinh"
+  "notes": "V7.3 Pro — Hoàn thiện Hệ sinh thái Giáo dục Toàn diện: (1) Kéo-thả nộp bài tập hàng ngày của Học sinh tự động đẩy lên Google Drive Private (xác thực vé HMAC-SHA256, 0 tốn bộ nhớ DB) — GVBM & Admin xem trực tiếp ảnh/PDF và chấm nhận xét ngay trong trang; (2) Form Inline nạp Bảng điểm Tổng hợp vnEdu đa định dạng (xls, xlsx, docx, pdf, ảnh + AI Vision) không mở popup, tự phân loại chuẩn Thông tư 22 (Tốt/Khá/Đạt/Chưa đạt) cùng 3 Đồ thị SVG So sánh Tiến bộ (Phân bố TT22 · Tiến bộ tập thể lớp · Xu hướng cá nhân từng HS)"
 }

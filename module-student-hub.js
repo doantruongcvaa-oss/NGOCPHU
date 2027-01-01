@@ -773,11 +773,14 @@
             <div class="v54-coach-body">${NP.esc(coachText)}</div>
           </div>
         </div>
+        ${NP.HomeworkVnedu?.buildStudentVneduSubjectCardHtml ? NP.HomeworkVnedu.buildStudentVneduSubjectCardHtml(subj.subject) : ''}
         <div class="card" style="margin-bottom:10px;">
           <div class="card-header"><strong>Biểu đồ Tiến bộ — ${NP.esc(subj.subject)}</strong><span class="badge badge-teal">${subj.scoredItems.length} đợt</span></div>
           <div class="card-body">${buildProgressLineChartSvg(subj.scoredItems)}</div>
         </div>
         ${NP.Ecosystem?.getFlag?.('target_calc', true) ? buildTargetCalculatorHtml(subj.scoredItems, subj.subject) : ''}`;
+    } else if (subTab === 'homework') {
+      bodyHtml = `<div id="v73-sw-hw-slot"></div>`;
     } else if (subTab === 'feedback') {
       bodyHtml = `
         <div class="card">
@@ -834,9 +837,10 @@
         </div>
       </div>
 
-      <div class="v67-sw-tabs v68-cols-4">
+      <div class="v67-sw-tabs v73-cols-5">
         <button type="button" class="v67-sw-tab ${subTab === 'tests' ? 'active' : ''}" data-sw-tab="tests">Phiếu (${revItems.length})</button>
         <button type="button" class="v67-sw-tab ${subTab === 'progress' ? 'active' : ''}" data-sw-tab="progress">Tiến bộ</button>
+        <button type="button" class="v67-sw-tab ${subTab === 'homework' ? 'active' : ''}" data-sw-tab="homework">Bài tập</button>
         <button type="button" class="v67-sw-tab ${subTab === 'online' ? 'active' : ''}" data-sw-tab="online">Đề (${subj.onlineExams.length})</button>
         <button type="button" class="v67-sw-tab ${subTab === 'feedback' ? 'active' : ''}" data-sw-tab="feedback">Phản hồi</button>
       </div>
@@ -862,6 +866,12 @@
     container.querySelectorAll('[data-sw-exam]').forEach((b) => {
       b.onclick = () => NP.openStudentExamLobby(b.dataset.swExam);
     });
+    if (subTab === 'homework') {
+      const hwSlot = document.getElementById('v73-sw-hw-slot');
+      if (hwSlot && NP.HomeworkVnedu?.renderStudentHomeworkTab) {
+        NP.HomeworkVnedu.renderStudentHomeworkTab(hwSlot, subj.subject);
+      }
+    }
     const bNewFb = document.getElementById('btn-sw-new-fb');
     if (bNewFb && NP.Ecosystem?.openStudentFeedbackModal) {
       bNewFb.onclick = () => NP.Ecosystem.openStudentFeedbackModal({
@@ -1058,7 +1068,7 @@
   }
 
   NP.Modules.studentHub = {
-    version: 'V7.0',
+    version: 'V7.3',
     loadData,
     getSubjectCardsData,
     renderHomeSubjects,

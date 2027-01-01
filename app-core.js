@@ -255,6 +255,9 @@
           if (off && state.session?.role === 'student' && (state.studentPortalTab || 'home') === 'home') renderStudentShell();
         }).catch(() => {});
       }
+      if (NP.HomeworkVnedu?.preloadStudentVneduGrades) {
+        NP.HomeworkVnedu.preloadStudentVneduGrades().catch(() => {});
+      }
       if (state.session.user.must_change_password) openChangePasswordModal(true);
       else if (state.pendingExamCode) NP.openStudentExamLobby(state.pendingExamCode);
     }
@@ -592,7 +595,7 @@
 
   async function handleLogout() {
     try { if (state.session?.token) await NP.rpc('rpc_logout', { p_token: state.session.token }); } catch (e) {}
-    if (NP.Modules?.studentHub?.clearCache) NP.Modules.studentHub.clearCache(); if (NP.Ecosystem?.clearCache) NP.Ecosystem.clearCache(); if (NP.TkbConduct?.clearCache) NP.TkbConduct.clearCache(); if (NP.ExamOps?.clearCache) NP.ExamOps.clearCache(); if (NP.ConductAnalytics?.clearCache) NP.ConductAnalytics.clearCache(); NP.setSession(null); state.session = null; state.studentPortalTab = 'home'; state.studentActiveSubject = ''; NP.toast('Đã đăng xuất an toàn.', 'info'); renderLogin();
+    if (NP.Modules?.studentHub?.clearCache) NP.Modules.studentHub.clearCache(); if (NP.Ecosystem?.clearCache) NP.Ecosystem.clearCache(); if (NP.TkbConduct?.clearCache) NP.TkbConduct.clearCache(); if (NP.ExamOps?.clearCache) NP.ExamOps.clearCache(); if (NP.ConductAnalytics?.clearCache) NP.ConductAnalytics.clearCache(); if (NP.HomeworkVnedu?.clearCache) NP.HomeworkVnedu.clearCache(); NP.setSession(null); state.session = null; state.studentPortalTab = 'home'; state.studentActiveSubject = ''; NP.toast('Đã đăng xuất an toàn.', 'info'); renderLogin();
   }
   NP.logout = handleLogout;
 
@@ -607,7 +610,7 @@
     NP.setSession(null);
     if (NP.Modules?.studentHub?.clearCache) NP.Modules.studentHub.clearCache();
     if (NP.Ecosystem?.clearCache) NP.Ecosystem.clearCache();
-    if (NP.TkbConduct?.clearCache) NP.TkbConduct.clearCache(); if (NP.ExamOps?.clearCache) NP.ExamOps.clearCache(); if (NP.ConductAnalytics?.clearCache) NP.ConductAnalytics.clearCache();
+    if (NP.TkbConduct?.clearCache) NP.TkbConduct.clearCache(); if (NP.ExamOps?.clearCache) NP.ExamOps.clearCache(); if (NP.ConductAnalytics?.clearCache) NP.ConductAnalytics.clearCache(); if (NP.HomeworkVnedu?.clearCache) NP.HomeworkVnedu.clearCache();
     try {
       NP.openModal({
         title: 'Phiên làm việc đã hết hạn',
@@ -775,6 +778,8 @@
     else if (state.teacherTab === 'omr') NP.Modules.omr?.render ? NP.Modules.omr.render(main) : renderPending(main, 'camera', 'Chấm phiếu Camera OMR', 'Chưa tải được module-omr.js.');
     else if (state.teacherTab === 'essay') NP.Modules.essay?.render ? NP.Modules.essay.render(main) : renderPending(main, 'edit', 'Chấm Tự luận Ngữ văn (AI)', 'Chưa tải được module-essay.js.');
     else if (state.teacherTab === 'monitor') NP.Modules.monitor?.render ? NP.Modules.monitor.render(main) : renderPending(main, 'chart', 'Giám thị & Bảng điểm', 'Chưa tải được module-monitor.js.');
+    else if (state.teacherTab === 'homework') NP.HomeworkVnedu?.renderTeacherHomeworkConsole ? NP.HomeworkVnedu.renderTeacherHomeworkConsole(main) : renderPending(main, 'upload', 'Bài tập HS (Drive)', 'Đang tải module-homework-vnedu.js...');
+    else if (state.teacherTab === 'vnedu_grades') NP.HomeworkVnedu?.renderTeacherVneduGrades ? NP.HomeworkVnedu.renderTeacherVneduGrades(main) : renderPending(main, 'sheet', 'Điểm vnEdu & Thông tư 22', 'Đang tải module-homework-vnedu.js...');
     else if (state.teacherTab === 'feedback') NP.Ecosystem?.renderTeacherFeedbackInbox ? NP.Ecosystem.renderTeacherFeedbackInbox(main) : renderPending(main, 'bell', 'Phản hồi điểm HS', 'Đang tải module-pccm-ecosystem.js...');
     else if (state.teacherTab === 'schedule') NP.TkbConduct?.renderTeacherScheduleView ? NP.TkbConduct.renderTeacherScheduleView(main) : renderPending(main, 'calendar', 'Lịch giảng dạy', 'Đang tải module-timetable-conduct.js...');
     else if (state.teacherTab === 'teacher_info') NP.ExamOps?.renderTeacherInfoHub ? NP.ExamOps.renderTeacherInfoHub(main) : renderPending(main, 'user', 'Thông tin Giáo viên', 'Đang tải module-exam-ops.js...');
@@ -836,6 +841,8 @@
             <button class="nav-item ${state.teacherTab === 'omr' ? 'active' : ''}" data-tab="omr" title="Chấm phiếu Camera OMR">${NP.icon('camera')} <span class="nav-label">Chấm phiếu Camera</span></button>
             <button class="nav-item ${state.teacherTab === 'essay' ? 'active' : ''}" data-tab="essay" title="Chấm Tự luận Ngữ văn AI (Chấm Mở)">${NP.icon('edit')} <span class="nav-label">Chấm Tự luận Ngữ văn</span></button>
             <button class="nav-item ${state.teacherTab === 'monitor' ? 'active' : ''}" data-tab="monitor" title="Giám thị & Bảng điểm">${NP.icon('chart')} <span class="nav-label">Giám thị &amp; Bảng điểm</span></button>
+            <button class="nav-item ${state.teacherTab === 'homework' ? 'active' : ''}" data-tab="homework" title="Bài tập hàng ngày Học sinh nộp lên Google Drive">${NP.icon('upload')} <span class="nav-label">Bài tập HS (Drive)</span></button>
+            <button class="nav-item ${state.teacherTab === 'vnedu_grades' ? 'active' : ''}" data-tab="vnedu_grades" title="Nạp Bảng điểm Tổng hợp vnEdu &amp; Phân tích Thông tư 22">${NP.icon('sheet')} <span class="nav-label">Điểm vnEdu &amp; TT22</span></button>
             <button class="nav-item ${state.teacherTab === 'feedback' ? 'active' : ''}" data-tab="feedback" title="Hộp thư Phản hồi điểm từ Học sinh">${NP.icon('bell')} <span class="nav-label">Phản hồi điểm HS</span><span class="nav-badge alert" id="nav-stu-fb-badge" style="display:${(NP.Ecosystem?.state?.pendingFeedbackCount || 0) > 0 ? 'inline-flex' : 'none'};">${NP.Ecosystem?.state?.pendingFeedbackCount || 0}</span></button>
             <button class="nav-item ${state.teacherTab === 'schedule' ? 'active' : ''}" data-tab="schedule" title="Lịch giảng dạy cá nhân theo TKB 25 lớp">${NP.icon('calendar')} <span class="nav-label">Lịch giảng dạy</span></button>
             <div class="nav-section-label">Quản trị &amp; Hệ thống</div>

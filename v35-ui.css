@@ -3375,3 +3375,58 @@ body.v35-omr-fullscreen .v66-float-menu {
   border: 1.5px solid rgba(245, 158, 11, 0.45) !important;
   box-shadow: 0 6px 20px rgba(245, 158, 11, 0.10) !important;
 }
+
+
+/* =====================================================================
+   NGỌC PHÚ PHYSICS V7.3 PRO — BÀI TẬP GOOGLE DRIVE & BẢNG ĐIỂM vnEdu TT22
+   ===================================================================== */
+
+.v67-sw-tabs.v73-cols-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+.v67-sw-tabs.v73-cols-5 .v67-sw-tab {
+  font-size: 11.2px;
+  padding: 7px 2px;
+}
+
+.v73-hw-view-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+@media (min-width: 820px) {
+  .v73-hw-view-grid { grid-template-columns: minmax(0, 1.45fr) minmax(260px, 1fr); }
+}
+
+.v73-tt22-bar {
+  display: flex;
+  width: 100%;
+  height: 16px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--bg-main);
+  margin-bottom: 10px;
+}
+.v73-tt22-bar > div { height: 100%; transition: width 0.3s ease; }
+
+.v73-tt22-legend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (min-width: 680px) {
+  .v73-tt22-legend { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.v73-tt22-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: var(--bg-main);
+  border: 1px solid var(--border);
+}
+.v73-tt22-item strong { display: block; font-size: 12.8px; font-weight: 900; color: var(--text-main); line-height: 1.2; }
+.v73-tt22-item span   { display: block; font-size: 10.6px; color: var(--text-sub); margin-top: 1px; }
+.v73-tt22-dot { width: 12px; height: 12px; border-radius: 4px; flex-shrink: 0; }

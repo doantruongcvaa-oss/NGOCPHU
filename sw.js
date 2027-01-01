@@ -1,18 +1,19 @@
 // NGỌC PHÚ PHYSICS — v5.1 Pro: sw.js (Cache-First Siêu Tốc + Tự Báo Cập Nhật)
-const CACHE_NAME = 'np-physics-V72';
+const CACHE_NAME = 'np-physics-V73';
 const CORE_ASSETS = [
   './',
   './index.html',
   './styles.css?v=5.1',
-  './v35-ui.css?v=7.2',
+  './v35-ui.css?v=7.3',
   './logo.png?v=7.0',
   './manifest.webmanifest?v=5.1',
-  './app-core.js?v=7.2',
-  './v35-ui.js?v=7.2',
+  './app-core.js?v=7.3',
+  './v35-ui.js?v=7.3',
   './module-pccm-ecosystem.js?v=7.2',
   './module-timetable-conduct.js?v=7.1',
   './module-exam-ops.js?v=7.2',
   './module-conduct-analytics.js?v=7.2',
+  './module-homework-vnedu.js?v=7.3',
   './roster-hybrid.js?v=5.1',
   './docx-parser.js?v=5.1',
   './module-exams.js?v=5.3',
@@ -24,7 +25,7 @@ const CORE_ASSETS = [
   './omr-cam-export.js?v=6.4',
   './module-omr.js?v=6.8',
   './module-gradebook.js?v=5.5',
-  './module-student-hub.js?v=7.0',
+  './module-student-hub.js?v=7.3',
   './module-drive-vault.js?v=5.5.1',
   './essay-engine.js?v=6.4',
   './module-essay.js?v=6.4',
