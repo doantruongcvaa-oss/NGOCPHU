@@ -1,6 +1,6 @@
 {
-  "version": "V7.9",
-  "build": 790,
+  "version": "V8.0",
+  "build": 800,
   "released_at": "2027-01-01",
-  "notes": "V7.9 Pro — Hoàn tất Trọn bộ Lộ trình 5 Chặng (V7.5–V7.9): (1) Trung tâm Xuất / Nhập Dữ liệu Toàn diện phân quyền nghiêm ngặt (Admin xuất/nhập toàn bộ GV, HS, CCCD, Bảng điểm, Thi đua theo Tuần/Kì/Năm & Sao lưu chuyển giao JSON; Giáo viên xuất dữ liệu lớp mình dạy/chủ nhiệm; Học sinh xuất Phiếu Tổng hợp Học tập & Thi đua của riêng mình); (2) Kiến trúc Thương mại Đa trường White-Label (school_tenants), Cấp & Xác thực License Key 3 gói (Teacher Pro · Youth Union · School Enterprise), Link White-Label (?school=MA_TRUONG), Trình Khởi tạo trường đối tác 15 phút & Chế độ Demo Sandbox (DEMO_PRO) cô lập hoàn toàn dữ liệu thật"
+  "notes": "V8.0 Pro — Tổng kiểm toán & Nâng cấp toàn diện: (1) Sửa dứt điểm lỗi SQL classes.name, lỗi import GV, lỗi cuộn Sidebar + cảm ứng mở Menu từ 2 cạnh Trái/Phải, lỗi Đầu mã Bộ GD nền tối trên 6 chủ đề, nút Xem chi tiết TKB & hủy trọn cặp Đổi tiết/Dạy trả xóa sạch Banner cam; (2) Thuật toán Tìm kiếm 6 Tầng chuẩn Google (gõ 'phú' -> Đặng Ngọc Phú #1), nhấp thẳng vào HS/GV mở Hồ sơ 360° kèm Chuyển lớp & HS tự cập nhật Môn thi TN; (3) Bộ Gợi ý Tiếng Việt & Multi-Select Checkbox cho Giao bài tập (kèm 3 nút nộp bài di động + cầu nối 2 chiều Kiểm tra TT), Đăng ký GV nhiều môn & tự cập nhật hồ sơ trong Cài đặt; (4) Lớp Chủ nhiệm đồng bộ KPI đúng tuần chọn, Lịch khung 35 Tuần chuẩn vnEdu (Tuần 1: 07/09/2026–13/09/2026), khôi phục đủ BCS từ Tuần 10+ & Tuyên dương, Đồ thị SVG chữ lớn có Hover/Tap Popover + Icon SVG tăng/giảm + gắn sẵn link Cổng Thi đua Chi đoàn gốc; (5) Bộ Xuất & Chia sẻ Đa định dạng Dùng chung (PDF A4 · Word · Excel · Zalo · Web Share)"
 }

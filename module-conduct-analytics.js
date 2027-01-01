@@ -1,1074 +1,474 @@
 // =====================================================================
-// NGỌC PHÚ PHYSICS — V7.2 Pro: module-conduct-analytics.js
-// Thi đua 25 Chi đoàn Chuyên sâu, Chức danh Ban Cán Sự (Bí thư / Sao đỏ),
-// Đồ thị Khối lượng Công việc (Ngày/Tuần/HK/Năm), Đồ thị Thứ hạng Chi đoàn
-// & Không gian Quản trị Giáo viên Chủ nhiệm (GVCN)
+// NGỌC PHÚ PHYSICS — V8.0 Pro: module-conduct-analytics.js
+// 1. Không gian Lớp Chủ nhiệm & Thi đua 25 Chi đoàn (Đồng bộ 100% theo Tuần chọn)
+// 2. Lịch khung 35 Tuần năm học (Tuần 1 chuẩn vnEdu: 07/09/2026 – 13/09/2026)
+// 3. Đồ thị Xếp hạng Thi đua SVG Đa phương tiện: chữ to, Hover/Tap Popover,
+//    Icon SVG Tăng/Giảm hạng, chạm lọc chi tiết tuần + Nút SVG mở trang Thi đua gốc
+// 4. Khối lượng công việc Ban Cán Sự (từ Tuần 10+) & Danh sách Tuyên dương / Nhắc nhở
+// 5. Tích hợp NP.UniversalExporter (PDF A4 · Word · Excel · Zalo · Chia sẻ)
 // =====================================================================
 
 (function () {
   const NP = window.NP;
   if (!NP) return;
 
+  const DEFAULT_DOAN_PORTAL = 'https://script.google.com/macros/s/AKfycbyva-bKyTZne9bCjjFqT-T00N4spYTqDqEH5iaoF4eSOXVxoqWOa8iILPC-Zi76u4ZCxg/exec';
+  const DEFAULT_WEEK1_ISO = '2026-09-07';
+
   const CA = {
-    adminPeriod: 'latest',   // 'latest' | 'all' | 'hk1' | 'hk2' | 'year' | 'week:Tuần 14'
-    adminSubTab: 'standings', // 'sync' | 'standings' | 'officers' | 'appeals'
-    stuPeriod: 'all',        // 'all' | 'latest' | 'hk1' | 'hk2' | 'year' | 'week:...'
-    stuSubTab: 'logs',       // 'logs' | 'appeals'
-    stuWorkMode: 'week',     // 'day' | 'week' | 'semester' | 'year'
     gvcnClass: '',
-    gvcnPeriod: 'latest',
-    gvcnWorkMode: 'week',
-    gvcnStuFilter: 'all',    // 'all' | 'plus' | 'minus'
-    stuOfficerCache: null
+    selectedWeek: '',
+    bcsRange: 'week',
+    stuFilter: 'all',
+    activePointWeek: '',
+    studentOfficer: null,
+    lastHrData: null
   };
 
-  function normVi(s) {
-    return (NP.removeAccents ? NP.removeAccents(String(s || '')) : String(s || ''))
-      .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-  }
+  const C_SVG = {
+    up: `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="#10B981" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13l4.5-4.5 3 3L16 6"/><polyline points="11.5 6 16 6 16 10.5"/></svg>`,
+    down: `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="#EF4444" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7l4.5 4.5 3-3L16 14"/><polyline points="11.5 14 16 14 16 9.5"/></svg>`,
+    flat: `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="#F59E0B" stroke-width="2.4" stroke-linecap="round"><line x1="4" y1="10" x2="16" y2="10"/><circle cx="10" cy="10" r="2.2" fill="#F59E0B"/></svg>`,
+    trophy: `<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="#D97706" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8v5a4 4 0 0 1-8 0V3z"/><path d="M6 5H3.5a2 2 0 0 0 2 2.5"/><path d="M14 5h2.5a2 2 0 0 1-2 2.5"/><line x1="10" y1="12" x2="10" y2="16"/><line x1="7" y1="16" x2="13" y2="16"/></svg>`,
+    extLink: `<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4h5v5"/><line x1="9" y1="11" x2="16" y2="4"/><path d="M15 11v4a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 4 15V7a1.5 1.5 0 0 1 1.5-1.5H9"/></svg>`
+  };
 
-  function toTitleCase(s) {
-    if (NP.ExamOps?.toTitleCaseVi) return NP.ExamOps.toTitleCaseVi(s);
-    return String(s || '').trim();
-  }
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function fmtVn(n) { return (n === null || n === undefined || isNaN(Number(n))) ? '—' : String(Math.round(Number(n) * 10) / 10).replace('.', ','); }
+  function parseWeekNum(lbl) { const m = String(lbl || '').match(/(\d+)/); return m ? parseInt(m[1], 10) : 0; }
+  function toTitle(s) { return NP.ExamOps?.toTitleCaseVi ? NP.ExamOps.toTitleCaseVi(s) : String(s || '').trim(); }
 
-  function extractWeekNum(label) {
-    const m = String(label || '').match(/(\d{1,2})/);
-    return m ? parseInt(m[1], 10) : 0;
-  }
-
-  function parseScoreFromCell(raw) {
-    if (raw === null || raw === undefined) return null;
-    if (typeof raw === 'number' && !isNaN(raw)) return raw;
-    const s = String(raw).trim();
-    if (!s || /^[-–—]+$/.test(s)) return null;
-    // Hỗ trợ "205đ (H1)", "198,5 đ", "210.5"
-    const m = s.match(/(-?\d+(?:[.,]\d+)?)/);
-    if (!m) return null;
-    const v = parseFloat(m[1].replace(',', '.'));
-    return isNaN(v) ? null : v;
-  }
-
-  function parseRankFromCell(raw) {
-    if (raw === null || raw === undefined) return null;
-    const m = String(raw).match(/(?:h[ạa]ng|h|#)\s*(\d{1,2})/i) || String(raw).match(/^(\d{1,2})$/);
-    return m ? parseInt(m[1], 10) : null;
-  }
-
-  function r1(n) { return Math.round((Number(n) || 0) * 10) / 10; }
-  function fmtVn(n) { return (n === null || n === undefined || isNaN(Number(n))) ? '—' : String(r1(n)).replace('.', ','); }
-
-  // ===================================================================
-  // 1. ĐỘNG CƠ TÍNH THỨ HẠNG 25 CHI ĐOÀN THEO TỪNG TUẦN & BIẾN ĐỘNG ▲/▼
-  // ===================================================================
-  function computeWeeklyRankings(allStandings) {
-    const list = Array.isArray(allStandings) ? allStandings : [];
-    const weekSet = new Map(); // weekNum -> label
-
-    list.forEach((st) => {
-      const wj = st.weekly_json && typeof st.weekly_json === 'object' ? st.weekly_json : {};
-      Object.keys(wj).forEach((k) => {
-        const val = parseScoreFromCell(wj[k]);
-        if (val === null) return;
-        const num = extractWeekNum(k);
-        if (num > 0 && !weekSet.has(num)) weekSet.set(num, k);
-      });
-    });
-
-    const weeks = [...weekSet.entries()]
-      .sort((a, b) => a[0] - b[0])
-      .map(([num, label]) => ({ num, label }));
-
-    const latestWeek = weeks.length ? weeks[weeks.length - 1] : null;
-    const byWeek = {}; // weekLabel -> Map(class_code -> { score, rank, delta })
-
-    weeks.forEach((wk, wIdx) => {
-      const arr = [];
-      list.forEach((st) => {
-        const wj = st.weekly_json || {};
-        // Tìm key khớp đúng weekNum (tránh lệch "Tuần 1" vs "Tuần 01")
-        let rawVal = wj[wk.label];
-        if (rawVal === undefined) {
-          const hitKey = Object.keys(wj).find((k) => extractWeekNum(k) === wk.num);
-          if (hitKey) rawVal = wj[hitKey];
-        }
-        const sc = parseScoreFromCell(rawVal);
-        if (sc !== null) {
-          arr.push({ class_code: st.class_code, score: sc, explicitRank: parseRankFromCell(rawVal) });
-        }
-      });
-
-      // Xếp hạng giảm dần theo điểm (đồng điểm cùng hạng)
-      arr.sort((a, b) => b.score - a.score || a.class_code.localeCompare(b.class_code));
-      const m = new Map();
-      const prevMap = wIdx > 0 ? byWeek[weeks[wIdx - 1].label] : null;
-      let curRank = 0, lastSc = null;
-      arr.forEach((it, idx) => {
-        if (lastSc === null || Math.abs(it.score - lastSc) > 0.001) {
-          curRank = idx + 1;
-          lastSc = it.score;
-        }
-        const rank = it.explicitRank || curRank;
-        const prev = prevMap ? prevMap.get(it.class_code) : null;
-        // delta > 0 = TĂNG BẬC (VD H8 -> H5 = +3); delta < 0 = TỤT BẬC
-        const delta = (prev && prev.rank) ? (prev.rank - rank) : null;
-        m.set(it.class_code, { score: it.score, rank, delta, totalClasses: arr.length });
-      });
-      byWeek[wk.label] = m;
-    });
-
-    return { weeks, latestWeek, byWeek };
-  }
-
-  function filterLogsByPeriod(logs, period, latestWeekLabel) {
-    const arr = Array.isArray(logs) ? logs : [];
-    if (!period || period === 'all' || period === 'year') return arr;
-    if (period === 'latest') {
-      if (!latestWeekLabel) return arr;
-      const targetNum = extractWeekNum(latestWeekLabel);
-      return arr.filter((l) => extractWeekNum(l.week_label) === targetNum);
-    }
-    if (period === 'hk1') {
-      return arr.filter((l) => { const n = extractWeekNum(l.week_label); return n === 0 || (n >= 1 && n <= 18); });
-    }
-    if (period === 'hk2') {
-      return arr.filter((l) => { const n = extractWeekNum(l.week_label); return n >= 19; });
-    }
-    if (period.startsWith('week:')) {
-      const targetNum = extractWeekNum(period.slice(5));
-      return arr.filter((l) => extractWeekNum(l.week_label) === targetNum);
-    }
-    return arr;
-  }
-
-  function buildPeriodOptionsHtml(weeks, selected, includeAll = true) {
-    const latestLbl = weeks.length ? weeks[weeks.length - 1].label : '';
-    return `
-      ${latestLbl ? `<option value="latest" ${selected === 'latest' ? 'selected' : ''}>Tuần thực tế mới nhất (${NP.esc(latestLbl)})</option>` : ''}
-      ${includeAll ? `<option value="all" ${selected === 'all' ? 'selected' : ''}>Tất cả các tuần</option>` : ''}
-      <option value="hk1" ${selected === 'hk1' ? 'selected' : ''}>Học kì I (Tuần 1 – 18)</option>
-      <option value="hk2" ${selected === 'hk2' ? 'selected' : ''}>Học kì II (Tuần 19 – 35)</option>
-      <option value="year" ${selected === 'year' ? 'selected' : ''}>Tổng kết Cả năm học</option>
-      ${weeks.length ? `<optgroup label="Chọn từng tuần cụ thể">
-        ${[...weeks].reverse().map((w) => `<option value="week:${NP.esc(w.label)}" ${selected === `week:${w.label}` ? 'selected' : ''}>${NP.esc(w.label)}</option>`).join('')}
-      </optgroup>` : ''}`;
-  }
-
-  // ===================================================================
-  // 2. BIỂU ĐỒ SVG 1: XẾP HẠNG CHI ĐOÀN QUA CÁC TUẦN (ĐẢO TRỤC — HẠNG 1 Ở ĐỈNH!)
-  // ===================================================================
-  function buildClassRankTrajectorySvg(allStandings, classCode) {
-    const cls = String(classCode || '').toUpperCase().trim();
-    const eng = computeWeeklyRankings(allStandings);
-    const pts = [];
-    eng.weeks.forEach((wk) => {
-      const rec = eng.byWeek[wk.label]?.get(cls);
-      if (rec) pts.push({ week: wk.label, wNum: wk.num, rank: rec.rank, score: rec.score, delta: rec.delta, total: rec.totalClasses || 25 });
-    });
-
-    if (!pts.length) {
-      return `<div style="text-align:center; padding:18px; font-size:12.8px; color:var(--text-muted);">Chưa có dữ liệu từng tuần để vẽ đồ thị biến động thứ hạng Chi đoàn ${NP.esc(cls)}.</div>`;
-    }
-
-    const last = pts[pts.length - 1];
-    const prev = pts.length >= 2 ? pts[pts.length - 2] : null;
-    const diff = prev ? (prev.rank - last.rank) : 0;
-    const trendBadge = !prev
-      ? `<span class="badge badge-teal">Hạng ${last.rank}/${last.total} (${NP.esc(last.week)})</span>`
-      : (diff > 0
-        ? `<span class="badge badge-success">▲ Tăng ${diff} bậc (${prev.rank} → ${last.rank}) · Đang tiến bộ!</span>`
-        : (diff < 0
-          ? `<span class="badge badge-danger">▼ Giảm ${Math.abs(diff)} bậc (${prev.rank} → ${last.rank}) · Cần bứt tốc!</span>`
-          : `<span class="badge badge-teal">● Giữ vững Hạng ${last.rank} so với tuần trước</span>`));
-
-    // Lấy tối đa 14 tuần gần nhất cho gọn sắc nét trên điện thoại
-    const vis = pts.slice(-14);
-    const maxR = Math.max(25, ...vis.map((p) => p.total || 25));
-    const W = 560, H = 205, pL = 38, pR = 22, pT = 26, pB = 34;
-    const plotW = W - pL - pR, plotH = H - pT - pB, baseY = pT + plotH;
-    const n = vis.length;
-    const xAt = (i) => n === 1 ? (pL + plotW / 2) : (pL + (i / (n - 1)) * plotW);
-    // ĐẢO TRỤC: Hạng 1 ở đỉnh (pT), Hạng 25 ở đáy (baseY)!
-    const yAt = (rank) => pT + ((Math.max(1, Math.min(maxR, rank)) - 1) / Math.max(1, maxR - 1)) * plotH;
-
-    let grid = '';
-    [1, 5, 10, 15, 20, 25].forEach((rVal) => {
-      const y = yAt(rVal).toFixed(1);
-      grid += `<line x1="${pL}" y1="${y}" x2="${W - pR}" y2="${y}" stroke="${rVal <= 5 ? '#BAE6FD' : '#E2E8F0'}" stroke-dasharray="${rVal === 1 ? '' : '4,3'}" stroke-width="1"/>` +
-        `<text x="${pL - 6}" y="${(Number(y) + 3.5).toFixed(1)}" text-anchor="end" font-size="9.5" font-weight="700" fill="${rVal <= 5 ? '#0891B2' : '#64748B'}">H${rVal}</text>`;
-    });
-
-    const coords = vis.map((p, i) => ({ x: xAt(i), y: yAt(p.rank), p }));
-    let poly = '', area = '';
-    if (coords.length >= 2) {
-      const str = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
-      poly = `<polyline fill="none" stroke="#07A4B5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="${str}"/>`;
-      area = `<polygon fill="rgba(7,164,181,0.13)" points="${coords[0].x.toFixed(1)},${baseY.toFixed(1)} ${str} ${coords[coords.length - 1].x.toFixed(1)},${baseY.toFixed(1)}"/>`;
-    }
-
-    const nodes = coords.map((c) => {
-      const isTop = c.p.rank <= 5;
-      const stroke = isTop ? '#059669' : (c.p.rank >= 20 ? '#DC2626' : '#07A4B5');
-      return `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="5" fill="#FFFFFF" stroke="${stroke}" stroke-width="3"/>` +
-        `<text x="${c.x.toFixed(1)}" y="${Math.max(13, c.y - 9).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="900" fill="${stroke}">H${c.p.rank}</text>` +
-        `<text x="${c.x.toFixed(1)}" y="${H - 10}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#475569">T${c.p.wNum}</text>`;
-    }).join('');
-
-    return `
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
-        <span style="font-size:12px; color:var(--text-sub); font-weight:700;">Đường đi lên = Tăng hạng (Hạng 1 cao nhất)</span>
-        ${trendBadge}
-      </div>
-      <svg viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; display:block;">
-        ${grid}${area}${poly}${nodes}
-      </svg>`;
-  }
-
-  // ===================================================================
-  // 3. BIỂU ĐỒ SVG 2: KHỐI LƯỢNG CÔNG VIỆC BAN CÁN SỰ (NGÀY / TUẦN / HK / NĂM)
-  // ===================================================================
-  function aggregateWorkloadBuckets(events, mode) {
-    const arr = Array.isArray(events) ? events : [];
-    const map = new Map();
-    const inc = (key, label, sortKey) => {
-      if (!map.has(key)) map.set(key, { key, label, sortKey, count: 0, plus: 0, minus: 0 });
-      return map.get(key);
+  // Lịch khung 35 Tuần năm học (Tuần 1 chuẩn vnEdu: Thứ 2 07/09/2026 – Chủ nhật 13/09/2026!)
+  function getWeekDateRange(weekNum, week1Iso = DEFAULT_WEEK1_ISO) {
+    const wn = Number(weekNum) || 0;
+    if (wn <= 0) return { short: '', full: '', startIso: '', endIso: '' };
+    const parts = String(week1Iso || DEFAULT_WEEK1_ISO).slice(0, 10).split('-').map(Number);
+    const base = new Date(parts[0] || 2026, (parts[1] || 9) - 1, parts[2] || 7);
+    const mon = new Date(base.getFullYear(), base.getMonth(), base.getDate() + (wn - 1) * 7);
+    const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+    const sStr = `${pad2(mon.getDate())}/${pad2(mon.getMonth() + 1)}`;
+    const eStr = `${pad2(sun.getDate())}/${pad2(sun.getMonth() + 1)}`;
+    return {
+      short: `${sStr} – ${eStr}`,
+      full: `${sStr}/${mon.getFullYear()} – ${eStr}/${sun.getFullYear()}`,
+      startIso: `${mon.getFullYear()}-${pad2(mon.getMonth() + 1)}-${pad2(mon.getDate())}`,
+      endIso: `${sun.getFullYear()}-${pad2(sun.getMonth() + 1)}-${pad2(sun.getDate())}`
     };
-
-    if (mode === 'day') {
-      arr.forEach((e) => {
-        const raw = String(e.log_date || '').trim();
-        if (!raw) return;
-        const m = raw.match(/(\d{1,2})[./-](\d{1,2})(?:[./-](\d{4}))?/);
-        const lbl = m ? `${m[1].padStart(2, '0')}/${m[2].padStart(2, '0')}` : raw.slice(0, 5);
-        const sk = m ? `${m[3] || '2026'}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : raw;
-        const b = inc(sk, lbl, sk);
-        b.count++;
-        if (Number(e.points) > 0) b.plus++; else if (Number(e.points) < 0) b.minus++;
-      });
-      return [...map.values()].sort((a, b) => a.sortKey.localeCompare(b.sortKey)).slice(-12);
-    }
-
-    if (mode === 'week') {
-      arr.forEach((e) => {
-        const wNum = extractWeekNum(e.week_label);
-        if (!wNum) return;
-        const b = inc(wNum, `T${wNum}`, wNum);
-        b.count++;
-        if (Number(e.points) > 0) b.plus++; else if (Number(e.points) < 0) b.minus++;
-      });
-      return [...map.values()].sort((a, b) => a.sortKey - b.sortKey).slice(-14);
-    }
-
-    if (mode === 'semester') {
-      const b1 = inc('hk1', 'Học kì I', 1);
-      const b2 = inc('hk2', 'Học kì II', 2);
-      arr.forEach((e) => {
-        const wNum = extractWeekNum(e.week_label);
-        const tgt = (wNum >= 19) ? b2 : b1;
-        tgt.count++;
-        if (Number(e.points) > 0) tgt.plus++; else if (Number(e.points) < 0) tgt.minus++;
-      });
-      return [b1, b2];
-    }
-
-    // 'year' — Tổng hợp Cả năm học phân theo nhóm tác nghiệp
-    const bAll = inc('all', 'Tổng lượt', 1);
-    const bPlus = inc('plus', 'Điểm cộng', 2);
-    const bMinus = inc('minus', 'Điểm trừ', 3);
-    const bRec = inc('rec', 'Gỡ điểm', 4);
-    arr.forEach((e) => {
-      bAll.count++;
-      if (e.category === 'recover') bRec.count++;
-      else if (Number(e.points) > 0 || e.category === 'plus') bPlus.count++;
-      else bMinus.count++;
-    });
-    return [bAll, bPlus, bMinus, bRec];
   }
 
-  function buildWorkloadChartSvg(events, mode = 'week') {
-    const buckets = aggregateWorkloadBuckets(events, mode);
-    if (!buckets.length || buckets.every((b) => b.count === 0)) {
-      return `<div style="text-align:center; padding:18px; font-size:12.5px; color:var(--text-muted);">Chưa ghi nhận lượt cập nhật điểm thi đua nào trong khung thời gian này.</div>`;
-    }
-    const maxV = Math.max(4, ...buckets.map((b) => b.count));
-    const W = 540, H = 185, pL = 34, pR = 16, pT = 24, pB = 34;
-    const plotW = W - pL - pR, plotH = H - pT - pB, baseY = pT + plotH;
-    const step = plotW / buckets.length;
-    const barW = Math.min(44, step * 0.56);
+  function parseLogDateIso(raw) {
+    const s = String(raw || '').trim();
+    const mIso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (mIso) return `${mIso[1]}-${mIso[2]}-${mIso[3]}`;
+    const mVn = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/);
+    if (mVn) { const y = mVn[3].length === 2 ? `20${mVn[3]}` : mVn[3]; return `${y}-${pad2(mVn[2])}-${pad2(mVn[1])}`; }
+    return '';
+  }
+  function isPositiveLog(l) { const pts = Number(l.points) || 0, cat = String(l.category || '').toLowerCase(); return pts > 0 || cat === 'plus' || cat === 'recover'; }
+  function isNegativeLog(l) { const pts = Number(l.points) || 0, cat = String(l.category || '').toLowerCase(); return pts < 0 || cat === 'minus'; }
 
-    let grid = '';
-    [0, 0.5, 1].forEach((f) => {
-      const val = Math.round(maxV * f);
-      const y = (baseY - f * plotH).toFixed(1);
-      grid += `<line x1="${pL}" y1="${y}" x2="${W - pR}" y2="${y}" stroke="#E2E8F0" stroke-dasharray="${f === 0 ? '' : '4,3'}" stroke-width="1"/>` +
-        `<text x="${pL - 6}" y="${(Number(y) + 3.5).toFixed(1)}" text-anchor="end" font-size="9.5" font-weight="700" fill="#64748B">${val}</text>`;
+  function buildClassWeeklySeries(allStandings, classCode, classLogs, week1Iso) {
+    const cls = String(classCode || '').toUpperCase().trim();
+    const totalCls = Math.max(1, (allStandings || []).length);
+    const weekNumsSet = new Set();
+    (allStandings || []).forEach((st) => {
+      Object.keys(st.weekly_json || {}).forEach((k) => { const n = parseWeekNum(k); if (n > 0) weekNumsSet.add(n); });
     });
+    const sortedWeeks = [...weekNumsSet].sort((a, b) => a - b);
+    const series = [];
+    sortedWeeks.forEach((wn) => {
+      const scores = []; let myScore = null;
+      (allStandings || []).forEach((st) => {
+        let foundVal = null;
+        for (const [k, v] of Object.entries(st.weekly_json || {})) {
+          if (parseWeekNum(k) === wn) { const num = parseFloat(String(v).replace(',', '.')); if (!isNaN(num)) { foundVal = num; break; } }
+        }
+        if (foundVal !== null) {
+          scores.push({ cls: String(st.class_code || '').toUpperCase(), score: foundVal });
+          if (String(st.class_code || '').toUpperCase() === cls) myScore = foundVal;
+        }
+      });
+      if (myScore === null) return;
+      scores.sort((a, b) => b.score - a.score);
+      let rank = 1;
+      for (let i = 0; i < scores.length; i++) {
+        if (i > 0 && scores[i].score < scores[i - 1].score) rank = i + 1;
+        if (scores[i].cls === cls) break;
+      }
+      const wkLogs = (classLogs || []).filter((l) => parseWeekNum(l.week_label) === wn);
+      let plusPts = 0, minusPts = 0, plusCnt = 0, minusCnt = 0;
+      wkLogs.forEach((l) => {
+        const p = Number(l.points) || 0;
+        if (isPositiveLog(l)) { plusPts += Math.abs(p); plusCnt++; }
+        else if (isNegativeLog(l)) { minusPts += Math.abs(p); minusCnt++; }
+      });
+      const prev = series.length ? series[series.length - 1] : null;
+      const rng = getWeekDateRange(wn, week1Iso);
+      series.push({
+        weekNum: wn, weekLabel: `Tuần ${wn}`, shortLabel: `T${wn}`,
+        dateShort: rng.short, dateFull: rng.full, score: myScore, rank, totalCls: scores.length || totalCls,
+        deltaRank: prev ? (prev.rank - rank) : 0,
+        plusPts: Math.round(plusPts * 10) / 10, minusPts: Math.round(minusPts * 10) / 10,
+        plusCnt, minusCnt, logsCount: wkLogs.length
+      });
+    });
+    return series;
+  }
 
-    const bars = buckets.map((b, i) => {
-      const cx = pL + step * i + step / 2;
-      const h = Math.max(b.count > 0 ? 4 : 0, (b.count / maxV) * plotH);
-      const y = baseY - h;
-      const fill = (mode === 'year' && b.key === 'plus') ? '#10B981' : ((mode === 'year' && b.key === 'minus') ? '#F59E0B' : '#07A4B5');
-      return `<rect x="${(cx - barW / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${h.toFixed(1)}" rx="6" fill="${fill}" opacity="0.90"/>` +
-        `<text x="${cx.toFixed(1)}" y="${Math.max(13, y - 6).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="900" fill="#0F4C5C">${b.count}</text>` +
-        `<text x="${cx.toFixed(1)}" y="${H - 10}" text-anchor="middle" font-size="9.8" font-weight="700" fill="#475569">${NP.esc(b.label)}</text>`;
+  function buildInteractiveRankChartHtml(series, selectedWeekLabel) {
+    if (!series.length) return `<div style="text-align:center; padding:18px; font-size:13px; color:var(--text-muted);">Chưa có dữ liệu điểm tuần để vẽ đồ thị thứ hạng.</div>`;
+    const W = 680, H = 265, pL = 52, pR = 28, pT = 36, pB = 46;
+    const plotW = W - pL - pR, plotH = H - pT - pB;
+    const maxRank = Math.max(25, ...series.map((s) => s.totalCls || 25));
+    const xAt = (idx) => series.length === 1 ? (pL + plotW / 2) : (pL + (idx / (series.length - 1)) * plotW);
+    const yAt = (rk) => pT + ((Math.max(1, Math.min(maxRank, rk)) - 1) / Math.max(1, maxRank - 1)) * plotH;
+
+    const pts = series.map((s, idx) => Object.assign({}, s, { x: xAt(idx), y: yAt(s.rank) }));
+    const linePath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+    const areaPath = `${linePath} L ${pts[pts.length - 1].x.toFixed(1)} ${(pT + plotH).toFixed(1)} L ${pts[0].x.toFixed(1)} ${(pT + plotH).toFixed(1)} Z`;
+
+    const gridLines = [1, 5, 10, 15, 20, maxRank].map((rk) => {
+      const y = yAt(rk);
+      return `<line x1="${pL}" y1="${y.toFixed(1)}" x2="${W - pR}" y2="${y.toFixed(1)}" stroke="#CBD5E1" stroke-dasharray="4 4" stroke-width="1"/>
+        <text x="${pL - 9}" y="${(y + 4.5).toFixed(1)}" text-anchor="end" font-size="12.5" font-weight="800" fill="#475569">H${rk}</text>`;
     }).join('');
 
-    return `<svg viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; display:block;">${grid}${bars}</svg>`;
-  }
+    const activeWk = CA.activePointWeek || (selectedWeekLabel !== 'ALL' ? selectedWeekLabel : series[series.length - 1].weekLabel);
+    const activePt = pts.find((p) => p.weekLabel === activeWk) || pts[pts.length - 1];
 
-  // ===================================================================
-  // 4. LỜI KHUYÊN & ĐỘNG VIÊN TÍCH CỰC CÁ NHÂN HÓA CHO HỌC SINH
-  // ===================================================================
-  function buildPositiveAdviceHtml(filteredLogs, officerObj, rankDelta) {
-    const plusCnt = filteredLogs.filter((l) => Number(l.points) > 0).length;
-    const minusCnt = filteredLogs.filter((l) => Number(l.points) < 0).length;
-    const plusPts = filteredLogs.filter((l) => Number(l.points) > 0).reduce((a, b) => a + Number(b.points), 0);
-    const minusPts = filteredLogs.filter((l) => Number(l.points) < 0).reduce((a, b) => a + Number(b.points), 0);
+    const dots = pts.map((p) => {
+      const isAct = p.weekLabel === activePt.weekLabel;
+      const fillCol = p.deltaRank > 0 ? '#10B981' : (p.deltaRank < 0 ? '#EF4444' : '#07A4B5');
+      return `<g class="v80-svg-pt" data-ca-pt="${NP.esc(p.weekLabel)}" style="cursor:pointer;">
+        <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="19" fill="transparent"/>
+        ${isAct ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="12.5" fill="rgba(7,164,181,0.22)"/>` : ''}
+        <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${isAct ? '8.5' : '6.5'}" fill="#FFFFFF" stroke="${fillCol}" stroke-width="${isAct ? '4' : '3.2'}"/>
+        <text x="${p.x.toFixed(1)}" y="${(p.y - 13).toFixed(1)}" text-anchor="middle" font-size="13.5" font-weight="900" fill="${isAct ? '#0F172A' : fillCol}">H${p.rank}</text>
+        <text x="${p.x.toFixed(1)}" y="${(H - 16).toFixed(1)}" text-anchor="middle" font-size="13" font-weight="${isAct ? '900' : '800'}" fill="${isAct ? '#07A4B5' : '#334155'}">${p.shortLabel}</text>
+      </g>`;
+    }).join('');
 
-    let title = 'Lời động viên nề nếp & rèn luyện';
-    let msg = '';
-    if (minusCnt === 0 && plusCnt > 0) {
-      title = 'Gương sáng nề nếp & phong trào!';
-      msg = `Tuyệt vời! Em không có bất kỳ lỗi trừ điểm nào và còn đóng góp +${fmtVn(plusPts)} điểm cộng tích cực cho Chi đoàn. Hãy tiếp tục lan tỏa năng lượng gương mẫu này đến các bạn nhé!`;
-    } else if (minusCnt === 0) {
-      title = 'Phong độ rèn luyện rất ổn định!';
-      msg = 'Em đang giữ nề nếp cực kỳ tốt, không bị nhắc nhở lỗi nào. Em có thể tích cực tham gia thêm Hoa điểm 9–10 hoặc hoạt động phong trào Đoàn để ghi điểm cộng rực rỡ cho tập thể lớp nhé!';
-    } else if (plusPts >= Math.abs(minusPts)) {
-      title = 'Tinh thần sửa sai & đóng góp rất đáng khen!';
-      msg = `Dù có ${minusCnt} lượt nhắc nhở nhỏ (${fmtVn(minusPts)}đ), nhưng em đã nỗ lực bù đắp bằng +${fmtVn(plusPts)} điểm cộng. Chỉ cần chú ý thêm giờ giấc và nội quy là điểm rèn luyện sẽ hoàn hảo!`;
-    } else {
-      title = 'Mỗi ngày tiến bộ thêm một chút nhé!';
-      msg = `Trong giai đoạn đang chọn em có ${minusCnt} lượt nhắc nhở (${fmtVn(minusPts)}đ). Đừng lo lắng — em xem kỹ nội dung bên dưới để rút kinh nghiệm, đồng thời tích cực phát biểu, đạt điểm tốt và tham gia phong trào để gỡ điểm cho bản thân và Chi đoàn nhé!`;
-    }
-
-    if (officerObj && officerObj.role_title) {
-      msg += ` Cảm ơn ${officerObj.role_title} đã luôn trách nhiệm đồng hành cùng Ban Thi đua nhà trường!`;
-    } else if (rankDelta && rankDelta > 0) {
-      msg += ` Chi đoàn lớp em vừa tăng ${rankDelta} bậc — cả lớp cùng giữ đà đi lên nhé!`;
-    }
+    const deltaIco = activePt.deltaRank > 0 ? C_SVG.up : (activePt.deltaRank < 0 ? C_SVG.down : C_SVG.flat);
+    const deltaTxt = activePt.deltaRank > 0
+      ? `<span style="color:#059669;">Tăng +${activePt.deltaRank} hạng so với tuần trước</span>`
+      : (activePt.deltaRank < 0 ? `<span style="color:#DC2626;">Giảm ${Math.abs(activePt.deltaRank)} hạng so với tuần trước</span>` : `<span style="color:#D97706;">Giữ vững Hạng ${activePt.rank}</span>`);
 
     return `
-      <div class="v54-coach-card" style="margin-bottom:10px;">
-        <div class="v54-coach-ico">${NP.icon('award', 'ico-sm')}</div>
-        <div>
-          <div class="v54-coach-hdr"><strong>${NP.esc(title)}</strong></div>
-          <div class="v54-coach-body">${NP.esc(msg)}</div>
+      <div class="v80-chart-shell">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+          <div style="font-size:12.4px; font-weight:700; color:var(--text-sub);">Rê chuột hoặc chạm vào vòng tròn <strong>T8..T${series[series.length - 1].weekNum}</strong> để xem chi tiết &amp; lọc nhật ký cộng/trừ</div>
+          <button type="button" class="btn btn-soft btn-sm v80-doan-ext-btn" id="btn-ca-open-doan" title="Mở Cổng Thi đua Chi đoàn THPT Chu Văn An A (xem chi tiết đầy đủ)">
+            ${C_SVG.extLink} <span>Mở trang Thi đua gốc</span>
+          </button>
+        </div>
+
+        <div class="v80-chart-popover" id="v80-ca-popover">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+              ${C_SVG.trophy} <strong style="font-size:14.2px;">${NP.esc(activePt.weekLabel)}</strong>
+              ${activePt.dateShort ? `<span class="badge badge-gray" style="font-size:11px;">📅 ${NP.esc(activePt.dateShort)}</span>` : ''}
+              <span class="badge badge-teal" style="font-size:12px; font-weight:900;">Hạng ${activePt.rank}/${activePt.totalCls}</span>
+              <span class="badge badge-warm" style="font-size:12px; font-weight:900;">Điểm: ${fmtVn(activePt.score)}</span>
+            </div>
+            <div style="display:inline-flex; align-items:center; gap:5px; font-size:12.2px; font-weight:800;">${deltaIco} ${deltaTxt}</div>
+          </div>
+          <div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:6px; font-size:12.2px; font-weight:700;">
+            <span style="color:#059669;">▲ Tổng cộng: <strong>+${fmtVn(activePt.plusPts)}đ</strong> (${activePt.plusCnt} lượt)</span>
+            <span style="color:#DC2626;">▼ Tổng trừ: <strong>-${fmtVn(activePt.minusPts)}đ</strong> (${activePt.minusCnt} lượt)</span>
+            <span style="color:var(--text-muted);">Tổng ghi nhận tuần: <strong>${activePt.logsCount}</strong> lượt</span>
+          </div>
+        </div>
+
+        <div style="width:100%; overflow-x:auto; margin-top:6px;">
+          <svg viewBox="0 0 ${W} ${H}" style="width:100%; min-width:460px; height:auto; display:block;">
+            <defs><linearGradient id="v80RankFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#07A4B5" stop-opacity="0.26"/><stop offset="100%" stop-color="#07A4B5" stop-opacity="0.02"/></linearGradient></defs>
+            ${gridLines}
+            <path d="${areaPath}" fill="url(#v80RankFill)"/>
+            <path d="${linePath}" fill="none" stroke="#07A4B5" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+            ${dots}
+          </svg>
         </div>
       </div>`;
   }
 
-  // ===================================================================
-  // 5. NÂNG CẤP ADMIN -> THI ĐUA ĐOÀN (4 TAB: ĐỒNG BỘ · 25 CHI ĐOÀN TUẦN/HK/NĂM · BAN CÁN SỰ · KHIẾU NẠI)
-  // ===================================================================
-  async function renderAdminConductPro(container, legacySyncCtx) {
-    container.innerHTML = `<div class="card"><div class="empty-state"><div class="spinner-ring" style="margin:0 auto 10px;"></div><p style="font-size:13px; color:var(--text-sub);">Đang tải Trung tâm Thi đua 25 Chi đoàn &amp; Ban cán sự...</p></div></div>`;
-    let data = null;
-    try {
-      data = await NP.rpc('rpc_admin_get_conduct_console', { p_token: NP.state.session.token }, 14000);
-    } catch (err) {
-      const ce = NP.classifyError ? NP.classifyError(err, 'Chưa kích hoạt SQL V7.2 Thi đua Đoàn') : { kind: 'other', title: 'Chưa tải được Thi đua Đoàn', detail: err.message };
-      container.innerHTML = `<div class="card"><div class="empty-state" style="padding:24px;">
-        <div class="empty-ico">${NP.icon('alert', 'ico-lg')}</div>
-        <h3>${NP.esc(ce.title)}</h3>
-        <p style="max-width:450px; margin:6px auto 12px;">${NP.esc(ce.detail)}</p>
-        ${ce.kind === 'session'
-          ? `<button type="button" class="btn btn-primary btn-sm" id="btn-ca-relogin">Đăng nhập lại</button>`
-          : `<button type="button" class="btn btn-soft btn-sm" id="btn-ca-retry">Thử lại</button>`}
-      </div></div>`;
-      const b1 = document.getElementById('btn-ca-retry'); if (b1) b1.onclick = () => renderAdminConductPro(container, legacySyncCtx);
-      const b2 = document.getElementById('btn-ca-relogin'); if (b2) b2.onclick = () => NP.logout?.();
-      return;
-    }
-
-    const standings = data.standings || [];
-    const officers = data.officers || [];
-    const appeals = data.appeals || [];
-    const pendApp = appeals.filter((a) => a.status === 'pending').length;
-    const unsyncedApp = appeals.filter((a) => !a.synced_to_doan).length;
-    const eng = computeWeeklyRankings(standings);
-    const sub = CA.adminSubTab || 'standings';
-
-    container.innerHTML = `
-      <div class="v66-kpi-row" style="margin-bottom:10px;">
-        <div class="v66-kpi-card">
-          <div class="v66-kpi-top"><span class="v66-kpi-ico teal">${NP.icon('award', 'ico-sm')}</span><strong class="v66-kpi-num">${standings.length}</strong></div>
-          <div class="v66-kpi-lbl">Chi đoàn (${eng.latestWeek ? NP.esc(eng.latestWeek.label) : 'Đồng bộ'})</div>
-        </div>
-        <div class="v66-kpi-card">
-          <div class="v66-kpi-top"><span class="v66-kpi-ico success">${NP.icon('fileText', 'ico-sm')}</span><strong class="v66-kpi-num">${(data.total_logs || 0).toLocaleString('vi-VN')}</strong></div>
-          <div class="v66-kpi-lbl">Lượt điểm cá nhân</div>
-        </div>
-        <div class="v66-kpi-card">
-          <div class="v66-kpi-top"><span class="v66-kpi-ico warm">${NP.icon('users', 'ico-sm')}</span><strong class="v66-kpi-num">${officers.length}</strong></div>
-          <div class="v66-kpi-lbl">Bí thư / Sao đỏ</div>
-        </div>
-      </div>
-
-      <div class="v67-sw-tabs v68-cols-4" style="margin-bottom:10px;">
-        <button type="button" class="v67-sw-tab ${sub === 'standings' ? 'active' : ''}" data-cap-tab="standings">25 Chi đoàn</button>
-        <button type="button" class="v67-sw-tab ${sub === 'officers' ? 'active' : ''}" data-cap-tab="officers">Ban cán sự (${officers.length})</button>
-        <button type="button" class="v67-sw-tab ${sub === 'sync' ? 'active' : ''}" data-cap-tab="sync">Cầu nối &amp; ĐB</button>
-        <button type="button" class="v67-sw-tab ${sub === 'appeals' ? 'active' : ''}" data-cap-tab="appeals">Khiếu nại (${pendApp})</button>
-      </div>
-      <div id="v72-cadm-body"></div>`;
-
-    container.querySelectorAll('[data-cap-tab]').forEach((b) => {
-      b.onclick = () => { CA.adminSubTab = b.dataset.capTab; renderAdminConductPro(container, legacySyncCtx); };
-    });
-
-    const body = document.getElementById('v72-cadm-body');
-    if (sub === 'standings') {
-      const per = CA.adminPeriod || (eng.latestWeek ? 'latest' : 'hk1');
-      // Dựng bảng xếp hạng đúng theo giai đoạn chọn!
-      const rows = standings.map((s) => {
-        let score = null, rank = null, delta = null, rating = '';
-        if (per === 'hk1') {
-          score = s.hk1_avg; rank = parseRankFromCell(s.hk1_rank); rating = s.hk1_rating || '';
-        } else if (per === 'hk2') {
-          score = s.hk2_avg; rank = parseRankFromCell(s.hk2_rank); rating = s.hk2_rating || '';
-        } else if (per === 'year' || per === 'all') {
-          score = s.year_avg ?? s.hk1_avg ?? s.current_score;
-          rank = parseRankFromCell(s.year_rank) || parseRankFromCell(s.hk1_rank);
-          rating = s.year_rating || s.hk1_rating || '';
-        } else {
-          const wkLbl = (per === 'latest') ? (eng.latestWeek?.label || '') : per.slice(5);
-          const rec = wkLbl ? eng.byWeek[wkLbl]?.get(s.class_code) : null;
-          if (rec) { score = rec.score; rank = rec.rank; delta = rec.delta; }
-          else { score = s.current_score; rank = parseRankFromCell(s.hk1_rank); }
-          rating = s.hk1_rating || s.year_rating || '';
-        }
-        return { class_code: s.class_code, gvcn: toTitleCase(s.homeroom_teacher || ''), score, rank, delta, rating, raw: s };
-      });
-      rows.sort((a, b) => ((a.rank || 999) - (b.rank || 999)) || ((Number(b.score) || 0) - (Number(a.score) || 0)) || a.class_code.localeCompare(b.class_code));
-
-      const periodLabel = per === 'latest' ? (eng.latestWeek ? eng.latestWeek.label : 'Mới nhất') : (per === 'hk1' ? 'Học kì I' : (per === 'hk2' ? 'Học kì II' : (per === 'year' ? 'Cả năm học' : (per === 'all' ? 'Tất cả các tuần' : per.slice(5)))));
-
-      body.innerHTML = `
-        <div class="card">
-          <div class="card-header" style="gap:8px; flex-wrap:wrap;">
-            <strong>Bảng Xếp Hạng 25 Chi đoàn · ${NP.esc(periodLabel)}</strong>
-            <select id="v72-adm-per" class="form-control" style="width:auto; min-width:190px; height:32px; font-size:12.2px; font-weight:800; padding:2px 8px;">
-              ${buildPeriodOptionsHtml(eng.weeks, per, true)}
-            </select>
-          </div>
-          <div class="card-body" style="padding:8px;">
-            ${!rows.length ? `<div class="empty-state" style="padding:24px;"><p style="font-size:13px; color:var(--text-muted);">Chưa có dữ liệu 25 Chi đoàn. Mở tab <strong>Cầu nối &amp; ĐB</strong> để đồng bộ.</p></div>` : `
-              <div class="table-wrap"><table class="data-table">
-                <thead><tr><th style="text-align:center;">Hạng</th><th>Chi đoàn</th><th>GVCN</th><th style="text-align:center;">Điểm</th><th style="text-align:center;">Biến động</th><th>Xếp loại</th></tr></thead>
-                <tbody>
-                  ${rows.map((r) => {
-                    const dHtml = (r.delta === null || r.delta === undefined) ? '<span style="color:var(--text-muted);">—</span>'
-                      : (r.delta > 0 ? `<span class="badge badge-success" style="font-size:10.5px;">▲ +${r.delta}</span>`
-                      : (r.delta < 0 ? `<span class="badge badge-danger" style="font-size:10.5px;">▼ ${r.delta}</span>` : '<span class="badge badge-gray" style="font-size:10.5px;">● 0</span>'));
-                    return `<tr>
-                      <td style="text-align:center;"><strong class="badge ${r.rank && r.rank <= 3 ? 'badge-warm' : 'badge-teal'}">${r.rank ? `Hạng ${r.rank}` : '—'}</strong></td>
-                      <td><strong class="code-mono">${NP.esc(r.class_code)}</strong></td>
-                      <td>${NP.esc(r.gvcn || '—')}</td>
-                      <td style="text-align:center; font-weight:900; color:var(--primary-hover);">${fmtVn(r.score)}</td>
-                      <td style="text-align:center;">${dHtml}</td>
-                      <td><span class="badge badge-gray" style="font-size:10.5px;">${NP.esc(r.rating || 'Đạt chuẩn')}</span></td>
-                    </tr>`;
-                  }).join('')}
-                </tbody>
-              </table></div>`}
-          </div>
-        </div>`;
-
-      document.getElementById('v72-adm-per').onchange = (e) => { CA.adminPeriod = e.target.value; renderAdminConductPro(container, legacySyncCtx); };
-    } else if (sub === 'officers') {
-      body.innerHTML = `
-        <div class="card" style="margin-bottom:12px;">
-          <div class="card-header"><strong>Gán nhanh Chức danh Ban Cán Sự (Bí thư · Sao đỏ · Lớp trưởng)</strong></div>
-          <div class="card-body">
-            <div class="form-grid-3">
-              <div class="form-group"><label class="form-label">Mã vnEdu hoặc Họ tên HS *</label><input id="of-id" class="form-control" placeholder="VD: 2404487713 hoặc Lê Nguyên Tấn Dũng" /></div>
-              <div class="form-group"><label class="form-label">Lớp</label><input id="of-cls" class="form-control code-mono" placeholder="VD: 12B1" /></div>
-              <div class="form-group"><label class="form-label">Chức danh *</label>
-                <select id="of-role" class="form-control">
-                  <option value="Bí thư Chi đoàn">Bí thư Chi đoàn</option>
-                  <option value="Phó Bí thư Chi đoàn">Phó Bí thư Chi đoàn</option>
-                  <option value="Sao đỏ">Sao đỏ</option>
-                  <option value="Lớp trưởng">Lớp trưởng</option>
-                  <option value="Cờ đỏ / Ban Thi đua">Cờ đỏ / Ban Thi đua</option>
-                </select>
-              </div>
-            </div>
-            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-              <input id="of-alias" class="form-control" style="flex:1; min-width:200px; height:34px; font-size:12.5px;" placeholder="Tên ghi nhận trong sheet CHI_TIET_DIEM (nếu khác họ tên đầy đủ)" />
-              <button type="button" class="btn btn-primary btn-sm" id="btn-of-add">${NP.icon('plus', 'ico-sm')} Gán chức danh</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-header"><strong>Danh sách Bí thư / Sao đỏ đang theo dõi khối lượng công việc (${officers.length})</strong></div>
-          <div class="card-body" style="padding:8px;">
-            ${!officers.length ? `<div class="empty-state" style="padding:20px;"><p style="font-size:13px; color:var(--text-muted);">Chưa có danh sách Ban cán sự. Hệ thống sẽ tự đọc từ Cầu nối V7.2 hoặc Admin gán nhanh ở khung trên.</p></div>` : `
-              <div class="table-wrap"><table class="data-table">
-                <thead><tr><th>Lớp</th><th>Họ và tên</th><th>Mã vnEdu</th><th>Chức danh</th><th style="text-align:right;">Xóa</th></tr></thead>
-                <tbody>
-                  ${officers.map((o) => `<tr>
-                    <td class="code-mono"><strong>${NP.esc(o.class_code || '—')}</strong></td>
-                    <td><strong>${NP.esc(o.student_name || '—')}</strong>${o.recorder_alias ? `<div style="font-size:11px; color:var(--text-muted);">Bí danh ghi nhận: ${NP.esc(o.recorder_alias)}</div>` : ''}</td>
-                    <td class="code-mono">${NP.esc(o.student_vnedu)}</td>
-                    <td><span class="badge badge-warm">★ ${NP.esc(o.role_title)}</span></td>
-                    <td style="text-align:right;"><button type="button" class="btn-icon danger" data-del-of="${NP.esc(o.student_vnedu)}">${NP.icon('trash', 'ico-sm')}</button></td>
-                  </tr>`).join('')}
-                </tbody>
-              </table></div>`}
-          </div>
-        </div>`;
-
-      document.getElementById('btn-of-add').onclick = async () => {
-        const raw = document.getElementById('of-id').value.trim();
-        const isNum = /^\d{6,}$/.test(raw.replace(/\s+/g, ''));
-        if (!raw) return NP.toast('Nhập Mã vnEdu hoặc Họ tên học sinh.', 'warn');
-        try {
-          const r = await NP.rpc('rpc_admin_save_conduct_officer', {
-            p_token: NP.state.session.token,
-            p_payload: {
-              student_vnedu: isNum ? raw : '',
-              student_name: isNum ? '' : raw,
-              class_code: document.getElementById('of-cls').value.trim().toUpperCase(),
-              role_title: document.getElementById('of-role').value,
-              recorder_alias: document.getElementById('of-alias').value.trim()
-            }
-          });
-          NP.toast(r.message || 'Đã gán chức danh!', 'success');
-          renderAdminConductPro(container, legacySyncCtx);
-        } catch (err) { NP.toast(err.message, 'error'); }
-      };
-
-      body.querySelectorAll('[data-del-of]').forEach((b) => {
-        b.onclick = async () => {
-          if (!confirm('Gỡ chức danh Ban cán sự của học sinh này?')) return;
-          try {
-            await NP.rpc('rpc_admin_delete_conduct_officer', { p_token: NP.state.session.token, p_student_vnedu: b.dataset.delOf });
-            NP.toast('Đã gỡ chức danh.', 'success');
-            renderAdminConductPro(container, legacySyncCtx);
-          } catch (err) { NP.toast(err.message, 'error'); }
-        };
-      });
-    } else if (sub === 'sync') {
-      body.innerHTML = `
-        <div class="card">
-          <div class="card-header" style="gap:8px; flex-wrap:wrap;">
-            <div>
-              <strong>Cầu nối 2 chiều Apps Script Đoàn trường V7.2 ↔ NGỌC PHÚ PHYSICS</strong>
-              <div style="font-size:11.5px; color:var(--text-sub);">Lần đồng bộ gần nhất: <strong>${data.last_sync_at ? NP.fmtDateTime(data.last_sync_at) : 'Chưa đồng bộ'}</strong></div>
-            </div>
-            <button type="button" class="btn btn-primary btn-sm" id="btn-doan-sync-v72" ${data.has_bridge ? '' : 'disabled'}>${NP.icon('refresh', 'ico-sm')} Đồng bộ 2 chiều ngay${unsyncedApp ? ` (+đẩy ${unsyncedApp} KN)` : ''}</button>
-          </div>
-          <div class="card-body">
-            <div class="form-group">
-              <label class="form-label">Link Web App Cầu nối Đoàn trường (<code>V72_DoanTruong_Bridge_AppsScript.gs</code>)</label>
-              <input id="doan-br-url" class="form-control" value="${NP.esc(data.bridge_url || '')}" placeholder="https://script.google.com/macros/s/.../exec" />
-            </div>
-            <div class="form-group">
-              <label class="form-label">Khóa bí mật Cầu nối (<code>DOAN_BRIDGE_SECRET</code>)</label>
-              <input id="doan-br-sec" class="form-control code-mono" type="password" value="${NP.esc(data.bridge_secret || '')}" placeholder="Nhập đúng chuỗi DOAN_BRIDGE_SECRET" />
-            </div>
-            <button type="button" class="btn btn-soft btn-sm" id="btn-doan-save-v72">${NP.icon('save', 'ico-sm')} Lưu cấu hình Cầu nối</button>
-          </div>
-        </div>`;
-
-      document.getElementById('btn-doan-save-v72').onclick = async () => {
-        try {
-          const r = await NP.rpc('rpc_admin_save_doan_bridge', {
-            p_token: NP.state.session.token,
-            p_bridge_url: document.getElementById('doan-br-url').value.trim(),
-            p_bridge_secret: document.getElementById('doan-br-sec').value.trim()
-          });
-          NP.toast(r.message || 'Đã lưu cấu hình Cầu nối!', 'success');
-          renderAdminConductPro(container, legacySyncCtx);
-        } catch (err) { NP.toast(err.message, 'error'); }
-      };
-
-      document.getElementById('btn-doan-sync-v72').onclick = async () => {
-        const btn = document.getElementById('btn-doan-sync-v72');
-        btn.disabled = true; btn.innerHTML = `<span class="spinner-sm"></span> Đang đồng bộ 2 chiều V7.2...`;
-        try {
-          let pushed = 0;
-          for (const ap of appeals.filter((x) => !x.synced_to_doan)) {
-            const pResp = await fetch(data.bridge_url, {
-              method: 'POST', mode: 'cors', redirect: 'follow',
-              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-              body: JSON.stringify({
-                action: 'push_conduct_appeal', secret: data.bridge_secret,
-                appealCode: ap.appeal_code, classCode: ap.class_code, studentName: ap.student_name,
-                studentVnedu: ap.student_vnedu, weekLabel: ap.week_label, logSummary: ap.log_summary,
-                logDate: ap.log_date, reason: ap.reason, evidenceUrl: ap.evidence_url || ''
-              })
-            });
-            const pj = await pResp.json().catch(() => null);
-            if (pj && pj.ok) {
-              await NP.rpc('rpc_student_mark_appeal_synced', { p_token: NP.state.session.token, p_appeal_id: ap.id });
-              pushed++;
-            }
-          }
-          const resp = await fetch(data.bridge_url, {
-            method: 'POST', mode: 'cors', redirect: 'follow',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({ action: 'pull_conduct_snapshot', secret: data.bridge_secret })
-          });
-          const j = await resp.json();
-          if (!j || !j.ok) throw new Error(j?.error || 'Không đọc được dữ liệu từ Cầu nối Đoàn trường.');
-          const syncRes = await NP.rpc('rpc_admin_sync_conduct_data', {
-            p_token: NP.state.session.token,
-            p_standings: j.standings || [],
-            p_logs: j.logs || [],
-            p_appeals_status: j.appeals_status || [],
-            p_mode: 'merge',
-            p_officers: j.officers || [],
-            p_recorder_events: j.recorder_events || []
-          }, 28000);
-          NP.toast(`${syncRes.message}${pushed ? ` • Đã chuyển ${pushed} đơn KN sang Đoàn trường!` : ''}`, 'success');
-          renderAdminConductPro(container, legacySyncCtx);
-        } catch (err) {
-          NP.toast(err.message || 'Lỗi đồng bộ Cầu nối Đoàn trường.', 'error');
-          btn.disabled = false; btn.textContent = 'Đồng bộ 2 chiều ngay';
-        }
-      };
-    } else {
-      // Tab Khiếu nại (giữ nguyên đầy đủ tính năng duyệt & phản hồi!)
-      body.innerHTML = !appeals.length
-        ? `<div class="card"><div class="empty-state" style="padding:24px;"><p style="font-size:13px; color:var(--text-muted);">Chưa có đơn khiếu nại điểm thi đua nào từ học sinh.</p></div></div>`
-        : `<div style="display:flex; flex-direction:column; gap:10px;">
-            ${appeals.map((a, idx) => `
-              <div class="card"><div class="card-body" style="padding:12px 14px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:5px;">
-                  <div><span class="badge badge-teal code-mono">${NP.esc(a.appeal_code)}</span> <strong style="margin-left:4px;">${NP.esc(a.student_name)}</strong> (${NP.esc(a.class_code)})</div>
-                  <div style="display:flex; gap:5px;">
-                    <span class="badge ${a.synced_to_doan ? 'badge-success' : 'badge-gray'}" style="font-size:10px;">${a.synced_to_doan ? '✓ Đã sang Đoàn' : 'Chờ đồng bộ'}</span>
-                    <span class="badge ${a.status === 'approved' ? 'badge-success' : (a.status === 'rejected' ? 'badge-danger' : 'badge-warm')}">${a.status === 'approved' ? 'Đã duyệt' : (a.status === 'rejected' ? 'Từ chối' : 'Chờ duyệt')}</span>
-                  </div>
-                </div>
-                <div style="font-size:12px; color:var(--text-sub); margin-bottom:5px;">Lỗi: <strong>${NP.esc(a.log_summary)}</strong>${a.week_label ? ` · ${NP.esc(a.week_label)}` : ''}</div>
-                <div class="v68-fb-q" style="margin-bottom:6px;">“${NP.esc(a.reason)}”</div>
-                ${a.admin_reply ? `<div class="v68-fb-a" style="margin-bottom:6px;"><strong>Phản hồi Ban Thi đua:</strong> ${NP.esc(a.admin_reply)}</div>` : ''}
-                ${data.is_admin ? `<button type="button" class="btn btn-primary btn-sm" data-adm-ap-v72="${idx}">${NP.icon('edit', 'ico-sm')} Duyệt / Phản hồi</button>` : ''}
-              </div></div>`).join('')}
-          </div>`;
-      body.querySelectorAll('[data-adm-ap-v72]').forEach((b) => {
-        b.onclick = () => {
-          const ap = appeals[Number(b.dataset.admApV72)];
-          NP.openModal({
-            title: `Xử lý khiếu nại ${ap.appeal_code}`, icon: 'flag',
-            bodyHtml: `
-              <div class="v68-fb-q" style="margin-bottom:10px;"><strong>${NP.esc(ap.student_name)} (${NP.esc(ap.class_code)}):</strong><br/>“${NP.esc(ap.reason)}”</div>
-              <div class="form-group"><label class="form-label">Quyết định Ban Thi đua</label>
-                <select id="ap72-st" class="form-control"><option value="approved" ${ap.status === 'approved' ? 'selected' : ''}>Chấp nhận — Miễn trừ / Gỡ điểm</option><option value="rejected" ${ap.status === 'rejected' ? 'selected' : ''}>Từ chối khiếu nại</option><option value="pending" ${ap.status === 'pending' ? 'selected' : ''}>Đang xác minh thêm</option></select>
-              </div>
-              <div class="form-group"><label class="form-label">Phản hồi gửi học sinh</label><textarea id="ap72-txt" class="form-control" rows="3">${NP.esc(ap.admin_reply || '')}</textarea></div>`,
-            footerHtml: `<button type="button" class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Đóng</button><button type="button" class="btn btn-primary btn-sm" id="btn-ap72-save">Lưu kết quả</button>`
-          });
-          document.getElementById('btn-ap72-save').onclick = async () => {
-            try {
-              await NP.rpc('rpc_admin_reply_conduct_appeal', {
-                p_token: NP.state.session.token, p_appeal_id: ap.id,
-                p_status: document.getElementById('ap72-st').value, p_reply: document.getElementById('ap72-txt').value.trim()
-              });
-              NP.closeModal(); NP.toast('Đã cập nhật trạng thái khiếu nại!', 'success');
-              renderAdminConductPro(container, legacySyncCtx);
-            } catch (err) { NP.toast(err.message, 'error'); }
-          };
-        };
-      });
-    }
-  }
-
-  // ===================================================================
-  // 6. CỔNG HỌC SINH: THI ĐUA CHI ĐOÀN + ĐỒ THỊ HẠNG TUẦN + CHỨC DANH & CÔNG VIỆC BÍ THƯ/SAO ĐỎ
-  // ===================================================================
-  async function renderStudentConductPro(container) {
-    container.innerHTML = `<div class="card"><div class="empty-state"><div class="spinner-ring" style="margin:0 auto 10px;"></div><p style="font-size:13px; color:var(--text-sub);">Đang tải điểm Thi đua, Đồ thị Chi đoàn &amp; Hồ sơ Ban cán sự...</p></div></div>`;
-    let data = null;
-    try {
-      data = await NP.rpc('rpc_get_student_conduct_hub', { p_token: NP.state.session.token }, 14000);
-      CA.stuOfficerCache = data.officer || null;
-    } catch (err) {
-      container.innerHTML = `<div class="card"><div class="empty-state">
-        <div class="empty-ico">${NP.icon('alert', 'ico-lg')}</div>
-        <h3>Chưa kết nối dữ liệu Thi đua Đoàn trường</h3>
-        <p style="max-width:420px; margin:6px auto 12px;">${NP.esc(err.message || 'Thử lại sau vài giây.')}</p>
-      </div></div>`;
-      return;
-    }
-
-    const st = data.class_standing;
-    const allSt = data.all_standings || [];
-    const cls = data.class_code || '';
-    const logsAll = data.my_logs || [];
-    const appeals = data.my_appeals || [];
-    const officer = data.officer || null;
-    const workload = data.officer_workload || [];
-    const eng = computeWeeklyRankings(allSt);
-    const latestRec = (eng.latestWeek && cls) ? eng.byWeek[eng.latestWeek.label]?.get(cls) : null;
-
-    const filteredLogs = filterLogsByPeriod(logsAll, CA.stuPeriod, eng.latestWeek?.label || '');
-    const plusSum = filteredLogs.filter((l) => Number(l.points) > 0).reduce((a, b) => a + Number(b.points), 0);
-    const minusSum = filteredLogs.filter((l) => Number(l.points) < 0).reduce((a, b) => a + Number(b.points), 0);
-    const sub = CA.stuSubTab || 'logs';
-
-    container.innerHTML = `
-      <div class="v67-sw-head" style="margin-bottom:10px;">
-        <div style="min-width:0;">
-          <div class="v67-sw-title" style="font-size:15.5px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-            <span>Thi đua &amp; Rèn luyện · Chi đoàn ${NP.esc(cls)}</span>
-            ${officer ? `<span class="badge badge-warm v72-officer-pill">★ ${NP.esc(officer.role_title)}</span>` : ''}
-          </div>
-          <div class="v67-sw-sub">Chỉ hiển thị nhật ký riêng của em &amp; thứ hạng Chi đoàn${data.last_sync_at ? ` · Cập nhật ${NP.fmtDateTime(data.last_sync_at)}` : ''}</div>
-        </div>
-        <button type="button" class="btn btn-primary btn-sm" id="btn-stu-new-ap72" style="white-space:nowrap;">${NP.icon('flag', 'ico-sm')} Khiếu nại</button>
-      </div>
-
-      <!-- Bộ lọc Tuần học thực tế / Tất cả tuần / HK1 / HK2 / Cả năm -->
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
-        <span style="font-size:12px; font-weight:800; color:var(--text-sub);">Giai đoạn thống kê:</span>
-        <select id="v72-stu-per" class="form-control" style="width:auto; min-width:190px; height:32px; font-size:12.2px; font-weight:800; padding:2px 8px;">
-          ${buildPeriodOptionsHtml(eng.weeks, CA.stuPeriod, true)}
-        </select>
-      </div>
-
-      ${st ? `
-        <div class="v69-cd-hero" style="margin-bottom:10px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
-            <div>
-              <span class="badge badge-teal">Chi đoàn ${NP.esc(st.class_code)}</span>
-              ${st.homeroom_teacher ? `<span style="font-size:12px; color:var(--text-sub); margin-left:6px;">GVCN: <strong>${NP.esc(toTitleCase(st.homeroom_teacher))}</strong></span>` : ''}
-            </div>
-            <span class="badge badge-success">${NP.esc(st.hk1_rating || st.year_rating || 'Đạt chuẩn nề nếp')}</span>
-          </div>
-          <div class="v66-kpi-row" style="margin:0;">
-            <div class="v66-kpi-card">
-              <div class="v66-kpi-top"><span class="v66-kpi-ico teal">${NP.icon('award', 'ico-sm')}</span><strong class="v66-kpi-num" style="font-size:15.5px;">${latestRec ? `H${latestRec.rank}/${latestRec.totalClasses}` : NP.esc(st.hk1_rank || '—')}</strong></div>
-              <div class="v66-kpi-lbl">${eng.latestWeek ? NP.esc(eng.latestWeek.label) : 'Thứ hạng'}</div>
-            </div>
-            <div class="v66-kpi-card">
-              <div class="v66-kpi-top"><span class="v66-kpi-ico success">${NP.icon('check', 'ico-sm')}</span><strong class="v66-kpi-num">${plusSum > 0 ? `+${fmtVn(plusSum)}` : '0'}</strong></div>
-              <div class="v66-kpi-lbl">Điểm cộng của em</div>
-            </div>
-            <div class="v66-kpi-card">
-              <div class="v66-kpi-top"><span class="v66-kpi-ico warm">${NP.icon('alert', 'ico-sm')}</span><strong class="v66-kpi-num">${fmtVn(minusSum)}</strong></div>
-              <div class="v66-kpi-lbl">Điểm trừ của em</div>
-            </div>
-          </div>
-        </div>` : ''}
-
-      <!-- Lời khuyên & Động viên tích cực cá nhân hóa -->
-      ${buildPositiveAdviceHtml(filteredLogs, officer, latestRec?.delta)}
-
-      <!-- Đồ thị Biến động Thứ hạng Chi đoàn qua các tuần -->
-      <div class="card" style="margin-bottom:10px;">
-        <div class="card-header">
-          <strong>Biểu đồ Xếp hạng Chi đoàn ${NP.esc(cls)} qua các tuần</strong>
-          <span class="badge badge-teal">${eng.weeks.length} tuần</span>
-        </div>
-        <div class="card-body" style="padding:10px 12px;">
-          ${buildClassRankTrajectorySvg(allSt, cls)}
-        </div>
-      </div>
-
-      <!-- Khung Khối lượng Công việc riêng cho Bí thư / Sao đỏ / Lớp trưởng -->
-      ${officer ? `
-        <div class="card v72-officer-box" style="margin-bottom:10px;">
-          <div class="card-header" style="gap:8px; flex-wrap:wrap;">
-            <div>
-              <strong>★ Tiến độ Công tác Đoàn · ${NP.esc(officer.role_title)}</strong>
-              <div style="font-size:11.5px; color:var(--text-sub);">Tổng số lượt đã cập nhật điểm cộng/trừ thi đua: <strong style="color:var(--primary-hover); font-size:13px;">${workload.length} lượt</strong></div>
-            </div>
-            <div class="v67-layout-toggle">
-              ${[
-                { k: 'day', l: 'Ngày' }, { k: 'week', l: 'Tuần' }, { k: 'semester', l: 'Học kì' }, { k: 'year', l: 'Năm' }
-              ].map((m) => `<button type="button" class="v67-lt-btn ${CA.stuWorkMode === m.k ? 'active' : ''}" data-stu-wm="${m.k}">${m.l}</button>`).join('')}
-            </div>
-          </div>
-          <div class="card-body" style="padding:10px 12px;">
-            ${buildWorkloadChartSvg(workload, CA.stuWorkMode)}
-          </div>
-        </div>` : ''}
-
-      <div class="v67-sw-tabs" style="grid-template-columns:repeat(2, minmax(0,1fr)); margin-bottom:10px;">
-        <button type="button" class="v67-sw-tab ${sub === 'logs' ? 'active' : ''}" data-cstu72-tab="logs">Nhật ký của em (${filteredLogs.length})</button>
-        <button type="button" class="v67-sw-tab ${sub === 'appeals' ? 'active' : ''}" data-cstu72-tab="appeals">Đơn khiếu nại (${appeals.length})</button>
-      </div>
-
-      ${sub === 'logs' ? (
-        !filteredLogs.length ? `<div class="card"><div class="empty-state" style="padding:24px 12px;"><p style="font-size:13px; color:var(--text-muted);">Không có lượt cộng/trừ điểm nào trong khoảng thời gian đang chọn.</p></div></div>` : `
-          <div style="display:flex; flex-direction:column; gap:8px;">
-            ${filteredLogs.map((l, idx) => {
-              const isMinus = l.category === 'minus' || Number(l.points) < 0;
-              const isRec = l.category === 'recover';
-              const badgeCls = isRec ? 'badge-teal' : (isMinus ? 'badge-danger' : 'badge-success');
-              const ptsStr = Number(l.points) > 0 ? `+${l.points}đ` : `${l.points}đ`;
-              return `<div class="v68-fb-card">
-                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
-                  <div style="flex:1; min-width:0;">
-                    <div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center; margin-bottom:4px;">
-                      <span class="badge ${badgeCls}">${ptsStr}</span>
-                      ${l.rule_code ? `<span class="badge badge-gray code-mono" style="font-size:10px;">${NP.esc(l.rule_code)}</span>` : ''}
-                      ${l.week_label ? `<span style="font-size:11.2px; color:var(--text-muted);">${NP.esc(l.week_label)}</span>` : ''}
-                      ${l.log_date ? `<span style="font-size:11.2px; color:var(--text-muted);">· ${NP.esc(l.log_date)}</span>` : ''}
-                    </div>
-                    <div style="font-size:13.2px; font-weight:700; color:var(--text-main);">${NP.esc(l.description)}</div>
-                    ${l.recorder ? `<div style="font-size:11.2px; color:var(--text-muted); margin-top:2px;">Ghi nhận: ${NP.esc(l.recorder)}</div>` : ''}
-                  </div>
-                  ${isMinus ? `<button type="button" class="btn btn-outline btn-sm" data-stu-ap72-log="${idx}" style="font-size:11.5px; padding:4px 9px; white-space:nowrap;">${NP.icon('flag', 'ico-sm')} Khiếu nại</button>` : ''}
-                </div>
-              </div>`;
-            }).join('')}
-          </div>`
-      ) : (
-        !appeals.length ? `<div class="card"><div class="empty-state" style="padding:24px 12px;"><p style="font-size:13px; color:var(--text-muted);">Em chưa gửi đơn khiếu nại điểm thi đua nào.</p></div></div>` : `
-          <div style="display:flex; flex-direction:column; gap:8px;">
-            ${appeals.map((a) => `
-              <div class="v68-fb-card">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
-                  <strong class="code-mono" style="font-size:12.5px; color:var(--primary-hover);">${NP.esc(a.appeal_code)}</strong>
-                  <span class="badge ${a.status === 'approved' ? 'badge-success' : (a.status === 'rejected' ? 'badge-danger' : 'badge-warm')}">
-                    ${a.status === 'approved' ? '✓ Đã duyệt — Gỡ điểm' : (a.status === 'rejected' ? 'Từ chối' : 'Đang chờ Đoàn trường duyệt')}
-                  </span>
-                </div>
-                <div style="font-size:12.2px; color:var(--text-sub); margin-bottom:5px;"><strong>${NP.esc(a.log_summary)}</strong>${a.week_label ? ` · ${NP.esc(a.week_label)}` : ''}</div>
-                <div class="v68-fb-q">“${NP.esc(a.reason)}”</div>
-                ${a.admin_reply ? `<div class="v68-fb-a"><strong>Phản hồi Đoàn trường:</strong> ${NP.esc(a.admin_reply)}</div>` : ''}
-              </div>`).join('')}
-          </div>`
-      )}`;
-
-    document.getElementById('v72-stu-per').onchange = (e) => { CA.stuPeriod = e.target.value; renderStudentConductPro(container); };
-    document.getElementById('btn-stu-new-ap72').onclick = () => NP.TkbConduct?.openStudentAppealModal?.({}, () => renderStudentConductPro(container));
-    container.querySelectorAll('[data-cstu72-tab]').forEach((b) => { b.onclick = () => { CA.stuSubTab = b.dataset.cstu72Tab; renderStudentConductPro(container); }; });
-    container.querySelectorAll('[data-stu-wm]').forEach((b) => { b.onclick = () => { CA.stuWorkMode = b.dataset.stuWm; renderStudentConductPro(container); }; });
-    container.querySelectorAll('[data-stu-ap72-log]').forEach((b) => {
-      b.onclick = () => {
-        const l = filteredLogs[Number(b.dataset.stuAp72Log)];
-        if (!l) return;
-        NP.TkbConduct?.openStudentAppealModal?.({
-          week_label: l.week_label || '', log_date: l.log_date || '',
-          log_summary: `${l.rule_code ? `[${l.rule_code}] ` : ''}${l.description} (${l.points}đ)`, lockSummary: true
-        }, () => { CA.stuSubTab = 'appeals'; renderStudentConductPro(container); });
-      };
-    });
-  }
-
-  // ===================================================================
-  // 7. KHÔNG GIAN GIÁO VIÊN CHỦ NHIỆM (GVCN): ĐỒ THỊ LỚP & KHỐI LƯỢNG BAN CÁN SỰ
-  // ===================================================================
   async function renderHomeroomDashboard(container) {
-    container.innerHTML = `<div class="card"><div class="empty-state"><div class="spinner-ring" style="margin:0 auto 10px;"></div><p style="font-size:13px; color:var(--text-sub);">Đang tải Không gian Lớp Chủ Nhiệm...</p></div></div>`;
+    if (!container) return;
+    container.innerHTML = `<div class="card"><div class="empty-state"><div class="spinner-ring" style="margin:0 auto 10px;"></div><p style="font-size:13px; color:var(--text-sub);">Đang tải Dữ liệu Thi đua &amp; Ban Cán Sự Lớp Chủ nhiệm...</p></div></div>`;
+
     let data = null;
     try {
-      data = await NP.rpc('rpc_gvcn_get_homeroom_conduct', {
-        p_token: NP.state.session.token,
-        p_class_code: CA.gvcnClass || null
-      }, 14000);
+      data = await NP.rpc('rpc_v80_homeroom_conduct_dashboard', { p_token: NP.state.session.token, p_class_code: CA.gvcnClass || null }, 14000);
     } catch (err) {
-      const ce = NP.classifyError ? NP.classifyError(err, 'Chưa kích hoạt SQL V7.2 Không gian GVCN') : { kind: 'other', title: 'Chưa tải được Không gian GVCN', detail: err.message };
-      container.innerHTML = `<div class="card"><div class="empty-state" style="padding:26px 14px;">
-        <div class="empty-ico">${NP.icon('alert', 'ico-lg')}</div>
-        <h3>${NP.esc(ce.title)}</h3>
-        <p style="max-width:450px; margin:6px auto 12px;">${NP.esc(ce.detail)}</p>
-        <button type="button" class="btn btn-soft btn-sm" id="btn-gvcn-retry">Thử lại</button>
-      </div></div>`;
-      const b = document.getElementById('btn-gvcn-retry'); if (b) b.onclick = () => renderHomeroomDashboard(container);
+      const ce = NP.classifyError ? NP.classifyError(err, 'Chưa kích hoạt SQL V8.0 Lớp Chủ nhiệm') : { title: 'Lỗi tải Lớp Chủ nhiệm', detail: err.message };
+      container.innerHTML = `<div class="card"><div class="empty-state" style="padding:26px;"><h3>${NP.esc(ce.title)}</h3><p style="margin:6px auto 12px; max-width:460px;">${NP.esc(ce.detail)}</p><button type="button" class="btn btn-soft btn-sm" id="btn-hr-rt">Thử lại</button></div></div>`;
+      const b = document.getElementById('btn-hr-rt'); if (b) b.onclick = () => renderHomeroomDashboard(container);
       return;
     }
 
-    const avail = data.available_classes || [];
-    const cls = data.homeroom_class || '';
-    if (cls) CA.gvcnClass = cls;
-
+    CA.lastHrData = data;
+    const allowed = data.allowed_classes || [], cls = data.active_class || allowed[0] || '';
+    CA.gvcnClass = cls;
     if (!cls) {
-      container.innerHTML = `<div class="card"><div class="empty-state" style="padding:30px 14px;">
-        <div class="empty-ico">${NP.icon('award', 'ico-lg')}</div>
-        <h3>Tài khoản chưa được gắn Lớp Chủ nhiệm</h3>
-        <p style="max-width:440px; margin:6px auto;">Hệ thống tự động nhận diện GVCN từ <strong>Bảng Phân công Chuyên môn (PCCM)</strong> và <strong>Bảng 25 Chi đoàn Đoàn trường</strong>. Nếu thầy/cô có chủ nhiệm lớp, hãy nhờ Admin kiểm tra lại tên lớp chủ nhiệm trong PCCM.</p>
-      </div></div>`;
+      container.innerHTML = `<div class="card"><div class="empty-state" style="padding:30px;"><div class="empty-ico">${NP.icon('award', 'ico-lg')}</div><h3>Tài khoản hiện chưa gắn Lớp Chủ nhiệm</h3><p style="max-width:440px; margin:6px auto;">Khi Admin cập nhật cột GVCN trong PCCM hoặc Đồng bộ Thi đua 25 Chi đoàn, không gian lớp chủ nhiệm sẽ tự động mở khóa.</p></div></div>`;
       return;
     }
 
-    const st = data.class_standing || {};
-    const allSt = data.all_standings || [];
-    const eng = computeWeeklyRankings(allSt);
-    const latestRec = eng.latestWeek ? eng.byWeek[eng.latestWeek.label]?.get(cls) : null;
-    const logsAll = data.class_logs || [];
-    const officers = data.officers || [];
-    const recEvents = data.recorder_events || [];
-    const filteredLogs = filterLogsByPeriod(logsAll, CA.gvcnPeriod, eng.latestWeek?.label || '');
+    const allStandings = data.all_standings || [];
+    const mySt = allStandings.find((s) => String(s.class_code || '').toUpperCase() === cls) || {};
+    const classLogs = data.class_logs || [];
+    const week1Iso = data.week1_start_date || DEFAULT_WEEK1_ISO;
+    const doanUrl = data.doan_portal_url || DEFAULT_DOAN_PORTAL;
 
-    // Tổng hợp khối lượng công việc của từng thành viên Ban cán sự lớp mình!
-    const officerStats = officers.map((o) => {
-      const nName = normVi(o.student_name);
-      const nAlias = normVi(o.recorder_alias);
-      const myEvs = recEvents.filter((e) => {
-        const rn = normVi(e.recorder_norm || e.recorder_raw);
-        return (o.student_vnedu && e.recorder_vnedu === o.student_vnedu)
-          || (nName && rn.includes(nName))
-          || (nAlias && rn.includes(nAlias));
-      });
-      const wkEvs = eng.latestWeek ? myEvs.filter((e) => extractWeekNum(e.week_label) === eng.latestWeek.num) : [];
-      return Object.assign({}, o, { totalCount: myEvs.length, weekCount: wkEvs.length, events: myEvs });
+    const series = buildClassWeeklySeries(allStandings, cls, classLogs, week1Iso);
+    const weekOptions = series.map((s) => s.weekLabel);
+    classLogs.forEach((l) => { const wn = parseWeekNum(l.week_label); if (wn > 0 && !weekOptions.includes(`Tuần ${wn}`)) weekOptions.push(`Tuần ${wn}`); });
+    weekOptions.sort((a, b) => parseWeekNum(b) - parseWeekNum(a));
+
+    if (!CA.selectedWeek || (CA.selectedWeek !== 'ALL' && !weekOptions.includes(CA.selectedWeek))) CA.selectedWeek = weekOptions[0] || 'ALL';
+    const selWn = CA.selectedWeek === 'ALL' ? 0 : parseWeekNum(CA.selectedWeek);
+    const selPt = selWn > 0 ? series.find((s) => s.weekNum === selWn) : series[series.length - 1];
+    const selRange = selWn > 0 ? getWeekDateRange(selWn, week1Iso) : null;
+
+    const logsForSelectedWeek = selWn > 0 ? classLogs.filter((l) => parseWeekNum(l.week_label) === selWn) : classLogs;
+    const todayIso = new Date().toISOString().slice(0, 10);
+    let bcsLogs = classLogs;
+    if (CA.bcsRange === 'week' && selWn > 0) bcsLogs = logsForSelectedWeek;
+    else if (CA.bcsRange === 'day') bcsLogs = classLogs.filter((l) => parseLogDateIso(l.log_date) === todayIso);
+    else if (CA.bcsRange === 'semester') bcsLogs = classLogs.filter((l) => { const w = parseWeekNum(l.week_label); return selWn >= 19 ? w >= 19 : w <= 18; });
+
+    const bcsMap = new Map();
+    bcsLogs.forEach((l) => {
+      const rec = String(l.recorder || '').trim();
+      if (!rec) return;
+      if (!bcsMap.has(rec)) bcsMap.set(rec, { name: rec, total: 0, plus: 0, minus: 0 });
+      const it = bcsMap.get(rec); it.total++;
+      if (isPositiveLog(l)) it.plus++; else if (isNegativeLog(l)) it.minus++;
     });
+    const bcsList = [...bcsMap.values()].sort((a, b) => b.total - a.total);
+    const bcsMax = Math.max(1, ...bcsList.map((x) => x.total));
 
-    // Nếu chưa gán danh sách officers, vẫn tự thống kê theo tên người ghi nhận trên lớp mình!
-    const fallbackRecMap = new Map();
-    recEvents.forEach((e) => {
-      const nm = String(e.recorder_raw || '').trim();
-      if (!nm) return;
-      if (!fallbackRecMap.has(nm)) fallbackRecMap.set(nm, { student_name: nm, role_title: 'Cán bộ ghi nhận', totalCount: 0, weekCount: 0, events: [] });
-      const it = fallbackRecMap.get(nm);
-      it.totalCount++;
-      if (eng.latestWeek && extractWeekNum(e.week_label) === eng.latestWeek.num) it.weekCount++;
-      it.events.push(e);
-    });
-    const bcsList = officerStats.length ? officerStats : [...fallbackRecMap.values()].sort((a, b) => b.totalCount - a.totalCount).slice(0, 10);
-    const allBcsEvents = officerStats.length ? officerStats.flatMap((x) => x.events) : recEvents;
-
-    // Nhóm nhật ký nề nếp theo từng Học sinh lớp chủ nhiệm
+    const filteredLogs = logsForSelectedWeek.filter((l) => CA.stuFilter === 'praise' ? isPositiveLog(l) : (CA.stuFilter === 'remind' ? isNegativeLog(l) : true));
     const stuMap = new Map();
     filteredLogs.forEach((l) => {
-      const k = l.student_vnedu || l.student_name;
-      if (!stuMap.has(k)) stuMap.set(k, { vnedu: l.student_vnedu, name: l.student_name || l.student_vnedu, plus: 0, minus: 0, plusCnt: 0, minusCnt: 0, logs: [] });
-      const s = stuMap.get(k);
-      const pts = Number(l.points) || 0;
-      if (pts > 0) { s.plus += pts; s.plusCnt++; }
-      else if (pts < 0) { s.minus += pts; s.minusCnt++; }
-      s.logs.push(l);
+      const key = l.student_vnedu || l.student_name || 'unknown';
+      if (!stuMap.has(key)) stuMap.set(key, { vnedu: l.student_vnedu, name: l.student_name || l.student_vnedu, plus: 0, minus: 0, net: 0, items: [] });
+      const st = stuMap.get(key), pts = Number(l.points) || 0;
+      if (isPositiveLog(l)) st.plus += Math.abs(pts); else if (isNegativeLog(l)) st.minus += Math.abs(pts);
+      st.net += pts; st.items.push(l);
     });
-    let stuSummary = [...stuMap.values()].map((s) => Object.assign(s, { net: r1(s.plus + s.minus) }));
-    if (CA.gvcnStuFilter === 'plus') stuSummary = stuSummary.filter((s) => s.plus > 0).sort((a, b) => b.plus - a.plus);
-    else if (CA.gvcnStuFilter === 'minus') stuSummary = stuSummary.filter((s) => s.minus < 0).sort((a, b) => a.minus - b.minus);
-    else stuSummary.sort((a, b) => a.net - b.net);
+    const stuRows = [...stuMap.values()].sort((a, b) => (CA.stuFilter === 'praise' ? (b.plus - a.plus) : (a.net - b.net)) || a.name.localeCompare(b.name, 'vi'));
+    const praiseCount = logsForSelectedWeek.filter(isPositiveLog).length;
+    const remindCount = logsForSelectedWeek.filter(isNegativeLog).length;
+
+    const kpiRankTxt = selPt ? `H${selPt.rank}/${selPt.totalCls}` : (mySt.hk1_rank || '—');
+    const kpiRankSub = selWn > 0 ? `${CA.selectedWeek}${selRange?.short ? ` (${selRange.short})` : ''}` : `Mới nhất: ${selPt?.weekLabel || mySt.current_week || 'HK1'}`;
+    const kpiScoreVal = selWn > 0 && selPt ? fmtVn(selPt.score) : fmtVn(mySt.hk1_avg || selPt?.score);
+    const kpiScoreSub = selWn > 0 ? `Điểm ${CA.selectedWeek} (TB HK1: ${fmtVn(mySt.hk1_avg)})` : 'Điểm TB Học kì I';
 
     container.innerHTML = `
       <div class="page-header" style="margin-bottom:10px;">
         <div>
           <h1 class="page-title">Lớp Chủ nhiệm ${NP.esc(cls)} · Thi đua &amp; Ban Cán Sự</h1>
-          <p class="page-sub">GVCN: <strong>${NP.esc(toTitleCase(st.homeroom_teacher || NP.state?.session?.user?.full_name || ''))}</strong> · Xếp loại: <strong>${NP.esc(st.hk1_rating || st.year_rating || 'Đạt chuẩn')}</strong></p>
+          <p class="page-sub">GVCN: <strong>${NP.esc(toTitle(mySt.homeroom_teacher || ''))}</strong>${mySt.hk1_rating ? ` · Xếp loại: <strong>${NP.esc(mySt.hk1_rating)}</strong>` : ''}${selRange?.full ? ` · 📅 ${CA.selectedWeek}: <strong>${selRange.full}</strong>` : ''}</p>
         </div>
         <div class="toolbar-right" style="gap:6px; flex-wrap:wrap;">
-          ${avail.length > 1 ? `
-            <select id="v72-gvcn-cls" class="form-control" style="width:auto; min-width:110px; height:32px; font-size:12.5px; font-weight:800;">
-              ${avail.map((c) => `<option value="${NP.esc(c)}" ${c === cls ? 'selected' : ''}>Lớp ${NP.esc(c)}</option>`).join('')}
-            </select>` : ''}
-          <select id="v72-gvcn-per" class="form-control" style="width:auto; min-width:175px; height:32px; font-size:12.2px; font-weight:800;">
-            ${buildPeriodOptionsHtml(eng.weeks, CA.gvcnPeriod, true)}
+          ${allowed.length > 1 ? `<select id="ca-cls-sel" class="form-control" style="width:auto; min-width:105px; height:33px; font-size:13px; font-weight:800;">${allowed.map((c) => `<option value="${NP.esc(c)}" ${c === cls ? 'selected' : ''}>Lớp ${NP.esc(c)}</option>`).join('')}</select>` : ''}
+          <select id="ca-wk-sel" class="form-control" style="width:auto; min-width:175px; height:33px; font-size:12.8px; font-weight:800;">
+            <option value="ALL" ${CA.selectedWeek === 'ALL' ? 'selected' : ''}>Tất cả các tuần (${classLogs.length} lượt)</option>
+            ${weekOptions.map((w) => { const r = getWeekDateRange(parseWeekNum(w), week1Iso); return `<option value="${NP.esc(w)}" ${CA.selectedWeek === w ? 'selected' : ''}>${NP.esc(w)}${r.short ? ` (${r.short})` : ''}</option>`; }).join('')}
           </select>
         </div>
       </div>
 
+      <div class="v80-exp-strip" style="margin-bottom:10px;">
+        <button type="button" class="btn btn-soft btn-sm" id="btn-ca-pdf">${NP.icon('printer', 'ico-sm')} PDF A4</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btn-ca-doc">${NP.icon('fileText', 'ico-sm')} Word</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btn-ca-xls">${NP.icon('download', 'ico-sm')} Excel</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btn-ca-zalo">${NP.icon('copy', 'ico-sm')} Zalo lớp</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btn-ca-share">${NP.icon('share', 'ico-sm')} Chia sẻ</button>
+      </div>
+
       <div class="v66-kpi-row" style="margin-bottom:12px;">
-        <div class="v66-kpi-card">
-          <div class="v66-kpi-top"><span class="v66-kpi-ico teal">${NP.icon('award', 'ico-sm')}</span><strong class="v66-kpi-num" style="font-size:16px;">${latestRec ? `H${latestRec.rank}/${latestRec.totalClasses}` : NP.esc(st.hk1_rank || '—')}</strong></div>
-          <div class="v66-kpi-lbl">${eng.latestWeek ? NP.esc(eng.latestWeek.label) : 'Thứ hạng'}</div>
-        </div>
-        <div class="v66-kpi-card">
-          <div class="v66-kpi-top"><span class="v66-kpi-ico success">${NP.icon('chart', 'ico-sm')}</span><strong class="v66-kpi-num">${fmtVn(st.hk1_avg ?? st.current_score)}</strong></div>
-          <div class="v66-kpi-lbl">Điểm TB HK1</div>
-        </div>
-        <div class="v66-kpi-card">
-          <div class="v66-kpi-top"><span class="v66-kpi-ico warm">${NP.icon('users', 'ico-sm')}</span><strong class="v66-kpi-num">${allBcsEvents.length}</strong></div>
-          <div class="v66-kpi-lbl">Lượt BCS cập nhật</div>
-        </div>
+        <div class="v66-kpi-card"><div class="v66-kpi-top"><span class="v66-kpi-ico teal">${NP.icon('award', 'ico-sm')}</span><strong class="v66-kpi-num">${NP.esc(kpiRankTxt)}</strong></div><div class="v66-kpi-lbl">${NP.esc(kpiRankSub)}</div></div>
+        <div class="v66-kpi-card"><div class="v66-kpi-top"><span class="v66-kpi-ico success">${NP.icon('chart', 'ico-sm')}</span><strong class="v66-kpi-num">${kpiScoreVal}</strong></div><div class="v66-kpi-lbl">${NP.esc(kpiScoreSub)}</div></div>
+        <div class="v66-kpi-card"><div class="v66-kpi-top"><span class="v66-kpi-ico warm">${NP.icon('users', 'ico-sm')}</span><strong class="v66-kpi-num">${bcsLogs.length}</strong></div><div class="v66-kpi-lbl">Lượt BCS (${CA.bcsRange === 'week' ? (selWn > 0 ? CA.selectedWeek : 'Tất cả') : (CA.bcsRange === 'semester' ? 'Học kì' : (CA.bcsRange === 'year' ? 'Cả năm' : 'Hôm nay'))})</div></div>
       </div>
 
-      <!-- 1. Đồ thị Biến động Thứ hạng Lớp Chủ Nhiệm -->
       <div class="card" style="margin-bottom:12px;">
-        <div class="card-header">
-          <strong>Đồ thị Biến động Thứ hạng Lớp ${NP.esc(cls)} qua các tuần</strong>
-          <span class="badge badge-teal">${eng.weeks.length} tuần</span>
-        </div>
-        <div class="card-body" style="padding:10px 12px;">
-          ${buildClassRankTrajectorySvg(allSt, cls)}
-        </div>
+        <div class="card-header"><strong>Đồ thị Biến động Thứ hạng Chi đoàn ${NP.esc(cls)} qua các tuần</strong><span class="badge badge-warm">${series.length} tuần</span></div>
+        <div class="card-body" style="padding:10px 12px;">${buildInteractiveRankChartHtml(series, CA.selectedWeek)}</div>
       </div>
 
-      <!-- 2. Theo dõi Khối lượng Công việc Ban Cán Sự lớp chủ nhiệm -->
       <div class="card" style="margin-bottom:12px;">
         <div class="card-header" style="gap:8px; flex-wrap:wrap;">
           <strong>Khối lượng công việc Ban Cán Sự (Bí thư / Sao đỏ lớp ${NP.esc(cls)})</strong>
-          <div class="v67-layout-toggle">
-            ${[{ k: 'day', l: 'Ngày' }, { k: 'week', l: 'Tuần' }, { k: 'semester', l: 'Học kì' }, { k: 'year', l: 'Năm' }]
-              .map((m) => `<button type="button" class="v67-lt-btn ${CA.gvcnWorkMode === m.k ? 'active' : ''}" data-gvcn-wm="${m.k}">${m.l}</button>`).join('')}
+          <div style="display:flex; gap:5px; flex-wrap:wrap;">
+            ${[{ k: 'week', l: selWn > 0 ? CA.selectedWeek : 'Tuần' }, { k: 'semester', l: 'Học kì' }, { k: 'year', l: 'Cả năm' }, { k: 'day', l: 'Hôm nay' }]
+              .map((it) => `<button type="button" class="v75-spot-chip ${CA.bcsRange === it.k ? 'v76-chip-on' : ''}" data-ca-bcs="${it.k}">${NP.esc(it.l)}</button>`).join('')}
           </div>
         </div>
         <div class="card-body" style="padding:10px 12px;">
-          ${buildWorkloadChartSvg(allBcsEvents, CA.gvcnWorkMode)}
-          ${bcsList.length ? `
-            <div class="table-wrap" style="margin-top:10px;">
-              <table class="data-table">
-                <thead><tr><th>Cán bộ lớp / Người ghi nhận</th><th>Chức danh</th><th style="text-align:center;">Tuần gần nhất</th><th style="text-align:center;">Tổng lượt cả năm</th></tr></thead>
-                <tbody>
-                  ${bcsList.map((o) => `<tr>
-                    <td><strong>${NP.esc(o.student_name)}</strong></td>
-                    <td><span class="badge badge-warm" style="font-size:10.5px;">★ ${NP.esc(o.role_title)}</span></td>
-                    <td style="text-align:center; font-weight:800;">${o.weekCount} lượt</td>
-                    <td style="text-align:center; font-weight:900; color:var(--primary-hover);">${o.totalCount} lượt</td>
-                  </tr>`).join('')}
-                </tbody>
-              </table>
-            </div>` : ''}
+          ${!bcsList.length ? `<div style="text-align:center; padding:14px; font-size:12.8px; color:var(--text-muted);">Chưa có lượt Ban Cán Sự nào trong khung <strong>${CA.bcsRange === 'day' ? 'Hôm nay' : (CA.bcsRange === 'week' ? CA.selectedWeek : 'đang chọn')}</strong>.${CA.bcsRange !== 'year' && classLogs.some((l) => String(l.recorder || '').trim()) ? `<div style="margin-top:8px;"><button type="button" class="btn btn-soft btn-sm" id="btn-ca-bcs-all">Xem tổng hợp Cả năm (từ Tuần 10 đến nay) ›</button></div>` : ''}</div>` : `
+            <div style="display:flex; flex-direction:column; gap:8px;">
+              ${bcsList.map((b) => {
+                const pct = Math.max(8, Math.round((b.total / bcsMax) * 100));
+                return `<div style="padding:8px 10px; border-radius:10px; background:var(--bg-main); border:1px solid var(--border);">
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;"><strong style="font-size:13.2px;">★ ${NP.esc(b.name)}</strong><span style="font-size:12px; font-weight:800; color:var(--primary-hover);">${b.total} lượt <span style="color:#059669;">(+${b.plus})</span> <span style="color:#DC2626;">(-${b.minus})</span></span></div>
+                  <div style="height:9px; border-radius:999px; background:#E2E8F0; overflow:hidden;"><div style="width:${pct}%; height:100%; background:linear-gradient(90deg,#07A4B5,#10B981); border-radius:999px;"></div></div>
+                </div>`;
+              }).join('')}
+            </div>`}
         </div>
       </div>
 
-      <!-- 3. Tổng hợp Nề nếp Học sinh Lớp Chủ Nhiệm -->
       <div class="card">
         <div class="card-header" style="gap:8px; flex-wrap:wrap;">
-          <strong>Chi tiết Cộng / Trừ nề nếp Học sinh lớp ${NP.esc(cls)} (${stuSummary.length} em có ghi nhận)</strong>
-          <div class="v67-layout-toggle">
-            <button type="button" class="v67-lt-btn ${CA.gvcnStuFilter === 'all' ? 'active' : ''}" data-gvcn-sf="all">Tất cả</button>
-            <button type="button" class="v67-lt-btn ${CA.gvcnStuFilter === 'plus' ? 'active' : ''}" data-gvcn-sf="plus">Tuyên dương</button>
-            <button type="button" class="v67-lt-btn ${CA.gvcnStuFilter === 'minus' ? 'active' : ''}" data-gvcn-sf="minus">Cần nhắc nhở</button>
+          <strong>Chi tiết Cộng / Trừ Học sinh lớp ${NP.esc(cls)} — ${CA.selectedWeek === 'ALL' ? 'Cả năm' : CA.selectedWeek} (${stuRows.length} em)</strong>
+          <div style="display:flex; gap:5px; flex-wrap:wrap;">
+            <button type="button" class="v75-spot-chip ${CA.stuFilter === 'all' ? 'v76-chip-on' : ''}" data-ca-sf="all">Tất cả (${logsForSelectedWeek.length})</button>
+            <button type="button" class="v75-spot-chip ${CA.stuFilter === 'praise' ? 'v76-chip-on' : ''}" data-ca-sf="praise">🏆 Tuyên dương (${praiseCount})</button>
+            <button type="button" class="v75-spot-chip ${CA.stuFilter === 'remind' ? 'v76-chip-on' : ''}" data-ca-sf="remind">⚠ Cần nhắc nhở (${remindCount})</button>
           </div>
         </div>
         <div class="card-body" style="padding:8px;">
-          ${!stuSummary.length ? `<div class="empty-state" style="padding:22px;"><p style="font-size:13px; color:var(--text-muted);">Không có lượt ghi nhận nề nếp nào trong khoảng thời gian đang chọn.</p></div>` : `
+          ${!stuRows.length ? `<div style="text-align:center; padding:18px; font-size:13px; color:var(--text-muted);">Không có lượt ghi nhận nào trong nhóm lọc này (${CA.selectedWeek === 'ALL' ? 'Cả năm' : CA.selectedWeek}).</div>` : `
             <div class="table-wrap"><table class="data-table">
-              <thead><tr><th>Học sinh</th><th style="text-align:center;">Điểm cộng</th><th style="text-align:center;">Điểm trừ</th><th style="text-align:center;">Tổng</th><th>Ghi nhận gần nhất</th></tr></thead>
+              <thead><tr><th>Học sinh (Chạm xem 360°)</th><th style="text-align:center;">Cộng / Trừ</th><th>Nội dung chi tiết &amp; Người ghi</th></tr></thead>
               <tbody>
-                ${stuSummary.map((s) => `<tr>
-                  <td><strong>${NP.esc(s.name)}</strong><div class="code-mono" style="font-size:10.8px; color:var(--text-muted);">${NP.esc(s.vnedu || '')}</div></td>
-                  <td style="text-align:center; color:#059669; font-weight:800;">${s.plus > 0 ? `+${fmtVn(s.plus)} (${s.plusCnt})` : '—'}</td>
-                  <td style="text-align:center; color:#DC2626; font-weight:800;">${s.minus < 0 ? `${fmtVn(s.minus)} (${s.minusCnt})` : '—'}</td>
-                  <td style="text-align:center; font-weight:900; color:${s.net >= 0 ? '#059669' : '#DC2626'};">${s.net > 0 ? `+${fmtVn(s.net)}` : fmtVn(s.net)}</td>
-                  <td style="font-size:12px; color:var(--text-sub);">${NP.esc(s.logs[0]?.description || '')}${s.logs[0]?.week_label ? ` <span style="color:var(--text-muted);">(${NP.esc(s.logs[0].week_label)})</span>` : ''}</td>
+                ${stuRows.map((s) => `<tr data-ca-stu360="${NP.esc(s.vnedu)}" data-ca-stuname="${NP.esc(s.name)}" style="cursor:pointer;">
+                  <td><strong style="color:var(--primary-hover);">${NP.esc(s.name)}</strong>${s.vnedu ? `<div class="code-mono" style="font-size:10.5px; color:var(--text-muted);">${NP.esc(s.vnedu)}</div>` : ''}</td>
+                  <td style="text-align:center; white-space:nowrap;">${s.plus > 0 ? `<span class="badge badge-success" style="margin:1px;">+${fmtVn(s.plus)}</span>` : ''}${s.minus > 0 ? `<span class="badge badge-danger" style="margin:1px;">-${fmtVn(s.minus)}</span>` : ''}</td>
+                  <td style="font-size:12.2px;">${s.items.slice(0, 5).map((it) => `<div style="margin-bottom:3px;"><strong>${NP.esc(it.week_label || it.log_date || '')}:</strong> ${NP.esc(it.description || '')} <span style="color:${isPositiveLog(it) ? '#059669' : '#DC2626'}; font-weight:800;">(${Number(it.points) > 0 ? '+' : ''}${it.points})</span>${it.recorder ? ` <em style="color:var(--text-muted);">— ${NP.esc(it.recorder)}</em>` : ''}</div>`).join('')}</td>
                 </tr>`).join('')}
               </tbody>
             </table></div>`}
         </div>
       </div>`;
 
-    const cSel = document.getElementById('v72-gvcn-cls');
-    if (cSel) cSel.onchange = () => { CA.gvcnClass = cSel.value; renderHomeroomDashboard(container); };
-    document.getElementById('v72-gvcn-per').onchange = (e) => { CA.gvcnPeriod = e.target.value; renderHomeroomDashboard(container); };
-    container.querySelectorAll('[data-gvcn-wm]').forEach((b) => { b.onclick = () => { CA.gvcnWorkMode = b.dataset.gvcnWm; renderHomeroomDashboard(container); }; });
-    container.querySelectorAll('[data-gvcn-sf]').forEach((b) => { b.onclick = () => { CA.gvcnStuFilter = b.dataset.gvcnSf; renderHomeroomDashboard(container); }; });
+    const clsSel = document.getElementById('ca-cls-sel'); if (clsSel) clsSel.onchange = () => { CA.gvcnClass = clsSel.value; CA.activePointWeek = ''; renderHomeroomDashboard(container); };
+    const wkSel = document.getElementById('ca-wk-sel'); if (wkSel) wkSel.onchange = () => { CA.selectedWeek = wkSel.value; CA.activePointWeek = wkSel.value === 'ALL' ? '' : wkSel.value; renderHomeroomDashboard(container); };
+    container.querySelectorAll('[data-ca-bcs]').forEach((b) => { b.onclick = () => { CA.bcsRange = b.dataset.caBcs; renderHomeroomDashboard(container); }; });
+    const bBcsAll = document.getElementById('btn-ca-bcs-all'); if (bBcsAll) bBcsAll.onclick = () => { CA.bcsRange = 'year'; renderHomeroomDashboard(container); };
+    container.querySelectorAll('[data-ca-sf]').forEach((b) => { b.onclick = () => { CA.stuFilter = b.dataset.caSf; renderHomeroomDashboard(container); }; });
+
+    container.querySelectorAll('[data-ca-pt]').forEach((g) => {
+      g.addEventListener('mouseenter', () => {
+        const pt = series.find((x) => x.weekLabel === g.dataset.caPt), pop = document.getElementById('v80-ca-popover');
+        if (!pt || !pop) return;
+        const dIco = pt.deltaRank > 0 ? C_SVG.up : (pt.deltaRank < 0 ? C_SVG.down : C_SVG.flat);
+        const dTxt = pt.deltaRank > 0 ? `<span style="color:#059669;">Tăng +${pt.deltaRank} hạng so với tuần trước</span>` : (pt.deltaRank < 0 ? `<span style="color:#DC2626;">Giảm ${Math.abs(pt.deltaRank)} hạng so với tuần trước</span>` : `<span style="color:#D97706;">Giữ vững Hạng ${pt.rank}</span>`);
+        pop.innerHTML = `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;"><div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">${C_SVG.trophy} <strong style="font-size:14.2px;">${NP.esc(pt.weekLabel)}</strong>${pt.dateShort ? `<span class="badge badge-gray" style="font-size:11px;">📅 ${NP.esc(pt.dateShort)}</span>` : ''}<span class="badge badge-teal" style="font-size:12px; font-weight:900;">Hạng ${pt.rank}/${pt.totalCls}</span><span class="badge badge-warm" style="font-size:12px; font-weight:900;">Điểm: ${fmtVn(pt.score)}</span></div><div style="display:inline-flex; align-items:center; gap:5px; font-size:12.2px; font-weight:800;">${dIco} ${dTxt}</div></div><div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:6px; font-size:12.2px; font-weight:700;"><span style="color:#059669;">▲ Tổng cộng: <strong>+${fmtVn(pt.plusPts)}đ</strong> (${pt.plusCnt} lượt)</span><span style="color:#DC2626;">▼ Tổng trừ: <strong>-${fmtVn(pt.minusPts)}đ</strong> (${pt.minusCnt} lượt)</span><span style="color:var(--text-muted);">Chạm để lọc chi tiết ${NP.esc(pt.weekLabel)}</span></div>`;
+      });
+      g.addEventListener('click', () => { CA.selectedWeek = g.dataset.caPt; CA.activePointWeek = g.dataset.caPt; renderHomeroomDashboard(container); });
+    });
+
+    const bExt = document.getElementById('btn-ca-open-doan');
+    if (bExt) bExt.onclick = () => window.open(doanUrl || DEFAULT_DOAN_PORTAL, '_blank', 'noopener,noreferrer');
+
+    container.querySelectorAll('[data-ca-stu360]').forEach((tr) => {
+      tr.onclick = () => { if (tr.dataset.caStu360 && NP.Profile360?.openStudent360Modal) NP.Profile360.openStudent360Modal(tr.dataset.caStu360, { full_name: tr.dataset.caStuname, class_code: cls }); };
+    });
+
+    const buildReportBodyHtml = () => `<p><strong>Chi đoàn:</strong> ${NP.esc(cls)} · <strong>GVCN:</strong> ${NP.esc(toTitle(mySt.homeroom_teacher || ''))} · <strong>Kỳ báo cáo:</strong> ${NP.esc(CA.selectedWeek === 'ALL' ? 'Cả năm' : CA.selectedWeek)} ${selRange?.full ? `(${selRange.full})` : ''}</p>
+      <p><strong>Thứ hạng:</strong> ${NP.esc(kpiRankTxt)} · <strong>Điểm thi đua:</strong> ${kpiScoreVal} · <strong>Tuyên dương:</strong> ${praiseCount} lượt · <strong>Cần nhắc nhở:</strong> ${remindCount} lượt</p>
+      <table><thead><tr><th>STT</th><th>Học sinh</th><th>Cộng</th><th>Trừ</th><th>Nội dung chi tiết</th></tr></thead><tbody>
+        ${stuRows.length ? stuRows.map((s, i) => `<tr><td style="text-align:center;">${i + 1}</td><td><strong>${NP.esc(s.name)}</strong></td><td style="text-align:center;">${s.plus ? '+' + fmtVn(s.plus) : ''}</td><td style="text-align:center;">${s.minus ? '-' + fmtVn(s.minus) : ''}</td><td>${s.items.map((it) => `${NP.esc(it.week_label || '')}: ${NP.esc(it.description)} (${it.points})`).join('<br/>')}</td></tr>`).join('') : '<tr><td colspan="5" style="text-align:center;">Không có ghi nhận nào</td></tr>'}
+      </tbody></table>`;
+    const buildZaloSummary = () => {
+      const lines = [`🚩 BÁO CÁO THI ĐUA CHI ĐOÀN ${cls} — ${CA.selectedWeek === 'ALL' ? 'TỔNG HỢP' : CA.selectedWeek.toUpperCase()}${selRange?.short ? ` (${selRange.short})` : ''}`, `🏆 Thứ hạng: ${kpiRankTxt} · Điểm: ${kpiScoreVal}`, `✨ Tuyên dương: ${praiseCount} lượt · ⚠ Cần nhắc nhở: ${remindCount} lượt`];
+      const praised = stuRows.filter((s) => s.plus > 0).slice(0, 8), reminded = stuRows.filter((s) => s.minus > 0).slice(0, 8);
+      if (praised.length) { lines.push('', '🌟 TUYÊN DƯƠNG:'); praised.forEach((s) => lines.push(`• ${s.name} (+${fmtVn(s.plus)}đ)`)); }
+      if (reminded.length) { lines.push('', '📌 CẦN NHẮC NHỞ KHẮC PHỤC:'); reminded.forEach((s) => lines.push(`• ${s.name} (-${fmtVn(s.minus)}đ): ${s.items[0]?.description || ''}`)); }
+      return lines.join('\n');
+    };
+
+    document.getElementById('btn-ca-pdf').onclick = () => NP.UniversalExporter?.exportPdfA4({ filename: `BaoCao_ThiDua_${cls}_${CA.selectedWeek}`, title: `BÁO CÁO THI ĐUA CHI ĐOÀN ${cls}`, subtitle: `${CA.selectedWeek === 'ALL' ? 'Tổng hợp năm học' : CA.selectedWeek}`, bodyHtml: buildReportBodyHtml() });
+    document.getElementById('btn-ca-doc').onclick = () => NP.UniversalExporter?.exportWordDoc({ filename: `BaoCao_ThiDua_${cls}_${CA.selectedWeek}`, title: `BÁO CÁO THI ĐUA CHI ĐOÀN ${cls}`, subtitle: `${CA.selectedWeek === 'ALL' ? 'Tổng hợp năm học' : CA.selectedWeek}`, bodyHtml: buildReportBodyHtml() });
+    document.getElementById('btn-ca-xls').onclick = () => NP.UniversalExporter?.exportExcel({
+      filename: `ThiDua_${cls}_${CA.selectedWeek.replace(/\s+/g, '')}`,
+      sheets: [
+        { name: 'ChiTiet_HocSinh', rows: stuRows.map((s, i) => ({ 'STT': i + 1, 'Mã vnEdu': s.vnedu, 'Họ và tên': s.name, 'Điểm cộng': s.plus, 'Điểm trừ': s.minus, 'Chi tiết': s.items.map((x) => `${x.week_label}: ${x.description} (${x.points})`).join(' | ') })) },
+        { name: 'BanCanSu', rows: bcsList.map((b, i) => ({ 'STT': i + 1, 'Ban Cán Sự': b.name, 'Tổng lượt': b.total, 'Cộng': b.plus, 'Trừ': b.minus })) }
+      ]
+    });
+    document.getElementById('btn-ca-zalo').onclick = () => NP.UniversalExporter?.copyZalo(buildZaloSummary());
+    document.getElementById('btn-ca-share').onclick = () => NP.UniversalExporter?.shareNative({ title: `Báo cáo Thi đua ${cls}`, text: buildZaloSummary() });
   }
 
-  // Nạp nhẹ chức danh Ban cán sự cho học sinh ngay khi đăng nhập để gắn huy hiệu trên Trang chủ!
   async function preloadStudentOfficerBadge() {
     if (NP.state?.session?.role !== 'student') return null;
     try {
-      const r = await NP.rpc('rpc_get_student_conduct_hub', { p_token: NP.state.session.token }, 10000);
-      if (r && r.ok) CA.stuOfficerCache = r.officer || null;
-      return CA.stuOfficerCache;
-    } catch (e) { return null; }
+      const r = await NP.rpc('rpc_v80_student_conduct_analytics', { p_token: NP.state.session.token }, 9000);
+      if (r && r.ok) { CA.studentOfficer = { role_title: r.role_title || '', count: (r.officer_logs || []).length }; return CA.studentOfficer; }
+    } catch (e) {}
+    return CA.studentOfficer;
+  }
+  function getStudentOfficer() { return CA.studentOfficer; }
+
+  async function renderStudentConductPro(container) {
+    if (!container) return;
+    container.innerHTML = `<div class="card"><div class="empty-state"><div class="spinner-ring" style="margin:0 auto 10px;"></div><p style="font-size:13px; color:var(--text-sub);">Đang tải Thi đua Chi đoàn &amp; Rèn luyện của em...</p></div></div>`;
+    let data = null;
+    try { data = await NP.rpc('rpc_v80_student_conduct_analytics', { p_token: NP.state.session.token }, 12000); }
+    catch (err) {
+      if (NP.TkbConduct?.renderStudentConduct) return NP.TkbConduct.renderStudentConduct(container);
+      container.innerHTML = `<div class="card"><div class="empty-state"><p>${NP.esc(err.message)}</p></div></div>`;
+      return;
+    }
+
+    const cls = data.class_code || '', allSt = data.all_standings || [];
+    const mySt = allSt.find((s) => String(s.class_code || '').toUpperCase() === cls) || {};
+    const myLogs = data.my_logs || [], offLogs = data.officer_logs || [], myAppeals = data.my_appeals || [];
+    const week1Iso = data.week1_start_date || DEFAULT_WEEK1_ISO;
+    const doanUrl = data.doan_portal_url || DEFAULT_DOAN_PORTAL;
+
+    const series = buildClassWeeklySeries(allSt, cls, myLogs, week1Iso);
+    const latest = series[series.length - 1];
+    CA.studentOfficer = { role_title: data.role_title || '', count: offLogs.length };
+
+    container.innerHTML = `
+      <div class="page-header" style="margin-bottom:10px;">
+        <div>
+          <h1 class="page-title">Thi đua Chi đoàn ${NP.esc(cls)} &amp; Rèn luyện Cá nhân</h1>
+          <p class="page-sub">GVCN: <strong>${NP.esc(toTitle(mySt.homeroom_teacher || ''))}</strong>${data.role_title ? ` · <span class="badge badge-warm">★ ${NP.esc(data.role_title)} (${offLogs.length} lượt đã nhập)</span>` : ''}</p>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-sc-appeal">${NP.icon('bell', 'ico-sm')} Gửi Khiếu nại</button>
+      </div>
+      <div class="v66-kpi-row" style="margin-bottom:12px;">
+        <div class="v66-kpi-card"><div class="v66-kpi-top"><span class="v66-kpi-ico teal">${NP.icon('award', 'ico-sm')}</span><strong class="v66-kpi-num">${latest ? `H${latest.rank}/${latest.totalCls}` : (mySt.hk1_rank || '—')}</strong></div><div class="v66-kpi-lbl">${latest ? `${latest.weekLabel} (${latest.dateShort})` : 'Hạng Chi đoàn'}</div></div>
+        <div class="v66-kpi-card"><div class="v66-kpi-top"><span class="v66-kpi-ico success">${NP.icon('chart', 'ico-sm')}</span><strong class="v66-kpi-num">${fmtVn(mySt.hk1_avg || latest?.score)}</strong></div><div class="v66-kpi-lbl">Điểm TB HK1 · ${NP.esc(mySt.hk1_rating || '')}</div></div>
+        <div class="v66-kpi-card"><div class="v66-kpi-top"><span class="v66-kpi-ico warm">${NP.icon('fileText', 'ico-sm')}</span><strong class="v66-kpi-num">${myLogs.length}</strong></div><div class="v66-kpi-lbl">Ghi nhận riêng em</div></div>
+      </div>
+      <div class="card" style="margin-bottom:12px;">
+        <div class="card-header"><strong>Đồ thị Xếp hạng Chi đoàn ${NP.esc(cls)} qua các tuần</strong><span class="badge badge-teal">${series.length} tuần</span></div>
+        <div class="card-body" style="padding:10px 12px;">${buildInteractiveRankChartHtml(series, 'ALL')}</div>
+      </div>
+      <div class="card">
+        <div class="card-header"><strong>Nhật ký Cộng / Trừ Rèn luyện của riêng em (${myLogs.length} lượt)</strong><span class="badge badge-gray">🔒 Riêng tư</span></div>
+        <div class="card-body" style="padding:8px;">
+          ${!myLogs.length ? `<div class="empty-state" style="padding:20px;"><p style="font-size:13px; color:var(--text-muted);">Em chưa có lượt cộng hoặc trừ điểm nề nếp nào. Tiếp tục phát huy nhé!</p></div>` : `
+            <div class="table-wrap"><table class="data-table"><thead><tr><th>Tuần / Ngày</th><th>Nội dung ghi nhận</th><th style="text-align:center;">Điểm</th></tr></thead><tbody>
+              ${myLogs.map((l) => `<tr><td style="white-space:nowrap;"><strong>${NP.esc(l.week_label || '')}</strong><div style="font-size:11px; color:var(--text-muted);">${NP.esc(l.log_date || '')}</div></td><td>${NP.esc(l.description || '')}${l.recorder ? `<div style="font-size:11px; color:var(--text-muted);">Ghi nhận: ${NP.esc(l.recorder)}</div>` : ''}</td><td style="text-align:center;"><span class="badge ${isPositiveLog(l) ? 'badge-success' : 'badge-danger'}">${Number(l.points) > 0 ? '+' : ''}${l.points}</span></td></tr>`).join('')}
+            </tbody></table></div>`}
+        </div>
+      </div>
+      ${myAppeals.length ? `<div class="card" style="margin-top:12px;"><div class="card-header"><strong>Khiếu nại của em (${myAppeals.length})</strong></div><div class="card-body" style="padding:8px; display:flex; flex-direction:column; gap:6px;">${myAppeals.map((a) => `<div style="padding:8px 10px; border-radius:10px; background:var(--bg-main); border:1px solid var(--border); font-size:12.4px;"><div style="display:flex; justify-content:space-between;"><strong>${NP.esc(a.week_label || a.appeal_code || '')}</strong><span class="badge ${a.status === 'approved' ? 'badge-success' : (a.status === 'rejected' ? 'badge-danger' : 'badge-warm')}">${a.status === 'approved' ? 'Đã chấp nhận' : (a.status === 'rejected' ? 'Từ chối' : 'Đang xem xét')}</span></div><div style="margin-top:3px;">${NP.esc(a.student_message || '')}</div>${a.admin_reply ? `<div style="margin-top:3px; color:var(--primary-hover);"><strong>Phản hồi Đoàn trường:</strong> ${NP.esc(a.admin_reply)}</div>` : ''}</div>`).join('')}</div></div>` : ''}`;
+
+    const bAp = document.getElementById('btn-sc-appeal');
+    if (bAp) bAp.onclick = () => { if (NP.TkbConduct?.openStudentAppealModal) NP.TkbConduct.openStudentAppealModal(() => renderStudentConductPro(container)); };
+    const bExt = document.getElementById('btn-ca-open-doan');
+    if (bExt) bExt.onclick = () => window.open(doanUrl || DEFAULT_DOAN_PORTAL, '_blank', 'noopener,noreferrer');
+    container.querySelectorAll('[data-ca-pt]').forEach((g) => { g.addEventListener('click', () => { CA.activePointWeek = g.dataset.caPt; renderStudentConductPro(container); }); });
+  }
+
+  async function renderAdminConductPro(container) {
+    if (NP.TkbConduct?.renderAdminConductTab) return NP.TkbConduct.renderAdminConductTab(container);
+    return renderHomeroomDashboard(container);
   }
 
   NP.ConductAnalytics = {
-    version: 'V7.2',
-    state: CA,
-    computeWeeklyRankings,
-    buildClassRankTrajectorySvg,
-    buildWorkloadChartSvg,
-    renderAdminConductPro,
-    renderStudentConductPro,
-    renderHomeroomDashboard,
-    preloadStudentOfficerBadge,
-    getStudentOfficer: () => CA.stuOfficerCache,
-    clearCache: () => { CA.stuOfficerCache = null; CA.gvcnClass = ''; }
+    version: 'V8.0', state: CA, getWeekDateRange, preloadStudentOfficerBadge, getStudentOfficer,
+    renderHomeroomDashboard, renderStudentConductPro, renderAdminConductPro,
+    clearCache: () => { CA.studentOfficer = null; CA.lastHrData = null; CA.activePointWeek = ''; }
   };
 })();

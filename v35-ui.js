@@ -199,7 +199,7 @@
     UPD_STATE.lastCheckAt = now;
 
     try {
-      const localVerStr = window.NP?.CONFIG?.APP_VERSION || 'V7.9';
+      const localVerStr = window.NP?.CONFIG?.APP_VERSION || 'V8.0';
       const localNum = normVerNum(localVerStr);
 
       // Cách 1: Kiểm tra tệp version.json trực tiếp từ máy chủ (không qua cache)
@@ -444,6 +444,49 @@
   }
   applyZoomPct(getZoomPct());
 
+
+  // V8.0 Pro: Cảm ứng chạm / vuốt 2 cạnh TRÁI & PHẢI màn hình để mở nhanh Thanh Menu dọc ở mọi trang!
+  function ensureDualEdgeMenuHandles() {
+    const role = window.NP?.state?.session?.role || '';
+    const inLogin = !!document.querySelector('.login-page');
+    const inExam = !!document.getElementById('exam-room-paper');
+    const show = (role === 'teacher' || role === 'student') && !inLogin && !inExam;
+    let leftH = document.getElementById('v80-edge-left');
+    let rightH = document.getElementById('v80-edge-right');
+    if (!show) { if (leftH) leftH.remove(); if (rightH) rightH.remove(); return; }
+    const openMenu = () => { if (window.NP?.toggleActiveSidebar) window.NP.toggleActiveSidebar(); };
+    if (!leftH) {
+      leftH = document.createElement('button'); leftH.id = 'v80-edge-left'; leftH.type = 'button';
+      leftH.className = 'v80-edge-handle is-left no-print'; leftH.title = 'Chạm cạnh trái mở Thanh Menu dọc'; leftH.setAttribute('aria-label', 'Mở thanh menu dọc');
+      leftH.innerHTML = '<span>›</span>'; leftH.onclick = (e) => { e.stopPropagation(); openMenu(); };
+      document.body.appendChild(leftH);
+    }
+    if (!rightH) {
+      rightH = document.createElement('button'); rightH.id = 'v80-edge-right'; rightH.type = 'button';
+      rightH.className = 'v80-edge-handle is-right no-print'; rightH.title = 'Chạm cạnh phải mở Thanh Menu dọc'; rightH.setAttribute('aria-label', 'Mở thanh menu dọc');
+      rightH.innerHTML = '<span>‹</span>'; rightH.onclick = (e) => { e.stopPropagation(); openMenu(); };
+      document.body.appendChild(rightH);
+    }
+    if (!window.__NP_V80_EDGE_SWIPE__) {
+      window.__NP_V80_EDGE_SWIPE__ = true;
+      let sx = 0, sy = 0, fromEdge = '';
+      document.addEventListener('touchstart', (ev) => {
+        if (!ev.touches || ev.touches.length !== 1) return;
+        sx = ev.touches[0].clientX; sy = ev.touches[0].clientY;
+        const vw = window.innerWidth || 390;
+        if (sx <= 22) fromEdge = 'left'; else if (sx >= vw - 22) fromEdge = 'right'; else fromEdge = '';
+      }, { passive: true });
+      document.addEventListener('touchend', (ev) => {
+        if (!fromEdge || !ev.changedTouches || !ev.changedTouches.length) return;
+        const dx = ev.changedTouches[0].clientX - sx, dy = Math.abs(ev.changedTouches[0].clientY - sy);
+        if (dy < 60 && ((fromEdge === 'left' && dx > 42) || (fromEdge === 'right' && dx < -42))) {
+          if (!document.querySelector('.login-page') && !document.getElementById('exam-room-paper')) window.NP?.toggleActiveSidebar?.();
+        }
+        fromEdge = '';
+      }, { passive: true });
+    }
+  }
+
   function ensureQuickStrip() {
     const role = window.NP?.state?.session?.role || '';
     const isTeacher = role === 'teacher';
@@ -455,6 +498,7 @@
 
     // Cập nhật chấm trạng thái mạng trên Logo
     updateLogoNetworkDot();
+    ensureDualEdgeMenuHandles();
 
     if ((!isTeacher && !isStudent) || isLogin || !topbar || (isStudent && inExamRoom)) {
       if (strip) strip.remove();
@@ -809,7 +853,7 @@
             <button type="button" class="v45-set-row" id="v45-s-prof"><span class="v45-set-ico">${SVG.settings}</span><span class="v45-set-txt"><strong>Hồ sơ, Google Drive &amp; Sheets</strong><span>Thông tin đầu đề &amp; đồng bộ điểm</span></span><span class="v45-set-arr">›</span></button>
             <button type="button" class="v45-set-row" id="v45-s-clean"><span class="v45-set-ico">${SVG.trash}</span><span class="v45-set-txt"><strong>Dọn dữ liệu &amp; Bộ nhớ tạm</strong><span>Giải phóng dung lượng máy</span></span><span class="v45-set-arr">›</span></button>` : ''}
           <button type="button" class="v45-set-row" id="v45-s-guide"><span class="v45-set-ico">${SVG.book}</span><span class="v45-set-txt"><strong>${isTch ? 'Hướng dẫn nhanh &amp; In phiếu' : 'Hướng dẫn Cổng Học sinh'}</strong><span>${isTch ? 'Tóm tắt 3 bước thao tác' : 'Xem phiếu chấm, TKB &amp; Thi đua'}</span></span><span class="v45-set-arr">›</span></button>
-          <button type="button" class="v45-set-row" id="v45-s-update" style="${UPD_STATE.available ? 'background:rgba(249,115,22,0.10);' : ''}"><span class="v45-set-ico" style="${UPD_STATE.available ? 'background:#F97316;color:#fff;' : ''}">${SVG.refresh}</span><span class="v45-set-txt"><strong>${UPD_STATE.available ? `Cập nhật ngay (${window.NP ? window.NP.esc(UPD_STATE.remoteVer) : 'Mới'})` : 'Kiểm tra cập nhật &amp; Cài App (V7.9)'}</strong><span>${UPD_STATE.available ? (window.NP ? window.NP.esc(UPD_STATE.notes) : 'Chạm để nâng cấp ngay trong 2 giây') : 'Kiểm tra bản mới / Thêm ra màn hình chính'}</span></span>${UPD_STATE.available ? '<span class="v48-set-upd-pill">Mới</span>' : ''}<span class="v45-set-arr">›</span></button>
+          <button type="button" class="v45-set-row" id="v45-s-update" style="${UPD_STATE.available ? 'background:rgba(249,115,22,0.10);' : ''}"><span class="v45-set-ico" style="${UPD_STATE.available ? 'background:#F97316;color:#fff;' : ''}">${SVG.refresh}</span><span class="v45-set-txt"><strong>${UPD_STATE.available ? `Cập nhật ngay (${window.NP ? window.NP.esc(UPD_STATE.remoteVer) : 'Mới'})` : 'Kiểm tra cập nhật &amp; Cài App (V8.0)'}</strong><span>${UPD_STATE.available ? (window.NP ? window.NP.esc(UPD_STATE.notes) : 'Chạm để nâng cấp ngay trong 2 giây') : 'Kiểm tra bản mới / Thêm ra màn hình chính'}</span></span>${UPD_STATE.available ? '<span class="v48-set-upd-pill">Mới</span>' : ''}<span class="v45-set-arr">›</span></button>
           <button type="button" class="v45-set-row" id="v45-s-info"><span class="v45-set-ico">${SVG.info}</span><span class="v45-set-txt"><strong>Thông tin Hệ thống &amp; Bản quyền</strong><span>Đặng Ngọc Phú • P. Chơn Thành, TP. Đồng Nai • 0979.545.416</span></span><span class="v45-set-arr">›</span></button>
           <button type="button" class="v45-set-logout" id="v45-s-out">${SVG.logout}<span>Đăng xuất khỏi thiết bị</span></button>
         </div>
@@ -857,7 +901,7 @@
       const found = await checkForAppUpdate(true);
       if (found) applyAppUpdateNow();
       else {
-        window.NP?.toast?.('Bạn đang dùng phiên bản mới nhất (V7.9). Đang làm mới bộ đệm...', 'success');
+        window.NP?.toast?.('Bạn đang dùng phiên bản mới nhất (V8.0). Đang làm mới bộ đệm...', 'success');
         applyAppUpdateNow();
       }
     };
@@ -1540,7 +1584,7 @@
       ft.id = 'v47-inline-copyright';
       ft.className = 'v47-inline-copyright v57-cp-footer no-print';
       const c = window.NP?.CONFIG?.COPYRIGHT || { owner: 'Đặng Ngọc Phú', year: '2026' };
-      const ver = window.NP?.CONFIG?.APP_VERSION || 'V7.9';
+      const ver = window.NP?.CONFIG?.APP_VERSION || 'V8.0';
       const ownerEsc = window.NP ? window.NP.esc(c.owner) : c.owner;
       const br = window.NP?.DataSaas?.state?.branding || null;
       const schoolLine = br?.school_name || window.NP?.Ecosystem?.state?.settings?.school_name || 'Trường THPT Chu Văn An A';
@@ -1604,7 +1648,7 @@
     obs.observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
   }
 
-  window.NP_V35 = { __loaded: true, version: 'V7.9', applyAll, scrollToTopInstant, goBackSmart, openSettingsModal, openThemePickerOverlay, printHtmlClean, syncThemeUi: applyTheme, syncCustomDockHtml() {} };
+  window.NP_V35 = { __loaded: true, version: 'V8.0', applyAll, scrollToTopInstant, goBackSmart, openSettingsModal, openThemePickerOverlay, printHtmlClean, syncThemeUi: applyTheme, syncCustomDockHtml() {} };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();

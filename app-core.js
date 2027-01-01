@@ -353,12 +353,13 @@
           </div>
           <div class="v51-auth-row2">
             <div class="form-group">
-              <label class="form-label" for="reg-subject">Môn giảng dạy</label>
-              <select id="reg-subject" class="form-control v51-auth-inp">
+              <label class="form-label" for="reg-subject">Môn giảng dạy (tích chọn 1 hoặc nhiều môn)</label>
+              <div id="reg-subject-ms"></div>
+              <select id="reg-subject" style="display:none;">
                 ${NP.PRESETS.SUBJECTS.map((s) => `<option value="${NP.esc(s)}" ${s === 'Vật lí' ? 'selected' : ''}>${NP.esc(s)}</option>`).join('')}
-                <option value="__other__">Môn khác (tự nhập)...</option>
+                <option value="__other__">Môn khác...</option>
               </select>
-              <input id="reg-subject-other" class="form-control v51-auth-inp" placeholder="Nhập tên môn (VD: GDTC, Âm nhạc...)" style="display:none; margin-top:6px;" />
+              <input id="reg-subject-other" type="hidden" value="Vật lí" />
             </div>
             <div class="form-group">
               <label class="form-label" for="reg-school">Trường công tác</label>
@@ -444,7 +445,7 @@
                   const pick = list[Number(b.dataset.rsug)];
                   if (!pick) return;
                   regNameInp.value = pick.full_name;
-                  if (pick.subject_name && subSel) {
+                  if (pick.subject_name && regSubMs) { const cSub = NP.SmartPicker?.canonicalSubject?.(pick.subject_name) || pick.subject_name; regSubMs.setValues([cSub]); if (subSel && subOther) { subSel.value = '__other__'; subOther.value = cSub; } } else if (pick.subject_name && subSel) {
                     const optMatch = [...subSel.options].find((o) => o.value.toLowerCase() === pick.subject_name.toLowerCase() || pick.subject_name.toLowerCase().includes(o.value.toLowerCase()));
                     if (optMatch) { subSel.value = optMatch.value; if (subOther) subOther.style.display = 'none'; }
                     else { subSel.value = '__other__'; if (subOther) { subOther.style.display = 'block'; subOther.value = pick.subject_name; } }
@@ -464,6 +465,19 @@
       const pwMeter = document.getElementById('reg-pw-meter'), pwFill = document.getElementById('reg-pw-fill');
       const pwLbl = document.getElementById('reg-pw-lbl'), pwLen = document.getElementById('reg-pw-len'), pw2Msg = document.getElementById('reg-pw2-msg');
       const subSel = document.getElementById('reg-subject'), subOther = document.getElementById('reg-subject-other');
+      let regSubMs = null;
+      if (NP.SmartPicker?.mountMultiSelect) {
+        const host = document.getElementById('reg-subject-ms');
+        if (host) {
+          regSubMs = NP.SmartPicker.mountMultiSelect(host, {
+            items: NP.SmartPicker.SUBJECT_LIST_14,
+            selected: ['Vật lí'],
+            placeholder: 'Chọn 1 hoặc nhiều môn dạy...',
+            onChange: (vals) => { if (subSel && subOther) { subSel.value = '__other__'; subOther.value = vals.join(', ') || 'Vật lí'; } }
+          });
+          if (subSel && subOther) { subSel.value = '__other__'; subOther.value = 'Vật lí'; }
+        }
+      }
 
       phInp.addEventListener('blur', () => { if (!unInp.value.trim() && phInp.value.trim()) unInp.value = phInp.value.replace(/\D/g, ''); });
       scInp.addEventListener('blur', () => { if (scInp.value.trim()) scInp.value = NP.normalizeSchoolName(scInp.value); });
@@ -2523,7 +2537,11 @@
           <div class="form-group"><label class="form-label">Sở / Phòng GD&amp;ĐT (Đầu đề)</label><input id="pf-dept" class="form-control" value="${NP.esc(u.department_name || NP.CONFIG.DEPARTMENT_NAME)}" /></div>
           <div class="form-group"><label class="form-label">Tên Trường (In đậm đầu đề)</label><input id="pf-school" class="form-control" value="${NP.esc(u.school_name || NP.CONFIG.SCHOOL_NAME)}" /></div>
           <div class="form-grid-2">
-            <div class="form-group"><label class="form-label">Môn giảng dạy</label><input id="pf-sub" class="form-control" list="pf-sub-l" value="${NP.esc(u.subject_specialty || 'Vật lí')}" /><datalist id="pf-sub-l">${NP.PRESETS.SUBJECTS.map((s) => `<option value="${NP.esc(s)}"></option>`).join('')}</datalist></div>
+            <div class="form-group">
+              <label class="form-label">Các môn giảng dạy (cập nhật khi đổi phân công)</label>
+              <div id="pf-sub-ms"></div>
+              <input id="pf-sub" type="hidden" value="${NP.esc(u.subject_specialty || 'Vật lí')}" />
+            </div>
             <div class="form-group"><label class="form-label">SĐT / Zalo</label><input id="pf-phone" class="form-control" value="${NP.esc(u.phone || '')}" /></div>
           </div>
           <button class="btn btn-primary btn-sm" id="btn-save-prof">${NP.icon('check', 'ico-sm')} Lưu thông tin</button>
@@ -2609,6 +2627,18 @@
         NP.toast('Đã lưu cấu hình!', 'success'); renderTeacherShell(true);
       } catch (err) { NP.toast(err.message, 'error'); }
     };
+    if (NP.SmartPicker?.mountMultiSelect) {
+      const pfMsHost = document.getElementById('pf-sub-ms');
+      if (pfMsHost) {
+        const curSubs = String(u.subject_specialty || 'Vật lí').split(/[,;]+/).map((x) => NP.SmartPicker.canonicalSubject(x)).filter(Boolean);
+        NP.SmartPicker.mountMultiSelect(pfMsHost, {
+          items: [...new Set([...NP.SmartPicker.SUBJECT_LIST_14, ...curSubs])],
+          selected: curSubs.length ? curSubs : ['Vật lí'],
+          placeholder: 'Chọn 1 hoặc nhiều môn giảng dạy...',
+          onChange: (vals) => { const h = document.getElementById('pf-sub'); if (h) h.value = vals.join(', ') || 'Vật lí'; }
+        });
+      }
+    }
     document.getElementById('btn-save-prof').onclick = saveP;
     document.getElementById('btn-save-drive').onclick = saveP;
     document.getElementById('btn-bio-on').onclick = async () => {

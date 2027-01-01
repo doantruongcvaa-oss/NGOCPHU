@@ -235,17 +235,34 @@
       </div>`;
   }
 
+  function computeWeekOffsetForDate(targetIso) {
+    if (!targetIso) return 0;
+    const wk0 = getWeekDatesMap(0);
+    const p0 = wk0.monIso.split('-').map(Number);
+    const p1 = String(targetIso).slice(0, 10).split('-').map(Number);
+    const d0 = new Date(p0[0], p0[1] - 1, p0[2]);
+    const d1 = new Date(p1[0], p1[1] - 1, p1[2]);
+    return Math.floor((d1 - d0) / (7 * 86400000));
+  }
+
   function bindAlertJumpButton(root) {
     const b = (root || document).querySelector('#btn-v77-alert-jump');
     if (!b) return;
     b.onclick = () => {
+      const firstAl = (TS.data?.my_alerts || [])[0];
+      if (firstAl) {
+        TS.weekOffset = computeWeekOffsetForDate(firstAl.override_date);
+        TS.sessionPart = firstAl.session_part || 'Sáng';
+        if (firstAl.class_code) TS.selectedClass = firstAl.class_code;
+      }
       if (NP.state?.session?.role === 'student') {
-        NP.state.studentPortalTab = 'timetable';
+        NP.state.studentPortalTab = 'stu_school_tt';
+        TS.hubTab = 'classes';
         NP.renderStudentShell?.();
       } else {
         TS.hubTab = 'teachers';
-        NP.state.teacherTab = 'school_timetable';
-        NP.renderTeacherShell?.();
+        if (NP.state.teacherTab === 'school_timetable') renderSchoolTimetableHub(document.getElementById('teacher-main'), false);
+        else { NP.state.teacherTab = 'school_timetable'; NP.renderTeacherShell?.(); }
       }
     };
   }
@@ -400,6 +417,7 @@
 
       <div id="v77-hub-body"></div>`;
 
+    bindAlertJumpButton(container);
     document.getElementById('btn-v77-ref').onclick = () => renderSchoolTimetableHub(container, true);
     container.querySelectorAll('[data-v77-tab]').forEach((b) => {
       b.onclick = () => { TS.hubTab = b.dataset.v77Tab; renderSchoolTimetableHub(container, false); };
@@ -849,9 +867,10 @@
     // Hủy lệnh đổi tiết
     body.querySelectorAll('[data-cancel-ov]').forEach((b) => {
       b.onclick = async () => {
-        if (!confirm('Hủy lệnh đổi tiết này và khôi phục về TKB gốc?')) return;
+        if (!confirm('Hủy trọn cặp Đổi tiết / Dạy thay (kèm tiết Dạy trả liên kết) và khôi phục về TKB gốc?')) return;
         try {
-          const r = await NP.rpc('rpc_cancel_timetable_override', { p_token: NP.state.session.token, p_override_id: b.dataset.cancelOv, p_cancel_group: false });
+          const r = await NP.rpc('rpc_cancel_timetable_override', { p_token: NP.state.session.token, p_override_id: b.dataset.cancelOv, p_cancel_group: true });
+          await loadFullTimetable(true);
           NP.toast(r.message || 'Đã khôi phục về TKB gốc!', 'success');
           onReload();
         } catch (err) { NP.toast(err.message, 'error'); }
@@ -925,9 +944,10 @@
 
     body.querySelectorAll('[data-hist-cancel]').forEach((b) => {
       b.onclick = async () => {
-        if (!confirm('Hủy lệnh đổi tiết này và khôi phục về TKB gốc?')) return;
+        if (!confirm('Hủy trọn cặp Đổi tiết / Dạy thay liên kết này và khôi phục về TKB gốc?')) return;
         try {
-          const r = await NP.rpc('rpc_cancel_timetable_override', { p_token: NP.state.session.token, p_override_id: b.dataset.histCancel, p_cancel_group: false });
+          const r = await NP.rpc('rpc_cancel_timetable_override', { p_token: NP.state.session.token, p_override_id: b.dataset.histCancel, p_cancel_group: true });
+          await loadFullTimetable(true);
           NP.toast(r.message || 'Đã khôi phục về TKB gốc!', 'success');
           onReload();
         } catch (err) { NP.toast(err.message, 'error'); }
@@ -936,7 +956,7 @@
   }
 
   NP.TimetableSub = {
-    version: 'V7.7',
+    version: 'V8.0',
     state: TS,
     loadFullTimetable,
     getActiveOverrideForClassSlot,

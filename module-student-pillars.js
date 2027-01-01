@@ -260,7 +260,10 @@
           <h1 class="page-title">Bảng điểm Tổng hợp · ${NP.esc(semLabel(cur.semester))} (${NP.esc(cur.school_year)})</h1>
           <p class="page-sub">Kết quả giáo dục toàn diện các môn học, xếp loại Học tập &amp; Rèn luyện chuẩn Thông tư 22.</p>
         </div>
-        <button type="button" class="btn btn-soft btn-sm" id="btn-tr-back-home">‹ Về Trang chủ</button>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary btn-sm" id="btn-tr-pdf">${NP.icon('printer', 'ico-sm')} In / PDF</button>
+          <button type="button" class="btn btn-soft btn-sm" id="btn-tr-back-home">‹ Về Trang chủ</button>
+        </div>
       </div>
 
       ${summaries.length > 1 ? `
@@ -314,6 +317,16 @@
       </div>`;
 
     document.getElementById('btn-tr-back-home').onclick = () => { NP.state.studentPortalTab = 'home'; NP.renderStudentShell?.(); };
+    const bTrPdf = document.getElementById('btn-tr-pdf');
+    if (bTrPdf) bTrPdf.onclick = () => NP.UniversalExporter?.exportPdfA4({
+      filename: `BangDiemTongHop_${cur.class_code || 'HS'}_${cur.semester}`,
+      title: `PHIẾU BÁO KẾT QUẢ HỌC TẬP · ${semLabel(cur.semester).toUpperCase()}`,
+      subtitle: `Năm học ${cur.school_year} · Lớp ${cur.class_code || ''}`,
+      bodyHtml: `<p><strong>Học sinh:</strong> ${NP.esc(NP.state?.session?.user?.full_name || '')} &nbsp;|&nbsp; <strong>Kết quả Học tập:</strong> ${NP.esc(cur.academic_rank || '—')} &nbsp;|&nbsp; <strong>Kết quả Rèn luyện:</strong> ${NP.esc(cur.conduct_rank || '—')}</p>
+        <table><thead><tr><th>Môn học</th><th>Điểm TB / Nhận xét</th></tr></thead><tbody>
+        ${subEntries.map(([n, v]) => `<tr><td>${NP.esc(n)}</td><td style="text-align:center;"><b>${NP.esc(String(v))}</b></td></tr>`).join('')}
+        </tbody></table>`
+    });
     container.querySelectorAll('[data-tr-idx]').forEach((b) => {
       b.onclick = () => { SP.selectedTermIdx = Number(b.dataset.trIdx); renderStudentTranscriptSummary(container); };
     });
@@ -416,7 +429,7 @@
                 ${onlineExams.map((ex) => {
                   const att = ex.latest_attempt;
                   const isOpen = ex.time_state === 'open';
-                  return `<div class="v78-room-row" data-ec-enter-exam="${NP.esc(ex.id)}" style="cursor:pointer;">
+                  return `<div class="v78-room-row" data-ec-enter-exam="${NP.esc(ex.short_code || ex.id)}" style="cursor:pointer;">
                     <div style="flex:1; min-width:180px;">
                       <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                         <span class="badge ${isOpen ? 'badge-success' : (ex.time_state === 'upcoming' ? 'badge-warm' : 'badge-gray')}">${isOpen ? 'Đang mở' : (ex.time_state === 'upcoming' ? 'Sắp mở' : 'Đã đóng')}</span>
@@ -433,8 +446,9 @@
         </div>`;
       body.querySelectorAll('[data-ec-enter-exam]').forEach((row) => {
         row.onclick = () => {
-          NP.state.studentPortalTab = 'exams';
-          NP.renderStudentShell?.();
+          const code = row.dataset.ecEnterExam;
+          if (code && NP.openStudentExamLobby) NP.openStudentExamLobby(code);
+          else { NP.state.studentPortalTab = 'exams'; NP.renderStudentShell?.(); }
         };
       });
     } else if (sub === 'schedule') {
@@ -1078,7 +1092,7 @@
   }
 
   NP.StudentPillars = {
-    version: 'V7.8',
+    version: 'V8.0',
     state: SP,
     preloadStudentPillarData,
     buildStudentDualPillarHtml,

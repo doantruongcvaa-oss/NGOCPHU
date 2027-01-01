@@ -1411,6 +1411,10 @@
           </div>
         </div>
         ${myRoom ? `<div class="v71-id-room">📍 Phòng kiểm tra của em: <strong>Phòng ${NP.esc(myRoom.room_code)} (Khối ${grade} · Ca ${NP.esc(myRoom.session_part)})</strong></div>` : ''}
+        <div style="margin-top:9px; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding-top:8px; border-top:1px dashed rgba(255,255,255,0.28);">
+          <span style="font-size:11.8px; opacity:0.94;">Môn thi TN tự chọn: <strong>${Array.isArray(u.extra_fields?.grad_subjects) && u.extra_fields.grad_subjects.length ? NP.esc(u.extra_fields.grad_subjects.join(', ')) : 'Chưa cập nhật'}</strong></span>
+          <button type="button" class="btn btn-sm" id="btn-v80-stu-self-edit" style="background:rgba(255,255,255,0.22); color:#FFF; border:1px solid rgba(255,255,255,0.45); font-size:11.5px; padding:4px 10px;">${NP.icon('edit', 'ico-sm')} Cập nhật thông tin / Môn thi TN</button>
+        </div>
       </div>
 
       <!-- Lịch kiểm tra của riêng Khối em -->
@@ -1444,6 +1448,8 @@
         </div>
       </div>`;
 
+    const bSelfEd = document.getElementById('btn-v80-stu-self-edit');
+    if (bSelfEd) bSelfEd.onclick = () => NP.Profile360?.openStudentSelfUpdateModal?.(() => renderStudentInfoHub(container));
     const bVn = document.getElementById('btn-copy-vnedu');
     if (bVn) bVn.onclick = async () => { try { await navigator.clipboard.writeText(u.vnedu_code || ''); NP.toast('Đã sao chép Mã vnEdu!', 'success'); } catch (e) {} };
     const bSb = document.getElementById('btn-copy-sbd');
@@ -1496,7 +1502,7 @@
           <div style="flex:1; min-width:0;">
             <div style="font-size:11px; font-weight:800; letter-spacing:0.06em; opacity:0.86;">HỒ SƠ CÔNG TÁC GIÁO VIÊN · THPT CHU VĂN AN A</div>
             <div style="font-size:18px; font-weight:900; line-height:1.25; margin-top:2px;">${NP.esc(u.full_name || '')}</div>
-            <div style="font-size:12.5px; opacity:0.92; margin-top:3px;">Môn: <strong>${NP.esc(mySubjs.join(', '))}</strong> · Đầu mã Bộ GD: <strong class="code-mono">${pref}01–${pref}04</strong>${hrCls ? ` · GVCN: <strong>${NP.esc(hrCls)}</strong>` : ''}</div>
+            <div style="font-size:12.5px; opacity:0.92; margin-top:3px;">Môn: <strong>${NP.esc(mySubjs.join(', '))}</strong> · Đầu mã Bộ GD: <span class="v80-gd-code-pill">${pref}01–${pref}04</span>${hrCls ? ` · GVCN: <strong>${NP.esc(hrCls)}</strong>` : ''}</div>
           </div>
         </div>
         <div class="v71-gv-classes">
@@ -1569,7 +1575,7 @@
   }
 
   NP.ExamOps = {
-    version: 'V7.8',
+    version: 'V8.0',
     state: EO,
     loadHub,
     resolveFullTeacherName,

@@ -104,51 +104,58 @@
         return;
       }
 
-      const sections = [];
+      const secMap = {};
+      if (tchs.length) {
+        secMap.teachers = `<div class="v75-spot-sec"><div class="v75-spot-sec-title">${NP.icon('user', 'ico-sm')} Hồ sơ Giáo viên (${tchs.length}) · Chạm xem 360°</div>
+          ${tchs.map((t) => `<div class="v75-spot-row" data-spot-view-gv="${t.id}"><div style="flex:1; min-width:0;"><strong>${NP.esc(t.full_name)}</strong>${t.homeroom_class_code ? ` <span class="badge badge-warm" style="font-size:9.5px;">GVCN ${NP.esc(t.homeroom_class_code)}</span>` : ''}<div class="v75-spot-sub">Môn: ${NP.esc(t.subject_specialty || '—')}${t.phone ? ` · SĐT: ${NP.esc(t.phone)}` : ''}</div></div><div style="display:flex; gap:5px; align-items:center;"><span class="badge badge-teal" style="font-size:10px;">Xem 360° ›</span>${isAdmin ? `<button type="button" class="btn btn-soft btn-sm" data-spot-edit-gv="${t.id}" style="font-size:11px; padding:3px 8px;">Sửa</button>` : ''}</div></div>`).join('')}</div>`;
+      }
+      if (stus.length) {
+        secMap.students = `<div class="v75-spot-sec"><div class="v75-spot-sec-title">${NP.icon('users', 'ico-sm')} Hồ sơ Học sinh (${stus.length}) · Chạm xem 360°</div>
+          ${stus.map((s) => `<div class="v75-spot-row" data-spot-view-stu="${NP.esc(s.vnedu_code)}" data-spot-stuname="${NP.esc(s.full_name)}"><div style="flex:1; min-width:0;"><strong>${NP.esc(s.full_name)}</strong> <span class="badge badge-teal code-mono" style="font-size:10px;">${NP.esc(s.class_code)}</span><div class="v75-spot-sub">Mã vnEdu: <b class="code-mono">${NP.esc(s.vnedu_code)}</b>${s.exam_sbd ? ` · SBD: <b class="code-mono">${NP.esc(s.exam_sbd)}</b>` : ''}${s.extra_fields?.cccd ? ` · CCCD: <b class="code-mono">${NP.esc(s.extra_fields.cccd)}</b>` : ''}</div></div><div style="display:flex; gap:5px; align-items:center;"><span class="badge badge-teal" style="font-size:10px;">Xem 360° ›</span>${isAdmin ? `<button type="button" class="btn btn-soft btn-sm" data-spot-edit-stu="${NP.esc(s.vnedu_code)}" data-spot-stu-name="${NP.esc(s.full_name)}" style="font-size:11px; padding:3px 8px;">Sửa</button>` : ''}</div></div>`).join('')}</div>`;
+      }
       if (exs.length) {
-        sections.push(`<div class="v75-spot-sec"><div class="v75-spot-sec-title">${NP.icon('fileText', 'ico-sm')} Bài kiểm tra trực tuyến của em (${exs.length})</div>
-          ${exs.map((e) => `<div class="v75-spot-row" data-jump-exam="${NP.esc(e.short_code || '')}"><div style="flex:1; min-width:0;"><strong>${NP.esc(e.title)}</strong><div class="v75-spot-sub">Môn ${NP.esc(e.subject)}${e.short_code ? ` · Mã đề: <b class="code-mono">${NP.esc(e.short_code)}</b>` : ''}</div></div><span class="badge ${e.my_status === 'not_started' ? 'badge-warm' : 'badge-success'}">${e.my_score !== null && e.my_score !== undefined ? `${fmtVnNum(e.my_score)}đ` : (e.my_status === 'not_started' ? 'Vào thi ›' : 'Đã nộp')}</span></div>`).join('')}</div>`);
+        secMap.exams = `<div class="v75-spot-sec"><div class="v75-spot-sec-title">${NP.icon('fileText', 'ico-sm')} Bài kiểm tra trực tuyến của em (${exs.length})</div>
+          ${exs.map((e) => `<div class="v75-spot-row" data-jump-exam="${NP.esc(e.short_code || '')}"><div style="flex:1; min-width:0;"><strong>${NP.esc(e.title)}</strong><div class="v75-spot-sub">Môn ${NP.esc(e.subject)}${e.short_code ? ` · Mã đề: <b class="code-mono">${NP.esc(e.short_code)}</b>` : ''}</div></div><span class="badge ${e.my_status === 'not_started' ? 'badge-warm' : 'badge-success'}">${e.my_score !== null && e.my_score !== undefined ? `${fmtVnNum(e.my_score)}đ` : (e.my_status === 'not_started' ? 'Vào thi ›' : 'Đã nộp')}</span></div>`).join('')}</div>`;
       }
       if (grds.length) {
-        sections.push(`<div class="v75-spot-sec"><div class="v75-spot-sec-title">${NP.icon('sheet', 'ico-sm')} Bảng điểm vnEdu &amp; Thông tư 22 (${grds.length})</div>
+        secMap.grades = `<div class="v75-spot-sec"><div class="v75-spot-sec-title">${NP.icon('sheet', 'ico-sm')} Bảng điểm vnEdu &amp; Thông tư 22 (${grds.length})</div>
           ${grds.map((g) => {
             const tx = Array.isArray(g.tx_scores) ? g.tx_scores.map((x) => (typeof x === 'number' ? fmtVnNum(x) : x)).join(', ') : '';
             return `<div class="v75-spot-row"><div style="flex:1; min-width:0;"><strong>${g.student_name ? `${NP.esc(g.student_name)} · ` : ''}${NP.esc(g.subject_name)} (${NP.esc(g.class_code)} · ${NP.esc(g.semester)})</strong><div class="v75-spot-sub">${tx ? `TX: ${NP.esc(tx)} · ` : ''}GK: <b>${fmtVnNum(g.gk_score)}</b> · CK: <b>${fmtVnNum(g.ck_score)}</b></div></div><span class="badge badge-teal">ĐTB: ${g.grade_mode === 'comment' ? NP.esc(g.avg_text || g.tt22_level) : fmtVnNum(g.avg_score)} · ${NP.esc(g.tt22_level || '')}</span></div>`;
-          }).join('')}</div>`);
+          }).join('')}</div>`;
       }
       if (omrs.length) {
-        sections.push(`<div class="v75-spot-sec"><div class="v75-spot-sec-title">${NP.icon('camera', 'ico-sm')} Phiếu chấm OMR của em (${omrs.length})</div>
-          ${omrs.map((o) => `<div class="v75-spot-row" data-jump-stu-tab="progress"><div style="flex:1; min-width:0;"><strong>${NP.esc(o.title)}</strong><div class="v75-spot-sub">Môn ${NP.esc(o.subject)}${o.scanned_at ? ` · ${NP.fmtDateTime(o.scanned_at)}` : ''}</div></div><span class="badge badge-success">${fmtVnNum(o.score)}đ</span></div>`).join('')}</div>`);
+        secMap.omrs = `<div class="v75-spot-sec"><div class="v75-spot-sec-title">${NP.icon('camera', 'ico-sm')} Phiếu chấm OMR của em (${omrs.length})</div>
+          ${omrs.map((o) => `<div class="v75-spot-row" data-jump-stu-tab="progress"><div style="flex:1; min-width:0;"><strong>${NP.esc(o.title)}</strong><div class="v75-spot-sub">Môn ${NP.esc(o.subject)}${o.scanned_at ? ` · ${NP.fmtDateTime(o.scanned_at)}` : ''}</div></div><span class="badge badge-success">${fmtVnNum(o.score)}đ</span></div>`).join('')}</div>`;
       }
       if (cond.length) {
-        sections.push(`<div class="v75-spot-sec"><div class="v75-spot-sec-title">${NP.icon('award', 'ico-sm')} Thi đua Chi đoàn (${cond.length})</div>
-          ${cond.map((c) => `<div class="v75-spot-row" data-jump-conduct="${NP.esc(c.class_code)}"><div style="flex:1; min-width:0;"><strong>Chi đoàn ${NP.esc(c.class_code)}</strong>${c.homeroom_teacher ? ` · GVCN: ${NP.esc(NP.ExamOps?.toTitleCaseVi ? NP.ExamOps.toTitleCaseVi(c.homeroom_teacher) : c.homeroom_teacher)}` : ''}<div class="v75-spot-sub">ĐTB HK1: <b>${fmtVnNum(c.hk1_avg)}</b> · ${NP.esc(c.hk1_rating || '')}</div></div><span class="badge badge-warm">${NP.esc(c.hk1_rank || c.current_week || 'Chi đoàn')}</span></div>`).join('')}</div>`);
+        secMap.conduct = `<div class="v75-spot-sec"><div class="v75-spot-sec-title">${NP.icon('award', 'ico-sm')} Thi đua Chi đoàn (${cond.length})</div>
+          ${cond.map((c) => `<div class="v75-spot-row" data-jump-conduct="${NP.esc(c.class_code)}"><div style="flex:1; min-width:0;"><strong>Chi đoàn ${NP.esc(c.class_code)}</strong>${c.homeroom_teacher ? ` · GVCN: ${NP.esc(NP.ExamOps?.toTitleCaseVi ? NP.ExamOps.toTitleCaseVi(c.homeroom_teacher) : c.homeroom_teacher)}` : ''}<div class="v75-spot-sub">ĐTB HK1: <b>${fmtVnNum(c.hk1_avg)}</b> · ${NP.esc(c.hk1_rating || '')}</div></div><span class="badge badge-warm">${NP.esc(c.hk1_rank || c.current_week || 'Chi đoàn')}</span></div>`).join('')}</div>`;
       }
       if (sch.length) {
-        sections.push(`<div class="v75-spot-sec"><div class="v75-spot-sec-title">${NP.icon('flag', 'ico-sm')} Lịch kiểm tra &amp; Sơ đồ phòng (${sch.length})</div>
-          ${sch.map((s) => `<div class="v75-spot-row" data-jump-examops="1"><div style="flex:1; min-width:0;"><strong>Khối ${s.grade} · ${NP.esc(s.subject_name)} (${NP.esc(s.session_part)})</strong><div class="v75-spot-sub">${NP.esc(s.day_label || '')} ${fmtDateVn(s.exam_date)} · Phát đề: <b style="color:#DC2626;">${NP.esc(s.release_time || '—')}</b> · ${NP.esc(s.work_time || '')}</div></div><span class="badge badge-teal">${NP.esc(s.duration_text || '')}</span></div>`).join('')}</div>`);
+        secMap.schedules = `<div class="v75-spot-sec"><div class="v75-spot-sec-title">${NP.icon('flag', 'ico-sm')} Lịch kiểm tra &amp; Sơ đồ phòng (${sch.length})</div>
+          ${sch.map((s) => `<div class="v75-spot-row" data-jump-examops="1"><div style="flex:1; min-width:0;"><strong>Khối ${s.grade} · ${NP.esc(s.subject_name)} (${NP.esc(s.session_part)})</strong><div class="v75-spot-sub">${NP.esc(s.day_label || '')} ${fmtDateVn(s.exam_date)} · Phát đề: <b style="color:#DC2626;">${NP.esc(s.release_time || '—')}</b> · ${NP.esc(s.work_time || '')}</div></div><span class="badge badge-teal">${NP.esc(s.duration_text || '')}</span></div>`).join('')}</div>`;
       }
       if (pccm.length) {
-        sections.push(`<div class="v75-spot-sec"><div class="v75-spot-sec-title">${NP.icon('users', 'ico-sm')} Giáo viên giảng dạy &amp; Phân công CM (${pccm.length})</div>
-          ${pccm.map((p) => `<div class="v75-spot-row"><div style="flex:1; min-width:0;"><strong>Lớp ${NP.esc(p.class_code)} · ${NP.esc(p.subject_name)}</strong>${p.is_homeroom ? ' <span class="badge badge-warm" style="font-size:9.5px;">GVCN</span>' : ''}<div class="v75-spot-sub">Giáo viên: <b>${NP.esc(p.teacher_name)}</b></div></div></div>`).join('')}</div>`);
+        secMap.pccm = `<div class="v75-spot-sec"><div class="v75-spot-sec-title">${NP.icon('users', 'ico-sm')} Giáo viên giảng dạy &amp; Phân công CM (${pccm.length})</div>
+          ${pccm.map((p) => `<div class="v75-spot-row" ${p.teacher_id ? `data-spot-view-gv="${p.teacher_id}"` : ''}><div style="flex:1; min-width:0;"><strong>Lớp ${NP.esc(p.class_code)} · ${NP.esc(p.subject_name)}</strong>${p.is_homeroom ? ' <span class="badge badge-warm" style="font-size:9.5px;">GVCN</span>' : ''}<div class="v75-spot-sub">Giáo viên: <b>${NP.esc(p.teacher_name)}</b></div></div></div>`).join('')}</div>`;
       }
       if (tt.length) {
-        sections.push(`<div class="v75-spot-sec"><div class="v75-spot-sec-title">${NP.icon('calendar', 'ico-sm')} Thời khóa biểu (${tt.length} tiết khớp)</div>
-          ${tt.slice(0, 14).map((e) => `<div class="v75-spot-row" data-jump-tt="1"><div style="flex:1; min-width:0;"><strong>Lớp ${NP.esc(e.class_code)} · Thứ ${e.day_of_week} · ${NP.esc(e.session_part)} T${e.period_no}</strong><div class="v75-spot-sub">${NP.esc(e.subject_name)}${e.teacher_name ? ` — GV: ${NP.esc(e.teacher_name)}` : ''}</div></div></div>`).join('')}</div>`);
-      }
-      if (tchs.length) {
-        sections.push(`<div class="v75-spot-sec"><div class="v75-spot-sec-title">${NP.icon('user', 'ico-sm')} Hồ sơ Giáo viên (${tchs.length})</div>
-          ${tchs.map((t) => `<div class="v75-spot-row"><div style="flex:1; min-width:0;"><strong>${NP.esc(t.full_name)}</strong>${t.homeroom_class_code ? ` <span class="badge badge-warm" style="font-size:9.5px;">GVCN ${NP.esc(t.homeroom_class_code)}</span>` : ''}<div class="v75-spot-sub">Môn: ${NP.esc(t.subject_specialty || '—')}${t.phone ? ` · SĐT: ${NP.esc(t.phone)}` : ''}</div></div>${isAdmin ? `<button type="button" class="btn btn-soft btn-sm" data-spot-edit-gv="${t.id}" style="font-size:11px; padding:3px 8px;">Sửa</button>` : ''}</div>`).join('')}</div>`);
-      }
-      if (stus.length) {
-        sections.push(`<div class="v75-spot-sec"><div class="v75-spot-sec-title">${NP.icon('users', 'ico-sm')} Hồ sơ Học sinh (${stus.length})</div>
-          ${stus.map((s) => `<div class="v75-spot-row"><div style="flex:1; min-width:0;"><strong>${NP.esc(s.full_name)}</strong> <span class="badge badge-teal code-mono" style="font-size:10px;">${NP.esc(s.class_code)}</span><div class="v75-spot-sub">Mã vnEdu: <b class="code-mono">${NP.esc(s.vnedu_code)}</b>${s.exam_sbd ? ` · SBD: <b class="code-mono">${NP.esc(s.exam_sbd)}</b>` : ''}${s.extra_fields?.cccd ? ` · CCCD: <b class="code-mono">${NP.esc(s.extra_fields.cccd)}</b>` : ''}</div></div>${isAdmin ? `<button type="button" class="btn btn-soft btn-sm" data-spot-edit-stu="${NP.esc(s.vnedu_code)}" style="font-size:11px; padding:3px 8px;">Sửa</button>` : ''}</div>`).join('')}</div>`);
+        secMap.timetable = `<div class="v75-spot-sec"><div class="v75-spot-sec-title">${NP.icon('calendar', 'ico-sm')} Thời khóa biểu (${tt.length} tiết khớp)</div>
+          ${tt.slice(0, 14).map((e) => `<div class="v75-spot-row" data-jump-tt="1"><div style="flex:1; min-width:0;"><strong>Lớp ${NP.esc(e.class_code)} · Thứ ${e.day_of_week} · ${NP.esc(e.session_part)} T${e.period_no}</strong><div class="v75-spot-sub">${NP.esc(e.subject_name)}${e.teacher_name ? ` — GV: ${NP.esc(e.teacher_name)}` : ''}</div></div></div>`).join('')}</div>`;
       }
       if (ms.length) {
-        sections.push(`<div class="v75-spot-sec"><div class="v75-spot-sec-title">${NP.icon('bell', 'ico-sm')} Mốc thời gian quan trọng (${ms.length})</div>
-          ${ms.map((m) => `<div class="v75-spot-row"><div style="flex:1; min-width:0;"><strong>${NP.esc(m.title)}</strong><div class="v75-spot-sub">Ngày ${fmtDateVn(m.milestone_date)}${m.week_label ? ` · ${NP.esc(m.week_label)}` : ''}</div></div></div>`).join('')}</div>`);
+        secMap.milestones = `<div class="v75-spot-sec"><div class="v75-spot-sec-title">${NP.icon('bell', 'ico-sm')} Mốc thời gian quan trọng (${ms.length})</div>
+          ${ms.map((m) => `<div class="v75-spot-row"><div style="flex:1; min-width:0;"><strong>${NP.esc(m.title)}</strong><div class="v75-spot-sub">Ngày ${fmtDateVn(m.milestone_date)}${m.week_label ? ` · ${NP.esc(m.week_label)}` : ''}</div></div></div>`).join('')}</div>`;
       }
 
+      const intent = data.intent || 'person';
+      const order = intent === 'class'
+        ? ['conduct', 'pccm', 'timetable', 'schedules', 'grades', 'students', 'teachers', 'exams', 'omrs', 'milestones']
+        : (intent === 'subject'
+          ? ['exams', 'grades', 'omrs', 'schedules', 'pccm', 'timetable', 'teachers', 'students', 'conduct', 'milestones']
+          : ['teachers', 'students', 'exams', 'grades', 'omrs', 'conduct', 'pccm', 'schedules', 'timetable', 'milestones']);
+      const sections = order.map((k) => secMap[k]).filter(Boolean);
       resBox.innerHTML = sections.join('');
       resBox.querySelectorAll('[data-jump-exam]').forEach((el) => {
         el.onclick = () => { const code = el.dataset.jumpExam; close(); if (code && NP.openStudentExamLobby) NP.openStudentExamLobby(code); else { NP.state.studentPortalTab = 'exams'; NP.renderStudentShell?.(); } };
@@ -158,6 +165,12 @@
       resBox.querySelectorAll('[data-jump-examops]').forEach((el) => { el.onclick = () => { close(); if (isStu) { NP.state.studentPortalTab = 'student_info'; NP.renderStudentShell?.(); } else { NP.state.teacherTab = 'teacher_info'; NP.renderTeacherShell?.(); } }; });
       resBox.querySelectorAll('[data-jump-conduct]').forEach((el) => {
         el.onclick = () => { const c = el.dataset.jumpConduct; close(); if (isStu) { NP.state.studentPortalTab = 'conduct'; NP.renderStudentShell?.(); } else { if (NP.ConductAnalytics?.state && c) NP.ConductAnalytics.state.gvcnClass = c; NP.state.teacherTab = 'homeroom'; NP.renderTeacherShell?.(); } };
+      });
+      resBox.querySelectorAll('[data-spot-view-gv]').forEach((row) => {
+        row.onclick = () => { const tid = row.dataset.spotViewGv; const tObj = tchs.find((x) => x.id === tid); close(); NP.Profile360?.openTeacher360Modal?.(tid, tObj); };
+      });
+      resBox.querySelectorAll('[data-spot-view-stu]').forEach((row) => {
+        row.onclick = () => { const vn = row.dataset.spotViewStu; const sObj = stus.find((x) => x.vnedu_code === vn); close(); NP.Profile360?.openStudent360Modal?.(vn, sObj || { full_name: row.dataset.spotStuname }); };
       });
       resBox.querySelectorAll('[data-spot-edit-gv]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const tObj = tchs.find((x) => x.id === b.dataset.spotEditGv); close(); if (tObj) openInlineEditTeacherModal(tObj); }; });
       resBox.querySelectorAll('[data-spot-edit-stu]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); const sObj = stus.find((x) => x.vnedu_code === b.dataset.spotEditStu); close(); if (sObj) openInlineEditStudentModal(sObj); }; });
@@ -257,6 +270,15 @@
         <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer; margin-top:4px;"><input type="checkbox" id="v75-ep-hr" ${row.is_homeroom ? 'checked' : ''} /> <strong>Là Giáo viên Chủ nhiệm lớp ${NP.esc(row.class_code)}</strong></label>`,
       footerHtml: `<button type="button" class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Hủy</button><button type="button" class="btn btn-primary btn-sm" id="btn-v75-ep-save">${NP.icon('save', 'ico-sm')} Lưu dòng PCCM</button>`
     });
+    if (NP.SmartPicker?.attachAutocomplete) {
+      NP.SmartPicker.attachAutocomplete(document.getElementById('v75-ep-name'), () => {
+        const set = new Set();
+        (NP.ExamOps?.state?.data?.teacher_dictionary || []).forEach((d) => { if (d.full_name) set.add(d.full_name); });
+        (NP.state?.adminTeachers || []).forEach((t) => { if (t.full_name) set.add(t.full_name); });
+        return [...set];
+      });
+      NP.SmartPicker.attachAutocomplete(document.getElementById('v75-ep-sub'), () => NP.SmartPicker.SUBJECT_LIST_14);
+    }
     document.getElementById('btn-v75-ep-save').onclick = async () => {
       try {
         const r = await NP.rpc('rpc_admin_inline_update_pccm_row', {
@@ -341,7 +363,7 @@
   }
 
   NP.SpotlightV75 = {
-    version: 'V7.5', state: V75, openSpotlightSearch, loadCustomFieldDefs,
+    version: 'V8.0', state: V75, openSpotlightSearch, loadCustomFieldDefs,
     openInlineEditTeacherModal, openInlineEditPccmModal, openInlineEditStudentModal,
     renderCustomFieldsManagerCard, getFocusWorkspace, setFocusWorkspace,
     clearCache: () => { V75.fieldDefsLoaded = false; V75.lastQuery = ''; }

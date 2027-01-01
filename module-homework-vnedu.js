@@ -286,8 +286,15 @@
             </div>
           </div>
 
+          <div class="v80-mob-upload-bar">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-shw-cam">${NP.icon('camera', 'ico-sm')} Chụp ảnh vở</button>
+            <button type="button" class="btn btn-soft btn-sm" id="btn-shw-gal">${NP.icon('upload', 'ico-sm')} Chọn ảnh Thư viện</button>
+            <button type="button" class="btn btn-outline btn-sm" id="btn-shw-any">${NP.icon('fileText', 'ico-sm')} Tệp mọi định dạng</button>
+            <input id="shw-cam-inp" type="file" accept="image/*" capture="environment" style="display:none;" />
+            <input id="shw-gal-inp" type="file" accept="image/*" style="display:none;" />
+          </div>
           <div class="v65-dz v71-dz-compact" id="shw-dropzone" tabindex="0" role="button">
-            <input id="shw-file-inp" type="file" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip" style="display:none;" />
+            <input id="shw-file-inp" type="file" accept="*/*" style="display:none;" />
             <div class="v65-dz-title">${NP.icon('upload', 'ico-sm')} Kéo thả bài làm hoặc chạm để Chụp ảnh vở / Chọn file</div>
             <div class="v65-dz-sub">Hỗ trợ Ảnh chụp (tự nén nhẹ siêu nét), PDF, Word, Excel, PowerPoint (≤ 15MB) • Dán ảnh <strong>Ctrl+V</strong></div>
             <div class="v65-dz-file" id="shw-file-pill" style="display:none;"></div>
@@ -415,6 +422,11 @@
 
     dz.onclick = () => inp.click();
     inp.onchange = (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) uploadFileNow(f); };
+    const camI = document.getElementById('shw-cam-inp'), galI = document.getElementById('shw-gal-inp');
+    const bCam = document.getElementById('btn-shw-cam'), bGal = document.getElementById('btn-shw-gal'), bAny = document.getElementById('btn-shw-any');
+    if (bCam && camI) { bCam.onclick = () => camI.click(); camI.onchange = (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) uploadFileNow(f); }; }
+    if (bGal && galI) { bGal.onclick = () => galI.click(); galI.onchange = (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) uploadFileNow(f); }; }
+    if (bAny) bAny.onclick = () => inp.click();
     ['dragenter', 'dragover'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add('is-dragover'); }));
     ['dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove('is-dragover'); }));
     dz.addEventListener('drop', (e) => { const f = e.dataTransfer?.files?.[0]; if (f) uploadFileNow(f); });
@@ -475,11 +487,22 @@
               <div class="form-group"><label class="form-label">Hạn nộp</label><input id="hw-new-due" class="form-control" type="date" value="${new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10)}" /></div>
             </div>
             <div class="form-grid-2">
-              <div class="form-group"><label class="form-label">Môn học</label><input id="hw-new-sub" class="form-control" value="${NP.esc(mySubjs[0] || 'Vật lí')}" /></div>
-              <div class="form-group"><label class="form-label">Giao cho các lớp (cách bởi dấu phẩy, để trống = tất cả lớp)</label><input id="hw-new-cls" class="form-control code-mono" value="${NP.esc(myClasses.join(', '))}" placeholder="VD: 12B1, 12B2" /></div>
+              <div class="form-group">
+                <label class="form-label">Môn học (tích chọn 1 hoặc nhiều môn GV dạy)</label>
+                <div id="hw-new-sub-ms"></div>
+                <input id="hw-new-sub" type="hidden" value="${NP.esc(mySubjs[0] || 'Vật lí')}" />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Giao cho các lớp (tích chọn 1 hoặc nhiều lớp dạy)</label>
+                <div id="hw-new-cls-ms"></div>
+                <input id="hw-new-cls" type="hidden" value="${NP.esc(myClasses.join(', '))}" />
+              </div>
             </div>
-            <div class="form-group"><label class="form-label">Hướng dẫn / Yêu cầu làm bài</label><textarea id="hw-new-desc" class="form-control" rows="2" placeholder="VD: Các em làm ra vở, chụp ảnh rõ nét và kéo thả nộp trước 21h tối thứ Năm."></textarea></div>
-            <button type="button" class="btn btn-primary btn-sm" id="btn-hw-new-save">${NP.icon('check', 'ico-sm')} Phát hành bài tập ngay</button>
+            <div class="form-group"><label class="form-label">Hướng dẫn / Yêu cầu làm bài</label><textarea id="hw-new-desc" class="form-control" rows="3" placeholder="VD: Các em làm ra vở, chụp ảnh rõ nét và nộp trực tiếp trên điện thoại trước 21h tối thứ Năm."></textarea></div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-hw-new-save">${NP.icon('check', 'ico-sm')} Phát hành bài tập ngay</button>
+              <button type="button" class="btn btn-soft btn-sm" id="btn-hw-go-online">${NP.icon('fileText', 'ico-sm')} Tạo bài tập Trắc nghiệm / Tự luận Online ›</button>
+            </div>
           </div>
         </div>` : ''}
 
@@ -567,7 +590,34 @@
       };
     });
 
-    const bNewSave = document.getElementById('btn-hw-new-save');
+    if (NP.SmartPicker?.mountMultiSelect) {
+        const subPool = [...new Set([...mySubjs, ...(NP.SmartPicker.SUBJECT_LIST_14 || [])])];
+        const subMsHost = document.getElementById('hw-new-sub-ms');
+        if (subMsHost) {
+          NP.SmartPicker.mountMultiSelect(subMsHost, {
+            items: subPool,
+            selected: mySubjs.length ? [mySubjs[0]] : ['Vật lí'],
+            placeholder: 'Chọn hoặc gõ tên môn...',
+            onChange: (vals) => { const h = document.getElementById('hw-new-sub'); if (h) h.value = vals.join(', ') || 'Vật lí'; }
+          });
+        }
+        const clsMsHost = document.getElementById('hw-new-cls-ms');
+        if (clsMsHost) {
+          NP.SmartPicker.mountMultiSelect(clsMsHost, {
+            items: myClasses.length ? myClasses : ['12B1', '12B2', '12C2', '12C3'],
+            selected: myClasses,
+            placeholder: 'Tích chọn 1 hoặc nhiều lớp...',
+            onChange: (vals) => { const h = document.getElementById('hw-new-cls'); if (h) h.value = vals.join(', '); }
+          });
+        }
+      }
+      const bGoOnl = document.getElementById('btn-hw-go-online');
+      if (bGoOnl) bGoOnl.onclick = () => {
+        NP.state.returnToHomework = true;
+        NP.state.teacherTab = 'exams';
+        NP.renderTeacherShell?.();
+      };
+      const bNewSave = document.getElementById('btn-hw-new-save');
     if (bNewSave) bNewSave.onclick = async () => {
       const title = document.getElementById('hw-new-title').value.trim();
       if (!title) return NP.toast('Nhập tiêu đề bài tập.', 'warn');
@@ -1422,7 +1472,7 @@
   }
 
   NP.HomeworkVnedu = {
-    version: 'V7.6',
+    version: 'V8.0',
     state: HV,
     renderStudentHomeworkTab,
     renderTeacherHomeworkConsole,

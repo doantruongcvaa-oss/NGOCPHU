@@ -1298,6 +1298,14 @@
             </div>
           </div>
 
+          <div style="padding:10px 12px; border-radius:12px; background:var(--bg-main); border:1px solid var(--border); margin-bottom:12px;">
+            <div style="font-size:12.5px; font-weight:800; color:var(--primary-hover); margin-bottom:8px;">Lịch Khung 35 Tuần Năm học &amp; Cổng Thi đua Chi đoàn gốc (V8.0):</div>
+            <div class="form-grid-2">
+              <div class="form-group" style="margin-bottom:0;"><label class="form-label">Thứ 2 của Tuần 1 năm học (chuẩn vnEdu: 07/09/2026)</label><input id="ec-w1-date" class="form-control" type="date" value="${NP.esc(String(s.week1_start_date || '2026-09-07').slice(0, 10))}" /></div>
+              <div class="form-group" style="margin-bottom:0;"><label class="form-label">Đường link trang Thi đua Chi đoàn gốc (mở từ nút SVG trên đồ thị)</label><input id="ec-doan-url" class="form-control" type="url" value="${NP.esc(s.doan_portal_url || 'https://script.google.com/macros/s/AKfycbyva-bKyTZne9bCjjFqT-T00N4spYTqDqEH5iaoF4eSOXVxoqWOa8iILPC-Zi76u4ZCxg/exec')}" placeholder="https://..." /></div>
+            </div>
+          </div>
+
           <button type="button" class="btn btn-primary btn-sm" id="btn-ec-save">${NP.icon('save', 'ico-sm')} Lưu &amp; Áp dụng toàn trường</button>
         </div>
       </div>
@@ -1331,6 +1339,11 @@
         const res = await NP.rpc('rpc_admin_save_system_settings', { p_token: NP.state.session.token, p_payload: payload });
         ECO.settings = Object.assign({}, ECO.settings, payload);
         saveCache();
+        await NP.rpc('rpc_admin_save_v80_school_extras', {
+          p_token: NP.state.session.token,
+          p_week1_start_date: document.getElementById('ec-w1-date')?.value || null,
+          p_doan_portal_url: document.getElementById('ec-doan-url')?.value?.trim() ?? ''
+        }, 8000).catch(() => {});
         NP.toast(res.message || 'Đã lưu cấu hình Hệ sinh thái!', 'success');
       } catch (err) {
         NP.toast(err.message, 'error');
@@ -1557,7 +1570,7 @@
   }
 
   NP.Ecosystem = {
-    version: 'V7.9',
+    version: 'V8.0',
     state: ECO,
     loadBootstrap,
     autoSyncTeacherClassesFromPccm,
