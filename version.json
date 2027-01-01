@@ -1,6 +1,6 @@
 {
-  "version": "V7.1",
-  "build": 710,
+  "version": "V7.2",
+  "build": 720,
   "released_at": "2027-01-01",
-  "notes": "V7.1 Pro — Khảo thí, Coi kiểm tra, Mốc GV, Sơ đồ SVG & TKB Thông minh: (1) Đọc trực tiếp sheet TKBGiaovien lấy 100% Họ tên đầy đủ 54 GV + Sáng/Chiều + Tạo PCCM từ TKB + Nâng cấp đọc PCCM PDF/Excel + Khung kéo thả Inline không popup; (2) Thời khóa biểu chống nhầm bài: hiển thị ngày thực tế, buổi tối >= 17h tự phát sáng ô Ngày mai; (3) Trung tâm Khảo thí & Mốc: Nạp Lịch thi 3 khối, Phân công Coi kiểm tra (tự nhắc sáng rực tối hôm trước chống nhầm lịch coi/lịch dạy), Các mốc quan trọng GV (sổ điểm, hạn vnEdu...) & Sơ đồ phòng thi SVG tương tác Chu Văn An A; (4) Danh mục mới THÔNG TIN HS & THÔNG TIN GV"
+  "notes": "V7.2 Pro — Thi đua 25 Chi đoàn theo Tuần thực tế, Chức danh Bí thư / Sao đỏ & Không gian GVCN: (1) Xếp hạng 25 Chi đoàn đúng tuần học thực tế kèm biến động ▲/▼, chọn xem bất kỳ Tuần / Tất cả tuần / HKI / HKII / Cả năm; (2) Đồ thị Xếp hạng Chi đoàn đảo trục (Hạng 1 đỉnh cao nhất) & Lời khuyên động viên tích cực trên Cổng HS; (3) Huy hiệu Chức danh Bí thư / Sao đỏ + Đồ thị khối lượng công việc cập nhật điểm thi đua theo Ngày / Tuần / Học kì / Năm học; (4) Không gian Lớp Chủ Nhiệm (GVCN) theo dõi đồ thị lớp mình, hiệu suất Ban cán sự & chi tiết nề nếp học sinh"
 }

@@ -754,7 +754,7 @@
     } else if (tab === 'timetable') {
       if (NP.TkbConduct?.renderAdminTimetableTab) await NP.TkbConduct.renderAdminTimetableTab(body);
     } else if (tab === 'conduct') {
-      if (NP.TkbConduct?.renderAdminConductTab) await NP.TkbConduct.renderAdminConductTab(body);
+      if (NP.ConductAnalytics?.renderAdminConductPro) await NP.ConductAnalytics.renderAdminConductPro(body); else if (NP.TkbConduct?.renderAdminConductTab) await NP.TkbConduct.renderAdminConductTab(body);
     } else if (tab === 'examops') {
       if (NP.ExamOps?.renderAdminExamOpsTab) await NP.ExamOps.renderAdminExamOpsTab(body);
     } else if (tab === 'codes') {
@@ -1510,7 +1510,7 @@
   }
 
   NP.Ecosystem = {
-    version: 'V7.1',
+    version: 'V7.2',
     state: ECO,
     loadBootstrap,
     autoSyncTeacherClassesFromPccm,

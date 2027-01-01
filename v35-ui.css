@@ -3359,3 +3359,19 @@ body.v35-omr-fullscreen .v66-float-menu {
 
 .v71-sch-today td { background: rgba(239, 68, 68, 0.08) !important; }
 .v71-sch-tmr td   { background: rgba(245, 158, 11, 0.10) !important; }
+
+
+/* =====================================================================
+   NGỌC PHÚ PHYSICS V7.2 PRO — BAN CÁN SỰ (BÍ THƯ / SAO ĐỎ) & GVCN
+   ===================================================================== */
+.v72-officer-pill {
+  background: linear-gradient(135deg, #F59E0B, #EA580C) !important;
+  color: #FFFFFF !important;
+  border: none !important;
+  font-weight: 900 !important;
+  box-shadow: 0 3px 10px rgba(234, 88, 12, 0.28);
+}
+.v72-officer-box {
+  border: 1.5px solid rgba(245, 158, 11, 0.45) !important;
+  box-shadow: 0 6px 20px rgba(245, 158, 11, 0.10) !important;
+}

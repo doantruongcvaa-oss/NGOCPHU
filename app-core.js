@@ -250,6 +250,11 @@
           if (state.session?.role === 'student') renderStudentShell();
         }).catch(() => {});
       }
+      if (NP.ConductAnalytics?.preloadStudentOfficerBadge) {
+        NP.ConductAnalytics.preloadStudentOfficerBadge().then((off) => {
+          if (off && state.session?.role === 'student' && (state.studentPortalTab || 'home') === 'home') renderStudentShell();
+        }).catch(() => {});
+      }
       if (state.session.user.must_change_password) openChangePasswordModal(true);
       else if (state.pendingExamCode) NP.openStudentExamLobby(state.pendingExamCode);
     }
@@ -587,7 +592,7 @@
 
   async function handleLogout() {
     try { if (state.session?.token) await NP.rpc('rpc_logout', { p_token: state.session.token }); } catch (e) {}
-    if (NP.Modules?.studentHub?.clearCache) NP.Modules.studentHub.clearCache(); if (NP.Ecosystem?.clearCache) NP.Ecosystem.clearCache(); if (NP.TkbConduct?.clearCache) NP.TkbConduct.clearCache(); if (NP.ExamOps?.clearCache) NP.ExamOps.clearCache(); NP.setSession(null); state.session = null; state.studentPortalTab = 'home'; state.studentActiveSubject = ''; NP.toast('Đã đăng xuất an toàn.', 'info'); renderLogin();
+    if (NP.Modules?.studentHub?.clearCache) NP.Modules.studentHub.clearCache(); if (NP.Ecosystem?.clearCache) NP.Ecosystem.clearCache(); if (NP.TkbConduct?.clearCache) NP.TkbConduct.clearCache(); if (NP.ExamOps?.clearCache) NP.ExamOps.clearCache(); if (NP.ConductAnalytics?.clearCache) NP.ConductAnalytics.clearCache(); NP.setSession(null); state.session = null; state.studentPortalTab = 'home'; state.studentActiveSubject = ''; NP.toast('Đã đăng xuất an toàn.', 'info'); renderLogin();
   }
   NP.logout = handleLogout;
 
@@ -602,7 +607,7 @@
     NP.setSession(null);
     if (NP.Modules?.studentHub?.clearCache) NP.Modules.studentHub.clearCache();
     if (NP.Ecosystem?.clearCache) NP.Ecosystem.clearCache();
-    if (NP.TkbConduct?.clearCache) NP.TkbConduct.clearCache(); if (NP.ExamOps?.clearCache) NP.ExamOps.clearCache();
+    if (NP.TkbConduct?.clearCache) NP.TkbConduct.clearCache(); if (NP.ExamOps?.clearCache) NP.ExamOps.clearCache(); if (NP.ConductAnalytics?.clearCache) NP.ConductAnalytics.clearCache();
     try {
       NP.openModal({
         title: 'Phiên làm việc đã hết hạn',
@@ -773,6 +778,7 @@
     else if (state.teacherTab === 'feedback') NP.Ecosystem?.renderTeacherFeedbackInbox ? NP.Ecosystem.renderTeacherFeedbackInbox(main) : renderPending(main, 'bell', 'Phản hồi điểm HS', 'Đang tải module-pccm-ecosystem.js...');
     else if (state.teacherTab === 'schedule') NP.TkbConduct?.renderTeacherScheduleView ? NP.TkbConduct.renderTeacherScheduleView(main) : renderPending(main, 'calendar', 'Lịch giảng dạy', 'Đang tải module-timetable-conduct.js...');
     else if (state.teacherTab === 'teacher_info') NP.ExamOps?.renderTeacherInfoHub ? NP.ExamOps.renderTeacherInfoHub(main) : renderPending(main, 'user', 'Thông tin Giáo viên', 'Đang tải module-exam-ops.js...');
+    else if (state.teacherTab === 'homeroom') NP.ConductAnalytics?.renderHomeroomDashboard ? NP.ConductAnalytics.renderHomeroomDashboard(main) : renderPending(main, 'award', 'Lớp Chủ nhiệm', 'Đang tải module-conduct-analytics.js...');
     else if (state.teacherTab === 'admin' && isAdmin) {
       if (NP.Ecosystem?.renderAdminConsole) NP.Ecosystem.renderAdminConsole(main, renderAdminTeachersView);
       else renderAdminTeachersView(main);
@@ -823,6 +829,7 @@
             <div class="nav-section-label">Nghiệp vụ chính</div>
             <button class="nav-item ${state.teacherTab === 'home' ? 'active' : ''}" data-tab="home" title="Trang chủ">${NP.icon('home')} <span class="nav-label">Trang chủ</span></button>
             <button class="nav-item ${state.teacherTab === 'teacher_info' ? 'active' : ''}" data-tab="teacher_info" title="Hồ sơ GV, Lớp dạy, Lịch coi thi, Mốc &amp; Sơ đồ">${NP.icon('user')} <span class="nav-label">Thông tin GV</span></button>
+            <button class="nav-item ${state.teacherTab === 'homeroom' ? 'active' : ''}" data-tab="homeroom" title="Không gian Giáo viên Chủ nhiệm: Thi đua lớp &amp; Ban Cán Sự">${NP.icon('award')} <span class="nav-label">Lớp chủ nhiệm</span></button>
             <button class="nav-item ${state.teacherTab === 'students' ? 'active' : ''}" data-tab="students" title="Quản lý học sinh">${NP.icon('users')} <span class="nav-label">Quản lý học sinh</span></button>
             <button class="nav-item ${state.teacherTab === 'exams' ? 'active' : ''}" data-tab="exams" title="Kiểm tra trực tuyến">${NP.icon('fileText')} <span class="nav-label">Kiểm tra trực tuyến</span></button>
             <button class="nav-item ${state.teacherTab === 'shuffler' ? 'active' : ''}" data-tab="shuffler" title="Đảo đề trực tuyến & Phiếu CV 1239">${NP.icon('shuffle')} <span class="nav-label">Đảo đề trực tuyến</span></button>
@@ -2856,7 +2863,7 @@
             ${tab === 'home' ? `
               <div class="v53-home-head" id="v71-stu-welcome-card" role="button" tabindex="0" title="Bấm xem Thẻ Học sinh (SBD, Mã vnEdu, Lịch thi &amp; Sơ đồ phòng)" style="margin-bottom:12px; cursor:pointer;">
                 <div class="v66-home-top">
-                  <div class="v53-home-hello">Xin chào, <strong>${NP.esc(u.full_name || 'Học sinh')}</strong></div>
+                  <div class="v53-home-hello">Xin chào, <strong>${NP.esc(u.full_name || 'Học sinh')}</strong>${NP.ConductAnalytics?.getStudentOfficer?.()?.role_title ? ` <span class="badge badge-warm v72-officer-pill" style="font-size:10px; margin-left:3px;">★ ${NP.esc(NP.ConductAnalytics.getStudentOfficer().role_title)}</span>` : ''}</div>
                   <span class="badge badge-teal v66-role-badge">Lớp ${NP.esc(u.class_code || '—')}${u.order_index ? ` · STT ${u.order_index}` : ''}</span>
                 </div>
                 <div class="v53-home-meta">${NP.esc(schoolDisp)} · Mã vnEdu <span class="code-mono">${NP.esc(u.vnedu_code || '')}</span>${u.exam_sbd ? ` · SBD <span class="code-mono">${NP.esc(u.exam_sbd)}</span>` : ''}</div>
@@ -2958,8 +2965,9 @@
         NP.Modules.studentHub.render(slot);
       } else if (tab === 'timetable' && NP.TkbConduct?.renderStudentTimetable) {
         NP.TkbConduct.renderStudentTimetable(slot);
-      } else if (tab === 'conduct' && NP.TkbConduct?.renderStudentConduct) {
-        NP.TkbConduct.renderStudentConduct(slot);
+      } else if (tab === 'conduct') {
+        if (NP.ConductAnalytics?.renderStudentConductPro) NP.ConductAnalytics.renderStudentConductPro(slot);
+        else if (NP.TkbConduct?.renderStudentConduct) NP.TkbConduct.renderStudentConduct(slot);
       } else if (tab === 'student_info' && NP.ExamOps?.renderStudentInfoHub) {
         NP.ExamOps.renderStudentInfoHub(slot);
       }

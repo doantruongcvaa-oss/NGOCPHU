@@ -1388,7 +1388,7 @@
           <div class="v71-id-ava">${NP.initials(u.full_name || 'HS')}</div>
           <div style="flex:1; min-width:0;">
             <div style="font-size:11px; font-weight:800; letter-spacing:0.06em; opacity:0.86;">THẺ THÔNG TIN HỌC SINH · THPT CHU VĂN AN A</div>
-            <div style="font-size:18px; font-weight:900; line-height:1.25; margin-top:2px;">${NP.esc(u.full_name || '')}</div>
+            <div style="font-size:18px; font-weight:900; line-height:1.25; margin-top:2px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;"><span>${NP.esc(u.full_name || '')}</span>${NP.ConductAnalytics?.getStudentOfficer?.()?.role_title ? `<span class="badge badge-warm v72-officer-pill" style="font-size:10.5px;">★ ${NP.esc(NP.ConductAnalytics.getStudentOfficer().role_title)}</span>` : ''}</div>
             <div style="font-size:12.5px; opacity:0.92; margin-top:3px;">Lớp <strong>${NP.esc(cls)}</strong>${u.order_index ? ` · STT <strong>${u.order_index}</strong>` : ''}${gvcn ? ` · GVCN: <strong>${NP.esc(gvcn)}</strong>` : ''}</div>
           </div>
         </div>
@@ -1567,7 +1567,7 @@
   }
 
   NP.ExamOps = {
-    version: 'V7.1',
+    version: 'V7.2',
     state: EO,
     loadHub,
     resolveFullTeacherName,
