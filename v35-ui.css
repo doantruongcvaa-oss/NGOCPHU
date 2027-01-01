@@ -2926,3 +2926,228 @@ body.v35-omr-fullscreen .v66-float-menu {
   padding: 11px 12px;
   box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04);
 }
+
+
+/* =====================================================================
+   NGỌC PHÚ PHYSICS V7.0 PRO — LOGO TRÒN TRONG SUỐT, TOAST & ĐẾM NGƯỢC PRESTIGE
+   ===================================================================== */
+
+/* 1. Logo thương hiệu V7.0: 100% hình tròn trong suốt, sáng rõ, KHÔNG nền vuông, KHÔNG chấm xanh */
+.topbar .topbar-logo,
+.topbar-logo {
+  width: 48px !important;
+  height: 48px !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 50% !important;
+  overflow: hidden !important;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.28) !important;
+}
+@media (max-width: 860px) {
+  .topbar .topbar-logo,
+  .topbar-logo { width: 42px !important; height: 42px !important; }
+}
+.brand-logo-box,
+.v51-auth-crest {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.26) !important;
+  overflow: hidden !important;
+}
+.v57-net-dot { display: none !important; }
+
+/* 2. Đẩy Toast xuống dưới Thanh tiện ích (không bao giờ che nút Làm mới / Duyệt GV) */
+.toast-container {
+  top: 102px !important;
+  right: 12px !important;
+}
+
+/* 3. Nút Làm mới thông minh cho Admin & Giáo viên (xoay mượt khi tải) */
+@keyframes v70Spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.v70-qs-ref.is-spinning svg { animation: v70Spin 0.8s linear infinite; }
+
+/* 4. Thẻ Đếm ngược Kỳ thi Prestige Luminous (Cả 3 khối — Khung phát sáng + Vạch sáng xẹt + Giây nhảy ngược) */
+@keyframes v70CdBeamSweep {
+  0%   { transform: translateX(-140%) skewX(-24deg); opacity: 0; }
+  12%  { opacity: 0.95; }
+  48%  { transform: translateX(310%) skewX(-24deg); opacity: 0; }
+  100% { transform: translateX(310%) skewX(-24deg); opacity: 0; }
+}
+@keyframes v70CdGlowPulse {
+  0%, 100% {
+    box-shadow: 0 10px 28px rgba(7, 164, 181, 0.20), 0 0 0 1.5px rgba(7, 164, 181, 0.36);
+  }
+  50% {
+    box-shadow: 0 14px 36px rgba(7, 164, 181, 0.34), 0 0 0 2.5px rgba(34, 211, 238, 0.65);
+  }
+}
+@keyframes v70SecTick {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.03); }
+}
+
+.v70-cd-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  padding: 14px 16px 12px;
+  margin-bottom: 12px;
+  background: var(--grad-brand);
+  color: #FFFFFF;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  animation: v70CdGlowPulse 3.2s ease-in-out infinite;
+}
+.v70-cd-beam {
+  position: absolute;
+  top: -25%;
+  left: 0;
+  width: 34%;
+  height: 155%;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.34) 48%, rgba(255, 255, 255, 0.56) 52%, transparent 100%);
+  pointer-events: none;
+  z-index: 1;
+  animation: v70CdBeamSweep 4.0s ease-in-out infinite;
+}
+.v70-cd-top {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.v70-cd-left { flex: 1 1 auto; min-width: 0; }
+.v70-cd-pill {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.20);
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  color: #FFFFFF;
+  margin-bottom: 6px;
+}
+.v70-cd-title {
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1.25;
+  color: #FFFFFF;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+.v70-cd-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.90);
+}
+.v70-cd-daybox {
+  flex-shrink: 0;
+  text-align: center;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.17);
+  border: 1.5px solid rgba(255, 255, 255, 0.42);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  min-width: 96px;
+}
+.v70-cd-daynum {
+  font-size: 46px;
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  background: linear-gradient(180deg, #FFFFFF 20%, #FDE68A 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.25));
+}
+.v70-cd-daylbl {
+  font-size: 9.8px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.95);
+  margin-top: 3px;
+}
+.v70-cd-clock {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 11px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.28);
+}
+.v70-cd-unit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 68px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+}
+.v70-cd-unit strong {
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: #FFFFFF;
+}
+.v70-cd-unit span {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  color: rgba(255, 255, 255, 0.80);
+  margin-top: 1px;
+}
+.v70-cd-unit.is-sec {
+  background: rgba(253, 224, 71, 0.20);
+  border-color: rgba(253, 224, 71, 0.55);
+  animation: v70SecTick 1s ease-in-out infinite;
+}
+.v70-cd-unit.is-sec strong { color: #FEF08A; }
+.v70-cd-sep {
+  font-size: 18px;
+  font-weight: 900;
+  color: rgba(255, 255, 255, 0.72);
+  margin-top: -8px;
+}
+.v70-cd-quote {
+  position: relative;
+  z-index: 2;
+  margin-top: 8px;
+  text-align: center;
+  font-size: 11.4px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.90);
+}
+@media (max-width: 440px) {
+  .v70-cd-daynum { font-size: 38px; }
+  .v70-cd-daybox { min-width: 82px; padding: 7px 10px; }
+  .v70-cd-unit { min-width: 58px; padding: 4px 8px; }
+  .v70-cd-unit strong { font-size: 18px; }
+}
+[data-theme="cyber"] .v70-cd-hero {
+  background: linear-gradient(135deg, #0B1426 0%, #162447 55%, #0E3A4D 100%);
+  border-color: #22D3EE;
+  box-shadow: 0 10px 34px rgba(6, 182, 212, 0.36), 0 0 0 1.5px rgba(34, 211, 238, 0.50);
+}
+[data-theme="berry"] .v70-cd-hero {
+  animation-name: none;
+  box-shadow: 0 10px 30px rgba(192, 38, 211, 0.30), 0 0 0 1.5px rgba(244, 114, 182, 0.55);
+}
+[data-theme="titanium"] .v70-cd-hero {
+  animation-name: none;
+  box-shadow: 0 10px 30px rgba(234, 88, 12, 0.28), 0 0 0 1.5px rgba(251, 146, 60, 0.55);
+}

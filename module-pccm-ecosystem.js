@@ -712,14 +712,17 @@
     try {
       ECO.pccmCache = await NP.rpc('rpc_admin_get_pccm', { p_token: NP.state.session.token }, 12000);
     } catch (err) {
-      container.innerHTML = `<div class="card"><div class="empty-state">
+      const ce = NP.classifyError ? NP.classifyError(err, 'Chưa kích hoạt bảng Phân công Chuyên môn trên Supabase') : { kind: 'other', title: 'Chưa tải được bảng Phân công Chuyên môn', detail: err.message };
+      container.innerHTML = `<div class="card"><div class="empty-state" style="padding:26px 14px;">
         <div class="empty-ico">${NP.icon('alert', 'ico-lg')}</div>
-        <h3>Chưa kích hoạt bảng Phân công Chuyên môn trên Supabase</h3>
-        <p style="max-width:460px; margin:6px auto 12px;">${NP.esc(err.message || 'Hãy chạy tệp V68_SQL_PCCM_MaMon_Va_PhanHoiDiem_Supabase.sql trên Supabase SQL Editor.')}</p>
-        <button type="button" class="btn btn-soft btn-sm" id="btn-pccm-retry">${NP.icon('refresh', 'ico-sm')} Thử lại</button>
+        <h3>${NP.esc(ce.title)}</h3>
+        <p style="max-width:460px; margin:6px auto 12px;">${NP.esc(ce.detail)}</p>
+        ${ce.kind === 'session'
+          ? `<button type="button" class="btn btn-primary btn-sm" id="btn-pccm-relogin">${NP.icon('play', 'ico-sm')} Đăng nhập lại ngay</button>`
+          : `<button type="button" class="btn btn-soft btn-sm" id="btn-pccm-retry">${NP.icon('refresh', 'ico-sm')} Thử lại</button>`}
       </div></div>`;
-      const br = document.getElementById('btn-pccm-retry');
-      if (br) br.onclick = () => renderAdminPccmTab(container);
+      const br = document.getElementById('btn-pccm-retry'); if (br) br.onclick = () => renderAdminPccmTab(container);
+      const bl = document.getElementById('btn-pccm-relogin'); if (bl) bl.onclick = () => NP.logout?.();
       return;
     }
 
@@ -1076,9 +1079,16 @@
             <textarea id="ec-ann-txt" class="form-control" rows="2" placeholder="VD: Lịch kiểm tra Cuối HKI bắt đầu từ ngày 05/01/2027. Các em nhớ kiểm tra đúng SBD 8 chữ số!">${NP.esc(s.announcement_text || '')}</textarea>
           </div>
 
-          <div class="form-grid-2">
-            <div class="form-group"><label class="form-label">Mốc đếm ngược kỳ thi (tiêu đề)</label><input id="ec-cd-title" class="form-control" value="${NP.esc(s.countdown_title || '')}" placeholder="VD: Kỳ thi Tốt nghiệp THPT 2027" /></div>
-            <div class="form-group"><label class="form-label">Ngày diễn ra kỳ thi</label><input id="ec-cd-date" class="form-control" type="date" value="${NP.esc(s.countdown_date || '')}" /></div>
+          <div style="padding:10px 12px; border-radius:12px; background:var(--bg-main); border:1px solid var(--border); margin-bottom:12px;">
+            <div style="font-size:12.5px; font-weight:800; color:var(--primary-hover); margin-bottom:8px;">Đồng hồ Đếm ngược Kỳ thi nổi bật (tự chia riêng theo Khối lớp):</div>
+            <div class="form-grid-2">
+              <div class="form-group"><label class="form-label">Khối 12 — Tiêu đề kỳ thi</label><input id="ec-cd-title" class="form-control" value="${NP.esc(s.countdown_title || '')}" placeholder="VD: Kỳ thi Tốt nghiệp THPT 2027" /></div>
+              <div class="form-group"><label class="form-label">Khối 12 — Ngày thi</label><input id="ec-cd-date" class="form-control" type="date" value="${NP.esc(s.countdown_date || '')}" /></div>
+            </div>
+            <div class="form-grid-2">
+              <div class="form-group" style="margin-bottom:0;"><label class="form-label">Khối 10 &amp; 11 — Tiêu đề kiểm tra (Giữa kì / Cuối kì)</label><input id="ec-cd1011-title" class="form-control" value="${NP.esc(s.countdown_1011_title || '')}" placeholder="VD: Kiểm tra Giữa học kì II — 2027" /></div>
+              <div class="form-group" style="margin-bottom:0;"><label class="form-label">Khối 10 &amp; 11 — Ngày kiểm tra</label><input id="ec-cd1011-date" class="form-control" type="date" value="${NP.esc(s.countdown_1011_date || '')}" /></div>
+            </div>
           </div>
 
           <div style="padding:10px 12px; border-radius:12px; background:var(--bg-main); border:1px solid var(--border); margin-bottom:12px;">
@@ -1107,6 +1117,8 @@
         announcement_text: document.getElementById('ec-ann-txt').value.trim(),
         countdown_title: document.getElementById('ec-cd-title').value.trim(),
         countdown_date: document.getElementById('ec-cd-date').value || '',
+        countdown_1011_title: (document.getElementById('ec-cd1011-title')?.value || '').trim(),
+        countdown_1011_date: document.getElementById('ec-cd1011-date')?.value || '',
         feature_flags: {
           score_feedback: !!document.getElementById('ec-fl-fb').checked,
           target_calc: !!document.getElementById('ec-fl-calc').checked,
@@ -1348,7 +1360,7 @@
   }
 
   NP.Ecosystem = {
-    version: 'V6.9',
+    version: 'V7.0',
     state: ECO,
     loadBootstrap,
     autoSyncTeacherClassesFromPccm,

@@ -102,19 +102,40 @@
     return 'Mỗi bài kiểm tra là một cơ hội để nhìn rõ phần cần bổ sung. Em xem lại chi tiết bài làm và trao đổi thêm với thầy/cô nhé!';
   }
 
-  // Tải & đệm dữ liệu Hồ sơ Điểm số (dùng chung cho Trang chủ, Sidebar và tab Bảng điểm)
+  function getSwrKey() {
+    const vn = NP.state?.session?.user?.vnedu_code || 'stu';
+    return 'np_stu_prog_swr_v70_' + String(vn).replace(/\W/g, '');
+  }
+  function hydrateSwrCache() {
+    if (SH.data) return;
+    try {
+      const raw = localStorage.getItem(getSwrKey());
+      if (raw) {
+        const obj = JSON.parse(raw);
+        if (obj && Array.isArray(obj.items)) SH.data = obj;
+      }
+    } catch (e) {}
+  }
+
+  // Tải & đệm dữ liệu Hồ sơ Điểm số (SWR — hiện đệm tức thì < 0,1s, làm mới nền siêu tốc!)
   async function loadData(force = false) {
+    hydrateSwrCache();
     if (!force && SH.data && !SH.error) return SH.data;
     SH.loading = true;
     SH.error = '';
     try {
-      SH.data = await NP.rpc('rpc_student_get_progress_hub', {
+      const fresh = await NP.rpc('rpc_student_get_progress_hub', {
         p_token: NP.state.session.token
-      }, 14000);
+      }, 22000);
+      if (fresh) {
+        SH.data = fresh;
+        try { localStorage.setItem(getSwrKey(), JSON.stringify(fresh)); } catch (e) {}
+      }
       return SH.data;
     } catch (err) {
-      SH.error = err.message || 'Chưa tải được dữ liệu điểm số (hãy chạy tệp SQL V6.7 trên Supabase).';
-      return null;
+      const ce = NP.classifyError ? NP.classifyError(err, 'Chưa cập nhật SQL V7.0 trên Supabase') : { detail: err.message };
+      SH.error = ce.detail || err.message || 'Kết nối máy chủ tạm chậm, bấm Thử lại nhé.';
+      return SH.data;
     } finally {
       SH.loading = false;
     }
@@ -166,6 +187,16 @@
       const card = ensure(a.subject_name);
       if (a.teacher_name) card.teachers.add(a.teacher_name);
       if (a.teacher_id && !card.teacherId) card.teacherId = a.teacher_id;
+    });
+
+    // V7.0 Pro: Bổ sung môn học & tên GV từ Thời khóa biểu (nếu lớp đã có TKB)
+    const ttEntries = Array.isArray(NP.TkbConduct?.state?.ttData?.entries) ? NP.TkbConduct.state.ttData.entries : [];
+    ttEntries.forEach((e) => {
+      const sn = normSubjName(e.subject_name);
+      const low = sn.toLowerCase();
+      if (!sn || low.includes('chào cờ') || low === 'shl' || low.includes('sinh hoạt')) return;
+      const card = ensure(sn);
+      if (e.teacher_name) card.teachers.add(e.teacher_name);
     });
 
     const stuExams = Array.isArray(NP.state?.studentExams) ? NP.state.studentExams : [];
@@ -485,21 +516,68 @@
         <div><strong>Thông báo nhà trường:</strong> ${NP.esc(ecoSet.announcement_text)}</div>
       </div>` : '';
 
+    // V7.0 Pro: Thẻ Đếm Ngược Kỳ Thi Prestige Luminous cho CẢ 3 KHỐI (12: Tốt nghiệp THPT | 10 & 11: Giữa/Cuối kì)
     let cdHtml = '';
-    if (NP.Ecosystem?.getFlag?.('show_countdown', true) && ecoSet.countdown_title && ecoSet.countdown_date) {
-      const targetMs = new Date(ecoSet.countdown_date + 'T00:00:00').getTime();
-      const diffDays = Math.ceil((targetMs - Date.now()) / 86400000);
-      if (!isNaN(diffDays) && diffDays >= 0) {
-        cdHtml = `<div class="v68-cd-card">
-          <div style="display:flex; align-items:center; gap:8px; min-width:0;">
-            <span class="v66-kpi-ico warm">${NP.icon('clock', 'ico-sm')}</span>
-            <div style="min-width:0;">
-              <div style="font-size:12.5px; font-weight:800; color:var(--text-main); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${NP.esc(ecoSet.countdown_title)}</div>
-              <div style="font-size:11px; color:var(--text-sub);">Ngày thi: ${fmtDate(ecoSet.countdown_date)}</div>
-            </div>
-          </div>
-          <div class="v68-cd-days"><strong>${diffDays}</strong><span>ngày nữa</span></div>
-        </div>`;
+    let cdTargetMs = 0;
+    const stuClsCode = String(NP.state?.session?.user?.class_code || '').trim();
+    const stuGrade = /^12/.test(stuClsCode) ? 12 : (/^11/.test(stuClsCode) ? 11 : (/^10/.test(stuClsCode) ? 10 : 12));
+    if (NP.Ecosystem?.getFlag?.('show_countdown', true)) {
+      let cdTitle = '', cdDate = '', cdBadge = '';
+      if (stuGrade === 12) {
+        cdTitle = ecoSet.countdown_title || '';
+        cdDate  = ecoSet.countdown_date || '';
+        cdBadge = 'KHỐI 12 · MỐC QUAN TRỌNG';
+      } else {
+        cdTitle = ecoSet.countdown_1011_title || ecoSet.countdown_title || '';
+        cdDate  = ecoSet.countdown_1011_date || ecoSet.countdown_date || '';
+        cdBadge = `KHỐI ${stuGrade} · LỊCH KIỂM TRA`;
+      }
+      if (cdTitle && cdDate) {
+        const ms = new Date(cdDate + 'T07:30:00').getTime();
+        const diffMs = ms - Date.now();
+        if (!isNaN(ms) && diffMs > 0) {
+          cdTargetMs = ms;
+          const totalSec = Math.floor(diffMs / 1000);
+          const dVal = Math.floor(totalSec / 86400);
+          const hVal = Math.floor((totalSec % 86400) / 3600);
+          const mVal = Math.floor((totalSec % 3600) / 60);
+          const sVal = totalSec % 60;
+          const quotes12 = [
+            'Mỗi ngày chắc thêm 2 dạng bài — tự tin bứt phá vào cánh cổng Đại học mơ ước!',
+            'Kỷ luật hôm nay là điểm số rực rỡ trong ngày thi chính thức!',
+            'Tập trung ôn đúng trọng tâm, rà kỹ câu sai — thành công đang đến gần từng ngày!'
+          ];
+          const quotes1011 = [
+            'Ôn tập sớm mỗi ngày 30 phút — nhẹ nhàng chinh phục điểm Tốt theo Thông tư 22!',
+            'Chắc kiến thức nền hôm nay là bước đệm vững vàng cho năm học cuối cấp!',
+            'Rà soát lại phiếu chấm OMR các đợt trước để không lặp lại sai sót nhé!'
+          ];
+          const qPool = stuGrade === 12 ? quotes12 : quotes1011;
+          const dayIdx = Math.floor(Date.now() / 86400000) % qPool.length;
+          cdHtml = `
+            <div class="v70-cd-hero" id="v70-cd-hero" data-target-ms="${ms}">
+              <div class="v70-cd-beam" aria-hidden="true"></div>
+              <div class="v70-cd-top">
+                <div class="v70-cd-left">
+                  <span class="v70-cd-pill">${NP.esc(cdBadge)}</span>
+                  <div class="v70-cd-title">${NP.esc(cdTitle)}</div>
+                  <div class="v70-cd-date">${NP.icon('calendar', 'ico-sm')} <span>Ngày thi: <strong>${fmtDate(cdDate)}</strong></span></div>
+                </div>
+                <div class="v70-cd-daybox">
+                  <div class="v70-cd-daynum" id="v70-cd-d">${dVal}</div>
+                  <div class="v70-cd-daylbl">NGÀY CÒN LẠI</div>
+                </div>
+              </div>
+              <div class="v70-cd-clock">
+                <div class="v70-cd-unit"><strong id="v70-cd-h">${String(hVal).padStart(2, '0')}</strong><span>GIỜ</span></div>
+                <div class="v70-cd-sep">:</div>
+                <div class="v70-cd-unit"><strong id="v70-cd-m">${String(mVal).padStart(2, '0')}</strong><span>PHÚT</span></div>
+                <div class="v70-cd-sep">:</div>
+                <div class="v70-cd-unit is-sec"><strong id="v70-cd-s">${String(sVal).padStart(2, '0')}</strong><span>GIÂY</span></div>
+              </div>
+              <div class="v70-cd-quote">✦ ${NP.esc(qPool[dayIdx])}</div>
+            </div>`;
+        }
       }
     }
 
@@ -574,6 +652,21 @@
         </div>
       `)}
     `;
+
+    if (window.__NP_CD_TIMER__) { clearInterval(window.__NP_CD_TIMER__); window.__NP_CD_TIMER__ = null; }
+    if (cdTargetMs > 0) {
+      const tickCd = () => {
+        if (document.hidden) return;
+        const elD = document.getElementById('v70-cd-d');
+        if (!elD) { clearInterval(window.__NP_CD_TIMER__); window.__NP_CD_TIMER__ = null; return; }
+        const diff = Math.max(0, Math.floor((cdTargetMs - Date.now()) / 1000));
+        elD.textContent = String(Math.floor(diff / 86400));
+        const elH = document.getElementById('v70-cd-h'); if (elH) elH.textContent = String(Math.floor((diff % 86400) / 3600)).padStart(2, '0');
+        const elM = document.getElementById('v70-cd-m'); if (elM) elM.textContent = String(Math.floor((diff % 3600) / 60)).padStart(2, '0');
+        const elS = document.getElementById('v70-cd-s'); if (elS) elS.textContent = String(diff % 60).padStart(2, '0');
+      };
+      window.__NP_CD_TIMER__ = setInterval(tickCd, 1000);
+    }
 
     const bRetry = document.getElementById('btn-sh-home-retry');
     if (bRetry) bRetry.onclick = async () => { await loadData(true); renderHomeSubjects(container, onOpenSubject); };
@@ -965,7 +1058,7 @@
   }
 
   NP.Modules.studentHub = {
-    version: 'V6.8',
+    version: 'V7.0',
     loadData,
     getSubjectCardsData,
     renderHomeSubjects,

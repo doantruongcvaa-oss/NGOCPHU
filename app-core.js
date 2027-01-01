@@ -132,6 +132,23 @@
       });
     }
 
+    // V7.0 Pro: Đồng bộ đa tab (tránh lỗi phiên xác sống khi mở song song Admin & Học sinh)
+    if (!window.__NP_STORAGE_SYNC__) {
+      window.__NP_STORAGE_SYNC__ = true;
+      window.addEventListener('storage', (ev) => {
+        if (ev.key !== NP.CONFIG.SESSION_STORAGE_KEY) return;
+        const curTok = state.session?.token || '';
+        let nextObj = null;
+        try { nextObj = ev.newValue ? JSON.parse(ev.newValue) : null; } catch (e) {}
+        if (!curTok) return;
+        if (!nextObj || nextObj.token !== curTok) {
+          state.session = null;
+          NP.toast('Trình duyệt vừa đăng xuất hoặc chuyển sang tài khoản khác ở tab bên cạnh.', 'warn');
+          renderLogin();
+        }
+      });
+    }
+
     const saved = NP.getSession();
     if (saved?.token) {
       // Nếu mất mạng ngay lúc mở app & có phiên giáo viên đã lưu -> vào thẳng chế độ Ngoại tuyến chấm OMR 100%!
@@ -214,13 +231,19 @@
     } else {
       NP.setGhostFooterActions('');
       state.studentPortalTab = state.studentPortalTab || 'home';
+      // V7.0 Pro: Nạp nhanh lõi (Đề thi + Hệ sinh thái + TKB) để mở màn hình tức thì!
       await Promise.all([
         loadStudentExams(),
-        NP.Modules.studentHub?.loadData ? NP.Modules.studentHub.loadData(true).catch(() => null) : Promise.resolve(),
         NP.Ecosystem?.loadBootstrap ? NP.Ecosystem.loadBootstrap(true).catch(() => null) : Promise.resolve(),
         NP.TkbConduct?.loadTimetable ? NP.TkbConduct.loadTimetable(null, true).catch(() => null) : Promise.resolve()
       ]);
       renderStudentShell();
+      // Làm mới hồ sơ điểm số (SWR — không chặn mở trang, xong tự cập nhật Lưới môn & Sidebar!)
+      if (NP.Modules.studentHub?.loadData) {
+        NP.Modules.studentHub.loadData(true).then(() => {
+          if (state.session?.role === 'student') renderStudentShell();
+        }).catch(() => {});
+      }
       if (state.session.user.must_change_password) openChangePasswordModal(true);
       else if (state.pendingExamCode) NP.openStudentExamLobby(state.pendingExamCode);
     }
@@ -246,8 +269,9 @@
     NP.setGhostFooterActions('');
     const app = document.getElementById('app');
     const tab = state.loginTab;
-    const bioVault = NP.Biometric.getVault();
-    const canBio = NP.Biometric.isSupported() && NP.Biometric.isEnabled();
+    const bioRole = tab === 'student' ? 'student' : 'teacher';
+    const bioVault = NP.Biometric.getVault(bioRole);
+    const canBio = NP.Biometric.isSupported() && NP.Biometric.isEnabled(bioRole);
     const examNotice = state.pendingExamCode
       ? `<div class="info-banner teal" style="margin-bottom:12px;">${NP.icon('fileText', 'ico-sm')}<div>Đang mở mã đề <strong>${NP.esc(state.pendingExamCode)}</strong>. Đăng nhập bằng <strong>Mã vnEdu</strong> để vào kiểm tra.</div></div>`
       : '';
@@ -329,7 +353,7 @@
             </div>
           </div>
           <button type="submit" class="btn btn-primary btn-block v51-auth-btn" id="login-submit-btn">${NP.icon('play', 'ico-sm')} <span>${isStu ? 'Đăng nhập Học sinh' : 'Đăng nhập'}</span></button>
-          ${!isStu && canBio ? `<button type="button" class="btn btn-soft btn-block v51-auth-bio" id="btn-bio-login">${NP.icon('fingerprint', 'ico-sm')} Mở nhanh Vân tay / Face ID (${NP.esc(bioVault.label || '')})</button>` : ''}
+          ${canBio ? `<button type="button" class="btn btn-soft btn-block v51-auth-bio" id="btn-bio-login">${NP.icon('fingerprint', 'ico-sm')} Mở nhanh Vân tay / Face ID (${NP.esc(bioVault?.label || 'Đã lưu')})</button>` : ''}
         </form>`;
     }
 
@@ -474,7 +498,7 @@
         state.session = { token: res.token, role: res.role, user: res.user, server_now: res.server_now };
         state.isOfflineMode = false;
         NP.setSession(state.session);
-        const bv = NP.Biometric.getVault();
+        const bv = NP.Biometric.getVault(res?.role || bioRole);
         if (bv && bv.label === res.user.full_name && bv.role === res.role) {
           bv.token = res.token;
           safeSetLS(NP.CONFIG.BIO_STORAGE_KEY, JSON.stringify(bv));
@@ -503,7 +527,7 @@
             return;
           }
           try {
-            const unlocked = await NP.Biometric.unlock();
+            const unlocked = await NP.Biometric.unlock(bioRole);
             const bioTok = (typeof unlocked === 'object' && unlocked) ? (unlocked.bioToken || '') : '';
             const legacyTok = (typeof unlocked === 'object' && unlocked) ? (unlocked.token || '') : String(unlocked || '');
             let res = null;
@@ -521,7 +545,7 @@
             state.isOfflineMode = false;
             NP.setSession(state.session);
             // Tự nâng cấp vault cũ sang mã 180 ngày nếu chưa có bioToken
-            const bv = NP.Biometric.getVault();
+            const bv = NP.Biometric.getVault(res?.role || bioRole);
             if (bv) {
               bv.token = activeTok;
               if (!bv.bioToken && res.role === 'teacher') {
@@ -560,6 +584,84 @@
     if (NP.Modules?.studentHub?.clearCache) NP.Modules.studentHub.clearCache(); if (NP.Ecosystem?.clearCache) NP.Ecosystem.clearCache(); if (NP.TkbConduct?.clearCache) NP.TkbConduct.clearCache(); NP.setSession(null); state.session = null; state.studentPortalTab = 'home'; state.studentActiveSubject = ''; NP.toast('Đã đăng xuất an toàn.', 'info'); renderLogin();
   }
   NP.logout = handleLogout;
+
+  // V7.0 Pro: Bộ đánh chặn hết phiên toàn cục (không để màn hình xác sống hay báo sai SQL)
+  let _expHandling = false;
+  NP._onSessionExpired = function (reasonMsg) {
+    if (_expHandling || !state.session) return;
+    _expHandling = true;
+    const prevRole = state.session.role === 'student' ? 'student' : 'teacher';
+    const bioAvail = NP.Biometric?.isSupported?.() && NP.Biometric?.isEnabled?.(prevRole);
+    state.session = null;
+    NP.setSession(null);
+    if (NP.Modules?.studentHub?.clearCache) NP.Modules.studentHub.clearCache();
+    if (NP.Ecosystem?.clearCache) NP.Ecosystem.clearCache();
+    if (NP.TkbConduct?.clearCache) NP.TkbConduct.clearCache();
+    try {
+      NP.openModal({
+        title: 'Phiên làm việc đã hết hạn',
+        icon: 'lock',
+        size: 'sm',
+        bodyHtml: `
+          <div class="info-banner warm" style="margin-bottom:10px; font-size:13px;">
+            ${NP.icon('alert', 'ico-sm')}
+            <div>${NP.esc(reasonMsg || 'Phiên đăng nhập đã hết hạn hoặc tài khoản vừa được đổi ở tab/thiết bị khác.')}</div>
+          </div>
+          <p style="font-size:12.5px; color:var(--text-sub); margin:0;">Bấm nút bên dưới để đăng nhập lại ngay (dữ liệu của bạn vẫn được lưu an toàn 100%).</p>`,
+        footerHtml: `
+          ${bioAvail ? `<button type="button" class="btn btn-soft btn-sm" id="btn-v70-re-bio">${NP.icon('fingerprint', 'ico-sm')} Mở khóa Vân tay/Face ID</button>` : ''}
+          <button type="button" class="btn btn-primary btn-sm" id="btn-v70-re-login">${NP.icon('play', 'ico-sm')} Đăng nhập lại</button>`
+      });
+      const bLog = document.getElementById('btn-v70-re-login');
+      if (bLog) bLog.onclick = () => { NP.closeModal(); state.loginTab = prevRole; _expHandling = false; renderLogin(); };
+      const bBio = document.getElementById('btn-v70-re-bio');
+      if (bBio) bBio.onclick = async () => {
+        bBio.disabled = true; bBio.innerHTML = `<span class="spinner-sm"></span> Đang xác thực...`;
+        try {
+          const unlocked = await NP.Biometric.unlock(prevRole);
+          const r = unlocked.bioToken
+            ? await NP.rpc('rpc_biometric_login', { p_bio_token: unlocked.bioToken }, 12000)
+            : await NP.rpc('rpc_get_session', { p_token: unlocked.token }, 10000);
+          state.session = { token: r.token || unlocked.token, role: r.role, user: r.user, server_now: r.server_now };
+          NP.setSession(state.session);
+          NP.closeModal();
+          _expHandling = false;
+          NP.toast(`Chào mừng trở lại, ${r.user.full_name}!`, 'success');
+          await enterPortal();
+        } catch (e) {
+          NP.closeModal();
+          state.loginTab = prevRole;
+          _expHandling = false;
+          NP.toast(e.message || 'Vui lòng đăng nhập lại bằng mật khẩu.', 'warn');
+          renderLogin();
+        }
+      };
+    } catch (e) {
+      state.loginTab = prevRole;
+      _expHandling = false;
+      renderLogin();
+    }
+    setTimeout(() => { _expHandling = false; }, 4000);
+  };
+
+  // V7.0 Pro: Nút Làm mới Thông minh theo ngữ cảnh cho Admin & Giáo viên (giữ nguyên vị trí tab!)
+  NP.refreshCurrentTeacherView = async function () {
+    if (state.session?.role !== 'teacher') return;
+    if (navigator.onLine === false) {
+      NP.toast('Thiết bị đang ngoại tuyến (Offline) — dùng dữ liệu cục bộ trên máy.', 'warn');
+      return;
+    }
+    try {
+      const tasks = [loadTeacherStudentsData().catch(() => {})];
+      if (state.session.user?.teacher_role === 'super_admin') tasks.push(loadAdminPendingBadge().catch(() => {}));
+      if (NP.Ecosystem?.loadBootstrap) tasks.push(NP.Ecosystem.loadBootstrap(true).catch(() => {}));
+      await Promise.all(tasks);
+      renderTeacherShell(true);
+      NP.toast('Đã làm mới dữ liệu trang hiện tại!', 'success');
+    } catch (err) {
+      NP.toast(err.message || 'Không thể làm mới lúc này.', 'error');
+    }
+  };
 
   // ===================================================================
   // 2. MODAL ĐỔI MẬT KHẨU / MÃ PIN (GV: 6–9 KÝ TỰ | HS: 8–12 KÝ TỰ)
@@ -609,10 +711,9 @@
       if (newPw !== cfPw) { errEl.innerHTML = `${NP.icon('alert', 'ico-sm')}<div>Xác nhận mật khẩu chưa khớp.</div>`; errEl.style.display = 'flex'; return; }
       try {
         await NP.rpc('rpc_change_password', { p_token: state.session.token, p_old_password: oldPw, p_new_password: newPw });
-        if (state.session.role === 'teacher') {
-          NP.rpc('rpc_biometric_revoke', { p_token: state.session.token, p_revoke_all: true }).catch(() => {});
-          NP.Biometric.disable();
-        } else {
+        NP.rpc('rpc_biometric_revoke', { p_token: state.session.token, p_revoke_all: true }).catch(() => {});
+        NP.Biometric.disable(state.session.role);
+        if (state.session.role === 'student') {
           state.session.user.is_default_password = false; state.session.user.must_change_password = false; NP.setSession(state.session);
         }
         NP.closeModal(); NP.toast('Đã đổi mật khẩu thành công!', 'success');
@@ -2118,7 +2219,23 @@
           } catch (err) { NP.toast(err.message, 'error'); }
         };
       });
-    } catch (err) { NP.toast(err.message, 'error'); }
+    } catch (err) {
+      const ce = NP.classifyError ? NP.classifyError(err, 'Chưa tải được danh sách Giáo viên') : { kind: 'other', title: 'Chưa tải được danh sách Giáo viên', detail: err.message };
+      container.innerHTML = `<div class="card"><div class="empty-state" style="padding:26px 14px;">
+        <div class="empty-ico">${NP.icon('alert', 'ico-lg')}</div>
+        <h3>${NP.esc(ce.title)}</h3>
+        <p style="max-width:440px; margin:6px auto 12px;">${NP.esc(ce.detail)}</p>
+        <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+          ${ce.kind === 'session'
+            ? `<button type="button" class="btn btn-primary btn-sm" id="btn-adm-err-relogin">${NP.icon('play', 'ico-sm')} Đăng nhập lại ngay</button>`
+            : `<button type="button" class="btn btn-soft btn-sm" id="btn-adm-err-retry">${NP.icon('refresh', 'ico-sm')} Thử lại</button>`}
+        </div>
+      </div></div>`;
+      const bRl = document.getElementById('btn-adm-err-relogin');
+      if (bRl) bRl.onclick = () => { state.loginTab = 'teacher'; handleLogout(); };
+      const bRt = document.getElementById('btn-adm-err-retry');
+      if (bRt) bRt.onclick = () => renderAdminTeachersView(container);
+    }
   }
 
   // ===================================================================

@@ -12,8 +12,8 @@
 
   <!-- PWA Manifest & Biểu tượng ứng dụng 192/512 -->
  <link rel="manifest" href="./manifest.webmanifest?v=5.1" />
-  <link rel="icon" type="image/png" sizes="512x512" href="./logo.png?v=5.1" />
-  <link rel="apple-touch-icon" sizes="512x512" href="./logo.png?v=5.1" />
+  <link rel="icon" type="image/png" sizes="512x512" href="./logo.png?v=7.0" />
+  <link rel="apple-touch-icon" sizes="512x512" href="./logo.png?v=7.0" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -39,7 +39,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 
   <link rel="stylesheet" href="styles.css?v=5.1" />
-  <link rel="stylesheet" href="v35-ui.css?v=6.9" />
+  <link rel="stylesheet" href="v35-ui.css?v=7.0" />
 </head>
 <body>
   <div id="app" class="app-root">
@@ -106,7 +106,7 @@
 
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('./sw.js?v=6.9', { scope: './' }).catch(function () {});
+          navigator.serviceWorker.register('./sw.js?v=7.0', { scope: './' }).catch(function () {});
         });
       }
 
@@ -153,7 +153,7 @@
       APP_NAME: 'NGỌC PHÚ PHYSICS',
       APP_BRAND_EN: 'NGỌC PHÚ PHYSICS',
       APP_SYSTEM_TITLE: 'Hệ thống khảo thí trực tuyến',
-      APP_VERSION: 'V6.9',
+      APP_VERSION: 'V7.0',
       APP_TAGLINE: 'Kiểm tra trực tuyến • Đảo đề • Chấm phiếu Camera',
       SCHOOL_NAME: 'TRƯỜNG THPT CHU VĂN AN A',
       DEPARTMENT_NAME: 'SỞ GD&ĐT ĐỒNG NAI',
@@ -163,7 +163,7 @@
         phone: '0979545416',
         phoneDisplay: '0979 545 416',
         year: '2026',
-        version: 'V6.9 Pro'
+        version: 'V7.0 Pro'
       },
       SUPABASE_URL: 'https://vjvrjcvqbgjpotonxmme.supabase.co',
       SUPABASE_KEY: 'sb_publishable_jkvq7p5aNlCCnulZcTVUag_n5XepalB',
@@ -296,7 +296,12 @@
               if (isRawNetMsg(error.message)) {
                 throw makeNetErr('Thiết bị chưa kết nối mạng (Wi-Fi/4G) hoặc kết nối máy chủ bị gián đoạn. Vui lòng kiểm tra mạng rồi thử lại.');
               }
-              throw new Error(error.message || 'Lỗi kết nối máy chủ.');
+              var errTxt = String(error.message || 'Lỗi kết nối máy chủ.');
+              if (/phi[eê]n\s*đăng\s*nh[ậa]p|h[ếe]t\s*h[ạa]n|invalid\s*session/i.test(errTxt)
+                  && !/^rpc_(login|biometric_login|register_teacher|get_session|logout)$/.test(String(fnName || ''))) {
+                try { if (typeof window.NP._onSessionExpired === 'function') window.NP._onSessionExpired(errTxt); } catch (_se) {}
+              }
+              throw new Error(errTxt);
             }
             return data;
           };
@@ -497,26 +502,57 @@
 
     window.NP.Biometric = {
       isSupported() { return !!(window.PublicKeyCredential && navigator.credentials && window.isSecureContext); },
-      getVault() {
-        try { const raw = localStorage.getItem(window.NP.CONFIG.BIO_STORAGE_KEY); return raw ? JSON.parse(raw) : null; }
-        catch (e) { return null; }
+      _keyFor(role) {
+        const r = (role === 'student') ? 'student' : 'teacher';
+        return r === 'student' ? 'np_bio_vault_student_v7' : 'np_bio_vault_teacher_v7';
       },
-      isEnabled() { const v = this.getVault(); return !!(v && v.credId && (v.bioToken || v.token)); },
-      disable() {
-        const v = this.getVault();
+      getVault(role) {
+        const r = role || (window.NP?.state?.session?.role === 'student' ? 'student' : 'teacher');
+        try {
+          const raw = localStorage.getItem(this._keyFor(r));
+          if (raw) return JSON.parse(raw);
+          const leg = localStorage.getItem(window.NP.CONFIG.BIO_STORAGE_KEY);
+          if (leg) {
+            const obj = JSON.parse(leg);
+            if (obj && (obj.role || 'teacher') === r) {
+              localStorage.setItem(this._keyFor(r), leg);
+              return obj;
+            }
+          }
+        } catch (e) {}
+        return null;
+      },
+      isEnabled(role) {
+        const v = this.getVault(role);
+        return !!(v && v.credId && (v.bioToken || v.token));
+      },
+      disable(role) {
+        const r = role || (window.NP?.state?.session?.role === 'student' ? 'student' : 'teacher');
+        const v = this.getVault(r);
         if (v && v.bioToken && window.NP && typeof window.NP.rpc === 'function' && navigator.onLine !== false) {
           window.NP.rpc('rpc_biometric_revoke', { p_bio_token: v.bioToken }).catch(function () {});
         }
-        try { localStorage.removeItem(window.NP.CONFIG.BIO_STORAGE_KEY); } catch (e) {}
+        try {
+          localStorage.removeItem(this._keyFor(r));
+          if (r === 'teacher') localStorage.removeItem(window.NP.CONFIG.BIO_STORAGE_KEY);
+        } catch (e) {}
       },
       async register(session) {
         if (!this.isSupported()) throw new Error('Thiết bị chưa hỗ trợ Vân tay / Face ID.');
+        if (!session || !session.token || !session.user) throw new Error('Phiên đăng nhập không hợp lệ.');
+        const role = session.role === 'student' ? 'student' : 'teacher';
+        if (role === 'student' && session.user.is_default_password) {
+          throw new Error('Em hãy đổi mật khẩu mặc định (ngày sinh) sang mật khẩu riêng trước khi bật Vân tay / Face ID nhé!');
+        }
         const challenge = new Uint8Array(32); crypto.getRandomValues(challenge);
-        const uid = new TextEncoder().encode(String(session.user.id || 'teacher').slice(0, 32));
+        const uid = new TextEncoder().encode((role + '_' + String(session.user.id || 'user')).slice(0, 32));
+        const uname = role === 'student'
+          ? (session.user.vnedu_code || 'hocsinh')
+          : (session.user.email || session.user.username || 'teacher');
         const cred = await navigator.credentials.create({
           publicKey: {
             challenge, rp: { name: window.NP.CONFIG.APP_NAME },
-            user: { id: uid, name: session.user.email || session.user.username || 'teacher', displayName: session.user.full_name || 'Giáo viên' },
+            user: { id: uid, name: uname, displayName: session.user.full_name || (role === 'student' ? 'Học sinh' : 'Giáo viên') },
             pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
             authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
             timeout: 60000
@@ -524,30 +560,33 @@
         });
         const rawId = btoa(String.fromCharCode(...new Uint8Array(cred.rawId)));
         let bioToken = '';
+        const devLabel = ((navigator.platform || '') + ' ' + (navigator.userAgent || '').slice(0, 48)).trim();
+        const reg = await window.NP.rpc('rpc_biometric_register', {
+          p_token: session.token,
+          p_cred_id: rawId,
+          p_device_label: devLabel || 'Thiết bị cá nhân'
+        }, 12000);
+        if (reg && reg.bio_token) bioToken = reg.bio_token;
+        const payload = JSON.stringify({
+          credId: rawId,
+          bioToken: bioToken,
+          token: session.token,
+          label: session.user.full_name || uname,
+          role: role,
+          savedAt: new Date().toISOString()
+        });
         try {
-          const devLabel = (navigator.platform || '') + ' ' + (navigator.userAgent || '').slice(0, 48);
-          const reg = await window.NP.rpc('rpc_biometric_register', {
-            p_token: session.token,
-            p_cred_id: rawId,
-            p_device_label: devLabel.trim()
-          }, 10000);
-          if (reg && reg.bio_token) bioToken = reg.bio_token;
+          localStorage.setItem(this._keyFor(role), payload);
+          if (role === 'teacher') localStorage.setItem(window.NP.CONFIG.BIO_STORAGE_KEY, payload);
         } catch (e) {}
-        try {
-          localStorage.setItem(window.NP.CONFIG.BIO_STORAGE_KEY, JSON.stringify({
-            credId: rawId,
-            bioToken: bioToken,
-            token: session.token,
-            label: session.user.full_name,
-            role: session.role,
-            savedAt: new Date().toISOString()
-          }));
-        } catch (e) {}
-        return { ok: true, persistent: !!bioToken };
+        return { ok: true, persistent: !!bioToken, role: role };
       },
-      async unlock() {
-        const vault = this.getVault();
-        if (!vault || !vault.credId || (!vault.bioToken && !vault.token)) throw new Error('Chưa bật Vân tay / Face ID trên máy này.');
+      async unlock(role) {
+        const r = role || (window.NP?.state?.session?.role === 'student' ? 'student' : 'teacher');
+        const vault = this.getVault(r);
+        if (!vault || !vault.credId || (!vault.bioToken && !vault.token)) {
+          throw new Error('Chưa bật Vân tay / Face ID cho vai trò này trên thiết bị.');
+        }
         const challenge = new Uint8Array(32); crypto.getRandomValues(challenge);
         const bin = atob(vault.credId);
         const idBytes = new Uint8Array(bin.length);
@@ -555,8 +594,26 @@
         await navigator.credentials.get({
           publicKey: { challenge, allowCredentials: [{ type: 'public-key', id: idBytes }], userVerification: 'required', timeout: 60000 }
         });
-        return { bioToken: vault.bioToken || '', token: vault.token || '' };
+        return { bioToken: vault.bioToken || '', token: vault.token || '', role: vault.role || r, label: vault.label || '' };
       }
+    };
+
+    window.NP.classifyError = function (err, fallbackMissingTitle) {
+      var msg = String((err && err.message) ? err.message : (err || '')).trim();
+      var low = msg.toLowerCase();
+      if (/phi[eê]n\s*đăng\s*nh[ậa]p|h[ếe]t\s*h[ạa]n|session.*expir|invalid.*token|không\s*hợp\s*lệ/.test(low)) {
+        return { kind: 'session', title: 'Phiên làm việc đã hết hạn', detail: 'Vì lý do bảo mật hoặc thiết bị vừa đổi tài khoản, vui lòng đăng nhập lại (hoặc mở khóa bằng Vân tay / Face ID).' };
+      }
+      if (/qu[áa]\s*l[âa]u|timeout|m[ạa]ng|failed to fetch|network|k[ếe]t\s*n[ốo]i/.test(low)) {
+        return { kind: 'network', title: 'Kết nối máy chủ tạm gián đoạn', detail: msg || 'Mạng Wi-Fi/4G đang yếu. Bấm Thử lại sau vài giây.' };
+      }
+      if (/ch[ỉi]\s*qu[ảa]n\s*tr[ịi]|kh[ôo]ng\s*c[óo]\s*quy[ềe]n|permission/.test(low)) {
+        return { kind: 'permission', title: 'Không đủ quyền truy cập', detail: msg };
+      }
+      if (/does not exist|could not find the function|undefined_table|relation .* does not exist/.test(low)) {
+        return { kind: 'missing_sql', title: fallbackMissingTitle || 'Cần cập nhật SQL trên Supabase', detail: msg };
+      }
+      return { kind: 'other', title: 'Chưa thể tải dữ liệu', detail: msg || 'Đã có sự cố tạm thời, vui lòng bấm Thử lại.' };
     };
 
     window.NP.pushToGoogleSheet = async function (webhookUrl, sheetTitle, headers, rows) {
@@ -628,7 +685,7 @@
       calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
       award: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>',
       bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>',
-      logo: `<img src="./logo.png?v=5.1" alt="NGỌC PHÚ PHYSICS" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" />`,
+      logo: `<img src="./logo.png?v=7.0" alt="NGỌC PHÚ PHYSICS" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" />`,
       palette: `<svg viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="17.5" cy="10.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="8.5" cy="7.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="6.5" cy="12.5" r="1.2" fill="currentColor" stroke="none"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.75 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"/></svg>`,
       mic: `<svg viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 10.5a7 7 0 0 0 14 0"/><line x1="12" y1="17.5" x2="12" y2="21.5"/><line x1="8.5" y1="21.5" x2="15.5" y2="21.5"/></svg>`,
       copyright: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M14.8 9.2a4 4 0 1 0 0 5.6"/></svg>`,
@@ -807,10 +864,10 @@
   </script>
 
   <!-- ĐỒNG BỘ MÔ-ĐUN v5.1 Pro (NẠP NHANH DEFER + CACHE-FIRST OFFLINE 100%) -->
-  <script defer src="app-core.js?v=6.9" onerror="window.__NP_ERRORS__.push('Không tải được app-core.js.')"></script>
-  <script defer src="v35-ui.js?v=6.9"></script>
-  <script defer src="module-pccm-ecosystem.js?v=6.9" onerror="this.dataset.pending='1'"></script>
-  <script defer src="module-timetable-conduct.js?v=6.9" onerror="this.dataset.pending='1'"></script>
+  <script defer src="app-core.js?v=7.0" onerror="window.__NP_ERRORS__.push('Không tải được app-core.js.')"></script>
+  <script defer src="v35-ui.js?v=7.0"></script>
+  <script defer src="module-pccm-ecosystem.js?v=7.0" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-timetable-conduct.js?v=7.0" onerror="this.dataset.pending='1'"></script>
   <script defer src="roster-hybrid.js?v=5.1" onerror="this.dataset.pending='1'"></script>
   <script defer src="docx-parser.js?v=5.1" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-exams.js?v=5.3" onerror="this.dataset.pending='1'"></script>
@@ -822,7 +879,7 @@
   <script defer src="omr-cam-export.js?v=6.4" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-omr.js?v=6.8" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-gradebook.js?v=5.5" onerror="this.dataset.pending='1'"></script>
-  <script defer src="module-student-hub.js?v=6.8" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-student-hub.js?v=7.0" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-drive-vault.js?v=5.5.1" onerror="this.dataset.pending='1'"></script>
   <script defer src="essay-engine.js?v=6.4" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-essay.js?v=6.4" onerror="this.dataset.pending='1'"></script>

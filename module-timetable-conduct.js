@@ -520,11 +520,17 @@
       ]);
       tt = r1; vers = r2?.versions || [];
     } catch (err) {
-      container.innerHTML = `<div class="card"><div class="empty-state">
+      const ce = NP.classifyError ? NP.classifyError(err, 'Chưa kích hoạt bảng Thời khóa biểu trên Supabase') : { kind: 'other', title: 'Chưa tải được Thời khóa biểu', detail: err.message };
+      container.innerHTML = `<div class="card"><div class="empty-state" style="padding:26px 14px;">
         <div class="empty-ico">${NP.icon('alert', 'ico-lg')}</div>
-        <h3>Chưa kích hoạt bảng Thời khóa biểu trên Supabase</h3>
-        <p style="max-width:460px; margin:6px auto 12px;">${NP.esc(err.message || 'Hãy chạy tệp V69_SQL_ThoiKhoaBieu_Va_ThiDuaDoan_Supabase.sql trên Supabase SQL Editor.')}</p>
+        <h3>${NP.esc(ce.title)}</h3>
+        <p style="max-width:460px; margin:6px auto 12px;">${NP.esc(ce.detail)}</p>
+        ${ce.kind === 'session'
+          ? `<button type="button" class="btn btn-primary btn-sm" id="btn-tt-err-relogin">${NP.icon('play', 'ico-sm')} Đăng nhập lại ngay</button>`
+          : `<button type="button" class="btn btn-soft btn-sm" id="btn-tt-err-retry">${NP.icon('refresh', 'ico-sm')} Thử lại</button>`}
       </div></div>`;
+      const b1 = document.getElementById('btn-tt-err-retry'); if (b1) b1.onclick = () => renderAdminTimetableTab(container);
+      const b2 = document.getElementById('btn-tt-err-relogin'); if (b2) b2.onclick = () => NP.logout?.();
       return;
     }
 
@@ -1034,11 +1040,17 @@
       data = await NP.rpc('rpc_admin_get_conduct_console', { p_token: NP.state.session.token }, 12000);
       TC.conductAdminData = data;
     } catch (err) {
-      container.innerHTML = `<div class="card"><div class="empty-state">
+      const ce = NP.classifyError ? NP.classifyError(err, 'Chưa kích hoạt bảng Thi đua Đoàn trường trên Supabase') : { kind: 'other', title: 'Chưa tải được dữ liệu Thi đua Đoàn trường', detail: err.message };
+      container.innerHTML = `<div class="card"><div class="empty-state" style="padding:26px 14px;">
         <div class="empty-ico">${NP.icon('alert', 'ico-lg')}</div>
-        <h3>Chưa kích hoạt bảng Thi đua Đoàn trường trên Supabase</h3>
-        <p style="max-width:460px; margin:6px auto 12px;">${NP.esc(err.message || 'Hãy chạy tệp V69_SQL_ThoiKhoaBieu_Va_ThiDuaDoan_Supabase.sql trên Supabase SQL Editor.')}</p>
+        <h3>${NP.esc(ce.title)}</h3>
+        <p style="max-width:460px; margin:6px auto 12px;">${NP.esc(ce.detail)}</p>
+        ${ce.kind === 'session'
+          ? `<button type="button" class="btn btn-primary btn-sm" id="btn-cd-err-relogin">${NP.icon('play', 'ico-sm')} Đăng nhập lại ngay</button>`
+          : `<button type="button" class="btn btn-soft btn-sm" id="btn-cd-err-retry">${NP.icon('refresh', 'ico-sm')} Thử lại</button>`}
       </div></div>`;
+      const b1 = document.getElementById('btn-cd-err-retry'); if (b1) b1.onclick = () => renderAdminConductTab(container);
+      const b2 = document.getElementById('btn-cd-err-relogin'); if (b2) b2.onclick = () => NP.logout?.();
       return;
     }
 
@@ -1528,7 +1540,7 @@
   }
 
   NP.TkbConduct = {
-    version: 'V6.9',
+    version: 'V7.0',
     state: TC,
     loadTimetable,
     buildTodayMiniStripHtml,

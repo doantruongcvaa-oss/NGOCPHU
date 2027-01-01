@@ -198,7 +198,7 @@
     UPD_STATE.lastCheckAt = now;
 
     try {
-      const localVerStr = window.NP?.CONFIG?.APP_VERSION || 'V6.9';
+      const localVerStr = window.NP?.CONFIG?.APP_VERSION || 'V7.0';
       const localNum = normVerNum(localVerStr);
 
       // Cách 1: Kiểm tra tệp version.json trực tiếp từ máy chủ (không qua cache)
@@ -470,6 +470,7 @@
             <button type="button" class="v46-qs-chip v66-qs-net ${isOnline ? 'is-live' : 'is-off'}" id="v46-qs-net" title="${isOnline ? 'Đang trực tuyến (Có kết nối mạng)' : 'Đang ngoại tuyến (Offline — vẫn chấm OMR bình thường)'}">
               <span class="v66-net-led"></span><span>${isOnline ? 'Trực tuyến' : 'Ngoại tuyến'}</span>
             </button>
+            <button type="button" class="v46-qs-chip v70-qs-ref" id="v70-qs-tch-ref" title="Làm mới dữ liệu trang hiện tại">${SVG.refresh}<span class="v66-hide-xs">Làm mới</span></button>
             ${offCnt > 0 ? `<button type="button" class="v46-qs-chip is-warn" id="v46-qs-off" title="Đồng bộ bài chấm Offline lên máy chủ">Chờ (${offCnt})</button>` : ''}
           </div>
           <div class="v46-qs-right">
@@ -483,6 +484,18 @@
         if (netB) netB.onclick = () => {
           const on = navigator.onLine !== false && !window.NP?.state?.isOfflineMode;
           window.NP?.toast?.(on ? 'Trực tuyến — Kết nối máy chủ đám mây ổn định.' : 'Ngoại tuyến (Offline) — Vẫn quét chấm OMR bình thường, khi có mạng sẽ tự đồng bộ.', on ? 'success' : 'warn');
+        };
+        const tRefB = strip.querySelector('#v70-qs-tch-ref');
+        if (tRefB) tRefB.onclick = async () => {
+          if (tRefB.disabled) return;
+          tRefB.disabled = true;
+          tRefB.classList.add('is-spinning');
+          try {
+            if (window.NP?.refreshCurrentTeacherView) await window.NP.refreshCurrentTeacherView();
+          } finally {
+            tRefB.disabled = false;
+            tRefB.classList.remove('is-spinning');
+          }
         };
         const offB = strip.querySelector('#v46-qs-off');
         if (offB) offB.onclick = async () => {
@@ -600,31 +613,8 @@
   }
 
   function updateLogoNetworkDot() {
-    const logoBox = document.querySelector('.topbar .topbar-logo');
-    if (!logoBox) return;
-    const isOnline = navigator.onLine !== false && !window.NP?.state?.isOfflineMode;
-    let dot = logoBox.querySelector('#v57-net-dot');
-    if (!dot) {
-      dot = document.createElement('span');
-      dot.id = 'v57-net-dot';
-      dot.className = 'v57-net-dot';
-      logoBox.appendChild(dot);
-      logoBox.style.cursor = 'pointer';
-      if (logoBox.dataset.v57NetBound !== '1') {
-        logoBox.dataset.v57NetBound = '1';
-        logoBox.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const on = navigator.onLine !== false && !window.NP?.state?.isOfflineMode;
-          window.NP?.toast?.(
-            on ? 'Trực tuyến — Đã kết nối máy chủ đám mây.' : 'Ngoại tuyến (Offline) — Vẫn chấm phiếu OMR bình thường, bật mạng sẽ tự đồng bộ.',
-            on ? 'success' : 'warn'
-          );
-        });
-      }
-    }
-    dot.classList.toggle('is-online', isOnline);
-    dot.classList.toggle('is-offline', !isOnline);
-    dot.title = isOnline ? 'Trực tuyến (Có mạng)' : 'Ngoại tuyến (Offline)';
+    // V7.0 Pro: Bỏ hoàn toàn chấm báo trực tuyến trên Logo (đã có nút Trực tuyến/Ngoại tuyến rõ ràng trên thanh tiện ích)
+    document.querySelectorAll('#v57-net-dot, .v57-net-dot').forEach((el) => el.remove());
   }
 
   // ===================================================================
@@ -694,6 +684,25 @@
   // ===================================================================
   function openQuickGuideModal() {
     if (!window.NP?.openModal) return;
+    if (window.NP?.state?.session?.role === 'student') {
+      window.NP.openModal({
+        title: 'Hướng dẫn sử dụng Cổng Học sinh', icon: 'info',
+        bodyHtml: `
+          <div style="display:flex; flex-direction:column; gap:9px; font-size:13px; line-height:1.45;">
+            <div style="padding:9px 11px; border-radius:10px; background:var(--bg-soft-light); border-left:3px solid var(--primary);">
+              <strong>1. Xem Lưới Môn học &amp; Phiếu chấm OMR</strong><br/>Tại <strong>Trang chủ</strong>, chạm vào thẻ từng môn để xem toàn bộ đợt kiểm tra (Cuối kì, Giữa kì, Thường xuyên), mở ảnh phiếu chấm mực đỏ, tính điểm mục tiêu Thông tư 22 và gửi phản hồi cho GVBM nếu có thắc mắc.
+            </div>
+            <div style="padding:9px 11px; border-radius:10px; background:var(--bg-main); border-left:3px solid #6366F1;">
+              <strong>2. Vào phòng thi trực tuyến 1 chạm</strong><br/>Bấm nút <strong>tròn giữa (QR / Mã đề)</strong> trên thanh dưới cùng và nhập mã đề 6 số thầy/cô chiếu trên màn hình để vào phòng kiểm tra ngay.
+            </div>
+            <div style="padding:9px 11px; border-radius:10px; background:var(--bg-main); border-left:3px solid #10B981;">
+              <strong>3. Thời khóa biểu Offline &amp; Thi đua Chi đoàn</strong><br/>Mở mục <strong>Lịch học</strong> để xem Thời khóa biểu tuần (không cần mạng) và mở <strong>Thi đua &amp; Rèn luyện</strong> trong thanh menu để theo dõi điểm rèn luyện hoặc gửi khiếu nại trực tiếp sang Đoàn trường.
+            </div>
+          </div>`,
+        footerHtml: `<button type="button" class="btn btn-primary btn-sm" onclick="window.NP.closeModal()">Đã hiểu</button>`
+      });
+      return;
+    }
     window.NP.openModal({
       title: 'Hướng dẫn nhanh', icon: 'info',
       bodyHtml: `
@@ -721,7 +730,7 @@
     const isTch = sess.role === 'teacher', isAdmin = u.teacher_role === 'super_admin';
     const curThemeObj = THEMES.find((t) => t.id === getActiveTheme()) || THEMES[0];
     const sMode = getSoundMode(loadCamSoundCfg());
-    const bioSup = !!window.NP?.Biometric?.isSupported?.(), bioOn = !!window.NP?.Biometric?.isEnabled?.();
+    const bioRole = isTch ? 'teacher' : 'student'; const bioSup = !!window.NP?.Biometric?.isSupported?.(), bioOn = !!window.NP?.Biometric?.isEnabled?.(bioRole);
 
     document.body.classList.add('v4-modal-open');
     const bd = document.createElement('div');
@@ -745,16 +754,16 @@
                 <button type="button" class="v45-sound-pill ${sMode === 'off' ? 'active' : ''}" data-smode="off">Tắt</button>
               </div>
             </div>` : ''}
-          ${isTch && bioSup ? `<button type="button" class="v45-set-row" id="v45-s-bio"><span class="v45-set-ico">${SVG.bio}</span><span class="v45-set-txt"><strong>${bioOn ? 'Quản lý Vân tay / Khuôn mặt' : 'Bật Vân tay / Khuôn mặt'}</strong><span>${bioOn ? 'Đang bật mở khóa nhanh' : 'Mở khóa 1 chạm, không lưu mật khẩu'}</span></span><span class="v45-set-arr">›</span></button>` : ''}
+          ${bioSup ? `<button type="button" class="v45-set-row" id="v45-s-bio"><span class="v45-set-ico">${SVG.bio}</span><span class="v45-set-txt"><strong>${bioOn ? 'Quản lý Vân tay / Khuôn mặt' : 'Bật Vân tay / Khuôn mặt'}</strong><span>${bioOn ? 'Đang bật mở khóa nhanh 180 ngày' : (isTch ? 'Mở khóa 1 chạm, không lưu mật khẩu' : 'Chỉ bật trên điện thoại cá nhân (sau khi đổi MK)')}</span></span><span class="v45-set-arr">›</span></button>` : ''}
           <button type="button" class="v45-set-row" id="v45-s-largetxt"><span class="v45-set-ico"><strong style="font-size:13px;font-weight:900;">Aa+</strong></span><span class="v45-set-txt"><strong>Cỡ chữ Lớn (+12% cho người lão thị)</strong><span id="v51-lt-lbl">${document.documentElement.classList.contains('v51-large-text') ? 'Đang bật — Chữ to, dễ đọc' : 'Đang tắt — Cỡ chữ tiêu chuẩn'}</span></span><span class="v45-set-arr">›</span></button>
-          <button type="button" class="v45-set-row" id="v45-s-pw"><span class="v45-set-ico">${SVG.key}</span><span class="v45-set-txt"><strong>Đổi Mã PIN / Mật khẩu</strong><span>${isTch ? 'Đơn giản 6–9 ký tự' : 'Bảo mật 8–12 ký tự'}</span></span><span class="v45-set-arr">›</span></button>
+          <button type="button" class="v45-set-row" id="v45-s-pw"><span class="v45-set-ico">${SVG.key}</span><span class="v45-set-txt"><strong>${isTch ? 'Đổi Mật khẩu / Mã PIN' : 'Đổi mật khẩu tài khoản'}</strong><span>${isTch ? 'Linh hoạt 6–12 ký tự (mọi loại ký tự)' : 'Bảo mật 8–12 ký tự'}</span></span><span class="v45-set-arr">›</span></button>
           ${isTch ? `
             <button type="button" class="v45-set-row" id="v45-s-shuf"><span class="v45-set-ico">${SVG.fileText}</span><span class="v45-set-txt"><strong>Đảo đề Word trực tuyến</strong><span>Tạo 4–48 mã đề &amp; đồng bộ sang OMR</span></span><span class="v45-set-arr">›</span></button>
             ${isAdmin ? `<button type="button" class="v45-set-row" id="v45-s-admin"><span class="v45-set-ico">${SVG.users}</span><span class="v45-set-txt"><strong>Quản lý &amp; Phê duyệt Giáo viên</strong><span>Duyệt tài khoản GV mới đăng ký</span></span><span class="v45-set-arr">›</span></button>` : ''}
             <button type="button" class="v45-set-row" id="v45-s-prof"><span class="v45-set-ico">${SVG.settings}</span><span class="v45-set-txt"><strong>Hồ sơ, Google Drive &amp; Sheets</strong><span>Thông tin đầu đề &amp; đồng bộ điểm</span></span><span class="v45-set-arr">›</span></button>
             <button type="button" class="v45-set-row" id="v45-s-clean"><span class="v45-set-ico">${SVG.trash}</span><span class="v45-set-txt"><strong>Dọn dữ liệu &amp; Bộ nhớ tạm</strong><span>Giải phóng dung lượng máy</span></span><span class="v45-set-arr">›</span></button>` : ''}
-          <button type="button" class="v45-set-row" id="v45-s-guide"><span class="v45-set-ico">${SVG.book}</span><span class="v45-set-txt"><strong>Hướng dẫn nhanh &amp; In phiếu</strong><span>Tóm tắt 3 bước thao tác</span></span><span class="v45-set-arr">›</span></button>
-          <button type="button" class="v45-set-row" id="v45-s-update" style="${UPD_STATE.available ? 'background:rgba(249,115,22,0.10);' : ''}"><span class="v45-set-ico" style="${UPD_STATE.available ? 'background:#F97316;color:#fff;' : ''}">${SVG.refresh}</span><span class="v45-set-txt"><strong>${UPD_STATE.available ? `Cập nhật ngay (${window.NP ? window.NP.esc(UPD_STATE.remoteVer) : 'Mới'})` : 'Kiểm tra cập nhật &amp; Cài App (V6.9)'}</strong><span>${UPD_STATE.available ? (window.NP ? window.NP.esc(UPD_STATE.notes) : 'Chạm để nâng cấp ngay trong 2 giây') : 'Kiểm tra bản mới / Thêm ra màn hình chính'}</span></span>${UPD_STATE.available ? '<span class="v48-set-upd-pill">Mới</span>' : ''}<span class="v45-set-arr">›</span></button>
+          <button type="button" class="v45-set-row" id="v45-s-guide"><span class="v45-set-ico">${SVG.book}</span><span class="v45-set-txt"><strong>${isTch ? 'Hướng dẫn nhanh &amp; In phiếu' : 'Hướng dẫn Cổng Học sinh'}</strong><span>${isTch ? 'Tóm tắt 3 bước thao tác' : 'Xem phiếu chấm, TKB &amp; Thi đua'}</span></span><span class="v45-set-arr">›</span></button>
+          <button type="button" class="v45-set-row" id="v45-s-update" style="${UPD_STATE.available ? 'background:rgba(249,115,22,0.10);' : ''}"><span class="v45-set-ico" style="${UPD_STATE.available ? 'background:#F97316;color:#fff;' : ''}">${SVG.refresh}</span><span class="v45-set-txt"><strong>${UPD_STATE.available ? `Cập nhật ngay (${window.NP ? window.NP.esc(UPD_STATE.remoteVer) : 'Mới'})` : 'Kiểm tra cập nhật &amp; Cài App (V7.0)'}</strong><span>${UPD_STATE.available ? (window.NP ? window.NP.esc(UPD_STATE.notes) : 'Chạm để nâng cấp ngay trong 2 giây') : 'Kiểm tra bản mới / Thêm ra màn hình chính'}</span></span>${UPD_STATE.available ? '<span class="v48-set-upd-pill">Mới</span>' : ''}<span class="v45-set-arr">›</span></button>
           <button type="button" class="v45-set-row" id="v45-s-info"><span class="v45-set-ico">${SVG.info}</span><span class="v45-set-txt"><strong>Thông tin Hệ thống &amp; Bản quyền</strong><span>Đặng Ngọc Phú • THPT Chu Văn An A</span></span><span class="v45-set-arr">›</span></button>
           <button type="button" class="v45-set-logout" id="v45-s-out">${SVG.logout}<span>Đăng xuất khỏi thiết bị</span></button>
         </div>
@@ -776,7 +785,7 @@
     const bioB = bd.querySelector('#v45-s-bio');
     if (bioB) bioB.onclick = async () => {
       try {
-        if (bioOn) { if (confirm('Tắt đăng nhập Vân tay / Khuôn mặt?')) { window.NP.Biometric.disable(); window.NP.toast('Đã tắt sinh trắc học.', 'info'); openSettingsModal(); } }
+        if (bioOn) { if (confirm('Tắt đăng nhập Vân tay / Khuôn mặt?')) { window.NP.Biometric.disable(bioRole); window.NP.toast('Đã tắt sinh trắc học.', 'info'); openSettingsModal(); } }
         else { const br = await window.NP.Biometric.register(sess); window.NP.toast(br?.persistent ? 'Đã bật Vân tay / Khuôn mặt (bền vững 180 ngày, không mất khi bấm Thoát)!' : 'Đã bật Vân tay / Khuôn mặt!', 'success'); openSettingsModal(); }
       } catch (err) { window.NP?.toast?.(err.message, 'error'); }
     };
@@ -802,7 +811,7 @@
       const found = await checkForAppUpdate(true);
       if (found) applyAppUpdateNow();
       else {
-        window.NP?.toast?.('Bạn đang dùng phiên bản mới nhất (V6.9). Đang làm mới bộ đệm...', 'success');
+        window.NP?.toast?.('Bạn đang dùng phiên bản mới nhất (V7.0). Đang làm mới bộ đệm...', 'success');
         applyAppUpdateNow();
       }
     };
@@ -1457,7 +1466,7 @@
       ft.id = 'v47-inline-copyright';
       ft.className = 'v47-inline-copyright v57-cp-footer no-print';
       const c = window.NP?.CONFIG?.COPYRIGHT || { owner: 'Đặng Ngọc Phú', year: '2026' };
-      const ver = window.NP?.CONFIG?.APP_VERSION || 'V6.9';
+      const ver = window.NP?.CONFIG?.APP_VERSION || 'V7.0';
       const ownerEsc = window.NP ? window.NP.esc(c.owner) : c.owner;
       ft.innerHTML = `
         <div class="v57-cp-l1">Ngọc Phú Physics Pro ${window.NP ? window.NP.esc(ver) : ver} • Hệ thống khảo thí &amp; chấm phiếu OMR • <span class="v57-cp-nowrap">THPT Chu Văn An A</span></div>
@@ -1518,7 +1527,7 @@
     obs.observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
   }
 
-  window.NP_V35 = { __loaded: true, version: 'V6.9', applyAll, scrollToTopInstant, goBackSmart, openSettingsModal, openThemePickerOverlay, printHtmlClean, syncThemeUi: applyTheme, syncCustomDockHtml() {} };
+  window.NP_V35 = { __loaded: true, version: 'V7.0', applyAll, scrollToTopInstant, goBackSmart, openSettingsModal, openThemePickerOverlay, printHtmlClean, syncThemeUi: applyTheme, syncCustomDockHtml() {} };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();
