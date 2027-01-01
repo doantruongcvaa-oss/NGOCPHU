@@ -2791,3 +2791,138 @@ body.v35-omr-fullscreen .v66-float-menu {
 .v68-cd-days strong { font-size: 18px; font-weight: 900; }
 .v68-cd-days span { font-size: 10px; font-weight: 700; }
 [data-theme="cyber"] .v68-cd-days { color: #FDE68A; }
+
+
+/* =====================================================================
+   NGỌC PHÚ PHYSICS V6.9 PRO — THỜI KHÓA BIỂU 25 LỚP & THI ĐUA CHI ĐOÀN
+   ===================================================================== */
+
+.v68-adm-tabs.v69-cols-6 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (min-width: 720px) {
+  .v68-adm-tabs.v69-cols-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+
+.v69-today-strip {
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 13px;
+  background: var(--surface);
+  border: 1.5px solid rgba(7, 164, 181, 0.34);
+  box-shadow: 0 3px 10px rgba(7, 164, 181, 0.08);
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.12s ease;
+}
+.v69-today-strip:hover { border-color: var(--primary); transform: translateY(-1px); }
+.v69-today-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.v69-today-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--bg-main);
+  border: 1px solid var(--border);
+  font-size: 11.4px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+.v69-today-pill strong { color: var(--primary-hover); font-weight: 900; }
+
+.v69-day-bar {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.v69-day-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 40px;
+  border-radius: 11px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  color: var(--text-main);
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.v69-day-btn.is-today:not(.active) {
+  border-color: var(--primary);
+  color: var(--primary-hover);
+  background: var(--bg-soft-light);
+}
+.v69-day-btn.active {
+  background: var(--grad-btn);
+  border-color: transparent;
+  color: #FFFFFF;
+  box-shadow: 0 4px 12px rgba(7, 164, 181, 0.28);
+}
+.v69-today-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  display: block;
+}
+
+.v69-ses-lbl {
+  font-size: 11.2px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--primary-hover);
+  margin-bottom: 6px;
+}
+.v69-per-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.v69-per-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: var(--bg-main);
+  border-left: 3.5px solid var(--primary);
+}
+.v69-per-row.is-pm { border-left-color: #F59E0B; }
+.v69-per-num {
+  font-size: 11.5px;
+  font-weight: 900;
+  color: var(--primary-hover);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 3px 8px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.v69-per-row.is-pm .v69-per-num { color: #B45309; }
+
+.v69-tt-tbl th, .v69-tt-tbl td { padding: 6px 5px !important; vertical-align: middle; }
+.v69-tt-cell { text-align: center; min-width: 72px; }
+.v69-tt-cell.is-edit { cursor: pointer; transition: background 0.12s ease; }
+.v69-tt-cell.is-edit:hover { background: var(--bg-soft-light); }
+.v69-tt-cell.is-today-col { background: rgba(7, 164, 181, 0.07); }
+.v69-tt-sub { font-size: 11.8px; font-weight: 800; color: var(--text-main); line-height: 1.2; }
+.v69-tt-gv { font-size: 10.4px; color: var(--text-sub); margin-top: 2px; }
+.v69-tt-rm { font-size: 9.8px; color: var(--primary-hover); font-weight: 700; }
+
+.v69-cd-hero {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  padding: 11px 12px;
+  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04);
+}

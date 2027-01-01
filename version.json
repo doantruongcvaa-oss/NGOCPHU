@@ -1,6 +1,6 @@
 {
-  "version": "V6.8",
-  "build": 680,
+  "version": "V6.9",
+  "build": 690,
   "released_at": "2026-12-31",
-  "notes": "V6.8 Pro — Chặng 2 Hệ sinh thái Toàn trường: (1) Trung tâm Quản trị 4 phân khu (Giáo viên • Phân công Chuyên môn • Mã môn Bộ GD • Cấu hình & Feature Flags); (2) Bộ đọc Bảng Phân công Chuyên môn Đa tầng (Excel/Word/PDF/Ảnh + AI Vision) tự động khớp GVBM – Lớp – 1.045 HS khi đăng ký/duyệt; (3) Bảng đầu mã 2 chữ số chuẩn Bộ GD&ĐT (0101, 0201, 0501...) tự điền môn & dải mã khi chấm OMR và Đảo đề; (4) Hộp thư Phản hồi điểm số định tuyến trực tiếp từ Học sinh tới đúng GVBM"
+  "notes": "V6.9 Pro — Chặng 3 Hoàn thiện Hệ sinh thái Toàn trường: (1) Thời khóa biểu 25 lớp Đa tầng (Excel/Word/PDF/Ảnh + AI Vision), lưu đệm Offline 100%, tự tô sáng Thứ hôm nay, lịch sử hoàn tác 1 chạm & Lịch giảng dạy GV; (2) Cầu nối 2 chiều Hệ thống Thi đua Chi đoàn (Apps Script Đoàn trường <-> Supabase <-> Cổng HS) giúp học sinh xem riêng nhật ký rèn luyện cá nhân + thứ hạng Chi đoàn và gửi Khiếu nại điểm thi đua ký số HMAC-SHA256 đẩy thẳng về sheet KHIEU_NAI"
 }

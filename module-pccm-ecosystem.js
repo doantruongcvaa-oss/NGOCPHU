@@ -660,15 +660,21 @@
           </div>
           <span class="badge badge-teal">Super Admin</span>
         </div>
-        <div class="v68-adm-tabs">
+        <div class="v68-adm-tabs v69-cols-6">
           <button type="button" class="v68-adm-tab ${tab === 'teachers' ? 'active' : ''}" data-atab="teachers">
             ${NP.icon('users', 'ico-sm')}<span>Giáo viên</span>${pendGv ? `<span class="v68-tab-dot">${pendGv}</span>` : ''}
           </button>
           <button type="button" class="v68-adm-tab ${tab === 'pccm' ? 'active' : ''}" data-atab="pccm">
             ${NP.icon('fileText', 'ico-sm')}<span>Phân công CM</span>
           </button>
+          <button type="button" class="v68-adm-tab ${tab === 'timetable' ? 'active' : ''}" data-atab="timetable">
+            ${NP.icon('calendar', 'ico-sm')}<span>Thời khóa biểu</span>
+          </button>
+          <button type="button" class="v68-adm-tab ${tab === 'conduct' ? 'active' : ''}" data-atab="conduct">
+            ${NP.icon('award', 'ico-sm')}<span>Thi đua Đoàn</span>
+          </button>
           <button type="button" class="v68-adm-tab ${tab === 'codes' ? 'active' : ''}" data-atab="codes">
-            ${NP.icon('key', 'ico-sm')}<span>Mã môn Bộ GD</span>
+            ${NP.icon('key', 'ico-sm')}<span>Mã môn</span>
           </button>
           <button type="button" class="v68-adm-tab ${tab === 'settings' ? 'active' : ''}" data-atab="settings">
             ${NP.icon('settings', 'ico-sm')}<span>Cấu hình</span>
@@ -689,6 +695,10 @@
       if (typeof renderLegacyTeachersFn === 'function') await renderLegacyTeachersFn(body);
     } else if (tab === 'pccm') {
       await renderAdminPccmTab(body);
+    } else if (tab === 'timetable') {
+      if (NP.TkbConduct?.renderAdminTimetableTab) await NP.TkbConduct.renderAdminTimetableTab(body);
+    } else if (tab === 'conduct') {
+      if (NP.TkbConduct?.renderAdminConductTab) await NP.TkbConduct.renderAdminConductTab(body);
     } else if (tab === 'codes') {
       renderAdminSubjectCodesTab(body);
     } else {
@@ -1078,6 +1088,8 @@
               <label style="display:flex; align-items:center; gap:7px; cursor:pointer;"><input type="checkbox" id="ec-fl-calc" ${f.target_calc !== false ? 'checked' : ''} /> Bật Công cụ tính điểm mục tiêu TT22</label>
               <label style="display:flex; align-items:center; gap:7px; cursor:pointer;"><input type="checkbox" id="ec-fl-pccm" ${f.auto_sync_pccm !== false ? 'checked' : ''} /> Tự động đồng bộ lớp dạy theo PCCM khi GV đăng nhập</label>
               <label style="display:flex; align-items:center; gap:7px; cursor:pointer;"><input type="checkbox" id="ec-fl-cd" ${f.show_countdown !== false ? 'checked' : ''} /> Hiện đồng hồ đếm ngược kỳ thi trên Cổng HS</label>
+              <label style="display:flex; align-items:center; gap:7px; cursor:pointer;"><input type="checkbox" id="ec-fl-tt" ${f.timetable !== false ? 'checked' : ''} /> Bật Thời khóa biểu 25 lớp trên Cổng Học sinh</label>
+              <label style="display:flex; align-items:center; gap:7px; cursor:pointer;"><input type="checkbox" id="ec-fl-cd2" ${f.conduct_hub !== false ? 'checked' : ''} /> Bật Thi đua Chi đoàn &amp; Khiếu nại trên Cổng Học sinh</label>
             </div>
           </div>
 
@@ -1100,7 +1112,9 @@
           target_calc: !!document.getElementById('ec-fl-calc').checked,
           subject_grid: true,
           auto_sync_pccm: !!document.getElementById('ec-fl-pccm').checked,
-          show_countdown: !!document.getElementById('ec-fl-cd').checked
+          show_countdown: !!document.getElementById('ec-fl-cd').checked,
+          timetable: !!document.getElementById('ec-fl-tt')?.checked,
+          conduct_hub: !!document.getElementById('ec-fl-cd2')?.checked
         }
       };
       btn.disabled = true; btn.innerHTML = `<span class="spinner-sm"></span> Đang lưu...`;
@@ -1334,7 +1348,7 @@
   }
 
   NP.Ecosystem = {
-    version: 'V6.8',
+    version: 'V6.9',
     state: ECO,
     loadBootstrap,
     autoSyncTeacherClassesFromPccm,

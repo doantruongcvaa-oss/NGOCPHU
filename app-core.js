@@ -217,7 +217,8 @@
       await Promise.all([
         loadStudentExams(),
         NP.Modules.studentHub?.loadData ? NP.Modules.studentHub.loadData(true).catch(() => null) : Promise.resolve(),
-        NP.Ecosystem?.loadBootstrap ? NP.Ecosystem.loadBootstrap(true).catch(() => null) : Promise.resolve()
+        NP.Ecosystem?.loadBootstrap ? NP.Ecosystem.loadBootstrap(true).catch(() => null) : Promise.resolve(),
+        NP.TkbConduct?.loadTimetable ? NP.TkbConduct.loadTimetable(null, true).catch(() => null) : Promise.resolve()
       ]);
       renderStudentShell();
       if (state.session.user.must_change_password) openChangePasswordModal(true);
@@ -556,7 +557,7 @@
 
   async function handleLogout() {
     try { if (state.session?.token) await NP.rpc('rpc_logout', { p_token: state.session.token }); } catch (e) {}
-    if (NP.Modules?.studentHub?.clearCache) NP.Modules.studentHub.clearCache(); if (NP.Ecosystem?.clearCache) NP.Ecosystem.clearCache(); NP.setSession(null); state.session = null; state.studentPortalTab = 'home'; state.studentActiveSubject = ''; NP.toast('Đã đăng xuất an toàn.', 'info'); renderLogin();
+    if (NP.Modules?.studentHub?.clearCache) NP.Modules.studentHub.clearCache(); if (NP.Ecosystem?.clearCache) NP.Ecosystem.clearCache(); if (NP.TkbConduct?.clearCache) NP.TkbConduct.clearCache(); NP.setSession(null); state.session = null; state.studentPortalTab = 'home'; state.studentActiveSubject = ''; NP.toast('Đã đăng xuất an toàn.', 'info'); renderLogin();
   }
   NP.logout = handleLogout;
 
@@ -663,6 +664,7 @@
     else if (state.teacherTab === 'essay') NP.Modules.essay?.render ? NP.Modules.essay.render(main) : renderPending(main, 'edit', 'Chấm Tự luận Ngữ văn (AI)', 'Chưa tải được module-essay.js.');
     else if (state.teacherTab === 'monitor') NP.Modules.monitor?.render ? NP.Modules.monitor.render(main) : renderPending(main, 'chart', 'Giám thị & Bảng điểm', 'Chưa tải được module-monitor.js.');
     else if (state.teacherTab === 'feedback') NP.Ecosystem?.renderTeacherFeedbackInbox ? NP.Ecosystem.renderTeacherFeedbackInbox(main) : renderPending(main, 'bell', 'Phản hồi điểm HS', 'Đang tải module-pccm-ecosystem.js...');
+    else if (state.teacherTab === 'schedule') NP.TkbConduct?.renderTeacherScheduleView ? NP.TkbConduct.renderTeacherScheduleView(main) : renderPending(main, 'calendar', 'Lịch giảng dạy', 'Đang tải module-timetable-conduct.js...');
     else if (state.teacherTab === 'admin' && isAdmin) {
       if (NP.Ecosystem?.renderAdminConsole) NP.Ecosystem.renderAdminConsole(main, renderAdminTeachersView);
       else renderAdminTeachersView(main);
@@ -719,6 +721,7 @@
             <button class="nav-item ${state.teacherTab === 'essay' ? 'active' : ''}" data-tab="essay" title="Chấm Tự luận Ngữ văn AI (Chấm Mở)">${NP.icon('edit')} <span class="nav-label">Chấm Tự luận Ngữ văn</span></button>
             <button class="nav-item ${state.teacherTab === 'monitor' ? 'active' : ''}" data-tab="monitor" title="Giám thị & Bảng điểm">${NP.icon('chart')} <span class="nav-label">Giám thị &amp; Bảng điểm</span></button>
             <button class="nav-item ${state.teacherTab === 'feedback' ? 'active' : ''}" data-tab="feedback" title="Hộp thư Phản hồi điểm từ Học sinh">${NP.icon('bell')} <span class="nav-label">Phản hồi điểm HS</span><span class="nav-badge alert" id="nav-stu-fb-badge" style="display:${(NP.Ecosystem?.state?.pendingFeedbackCount || 0) > 0 ? 'inline-flex' : 'none'};">${NP.Ecosystem?.state?.pendingFeedbackCount || 0}</span></button>
+            <button class="nav-item ${state.teacherTab === 'schedule' ? 'active' : ''}" data-tab="schedule" title="Lịch giảng dạy cá nhân theo TKB 25 lớp">${NP.icon('calendar')} <span class="nav-label">Lịch giảng dạy</span></button>
             <div class="nav-section-label">Quản trị &amp; Hệ thống</div>
             ${isAdmin ? `<button class="nav-item ${state.teacherTab === 'admin' ? 'active' : ''}" data-tab="admin" title="Trung tâm Quản trị (GV · PCCM · Mã môn · Cấu hình)">${NP.icon('crown')} <span class="nav-label">Trung tâm Quản trị</span><span class="nav-badge alert" id="nav-pending-gv-badge" style="display:${state.pendingTeacherCount > 0 ? 'inline-flex' : 'none'};">${state.pendingTeacherCount}</span></button>` : ''}
             <button class="nav-item ${state.teacherTab === 'cleanup' ? 'active' : ''}" data-tab="cleanup" title="Dọn sạch dữ liệu">${NP.icon('cleanup')} <span class="nav-label">Dọn sạch dữ liệu</span></button>
@@ -2680,6 +2683,12 @@
             <button class="nav-item ${tab === 'progress' ? 'active' : ''}" data-snav="progress" title="Bảng điểm &amp; Biểu đồ tiến bộ">
               ${NP.icon('chart')} <span class="nav-text">Bảng điểm &amp; Tiến bộ</span>
             </button>
+            ${NP.Ecosystem?.getFlag?.('timetable', true) !== false ? `<button class="nav-item ${tab === 'timetable' ? 'active' : ''}" data-snav="timetable" title="Thời khóa biểu tuần (xem Offline 100%)">
+              ${NP.icon('calendar')} <span class="nav-text">Thời khóa biểu</span>
+            </button>` : ''}
+            ${NP.Ecosystem?.getFlag?.('conduct_hub', true) !== false ? `<button class="nav-item ${tab === 'conduct' ? 'active' : ''}" data-snav="conduct" title="Điểm Thi đua Chi đoàn &amp; Khiếu nại">
+              ${NP.icon('award')} <span class="nav-text">Thi đua &amp; Rèn luyện</span>
+            </button>` : ''}
             <button class="nav-item" id="snav-join-code" title="Nhập mã đề thi nhanh">
               ${NP.icon('qr')} <span class="nav-text">Nhập mã đề thi</span>
             </button>
@@ -2721,8 +2730,9 @@
                 </div>
                 <div class="v53-home-meta">${NP.esc(schoolDisp)} · Mã vnEdu <span class="code-mono">${NP.esc(u.vnedu_code || '')}</span>${u.exam_sbd ? ` · SBD <span class="code-mono">${NP.esc(u.exam_sbd)}</span>` : ''}</div>
               </div>
+              ${NP.TkbConduct?.buildTodayMiniStripHtml ? NP.TkbConduct.buildTodayMiniStripHtml() : ''}
               <div id="v67-student-slot"></div>
-            ` : (tab === 'subject' ? `
+            ` : (tab === 'subject' || tab === 'timetable' || tab === 'conduct' ? `
               <div id="v67-student-slot"></div>
             ` : (tab === 'exams' ? `
               <div class="v67-sec-bar" style="margin-bottom:10px;">
@@ -2815,7 +2825,19 @@
         });
       } else if (tab === 'progress') {
         NP.Modules.studentHub.render(slot);
+      } else if (tab === 'timetable' && NP.TkbConduct?.renderStudentTimetable) {
+        NP.TkbConduct.renderStudentTimetable(slot);
+      } else if (tab === 'conduct' && NP.TkbConduct?.renderStudentConduct) {
+        NP.TkbConduct.renderStudentConduct(slot);
       }
+    }
+    const todayStrip = document.getElementById('v69-home-today-strip');
+    if (todayStrip) {
+      todayStrip.onclick = () => {
+        state.studentPortalTab = 'timetable';
+        if (window.NP_V35?.scrollToTopInstant) window.NP_V35.scrollToTopInstant();
+        renderStudentShell();
+      };
     }
 
     try { window.dispatchEvent(new CustomEvent('np:tab-changed', { detail: { role: 'student', tab } })); } catch (e) {}
