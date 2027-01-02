@@ -5240,3 +5240,174 @@ body.v4-modal-open .v80-edge-handle { display: none !important; }
 }
 .badge, .v67-sub-pill, td .badge { white-space: nowrap !important; }
 .v86-school-nowrap { white-space: nowrap !important; }
+
+
+/* =====================================================================
+   NGỌC PHÚ PHYSICS V8.6.1 PRO — VÁ TRIỆT ĐỂ ĐÈ NÚT ẢO + BIỂU ĐỒ BXH DI ĐỘNG
+   ===================================================================== */
+
+/* 1. ẨN TUYỆT ĐỐI NÚT KÍNH LÚP NỔI (.v75-float-search) & MENU NỔI (.v66-float-menu)
+      VÌ THANH HEADER ĐÃ CÓ CỐ ĐỊNH KÍNH LÚP + VUỐT CẠNH TRÁI MỞ MENU -> KHÔNG BAO GIỜ ĐÈ NHAU! */
+.v75-float-search,
+.v75-float-search.is-visible,
+#v75-float-search,
+.v66-float-menu,
+.v66-float-menu.is-visible,
+#v66-float-menu {
+  display: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
+}
+
+/* Đảm bảo cột nút ảo dọc cạnh phải (.v51-float-dock) luôn sạch, nổi bật, không đè bảng */
+.v51-float-dock {
+  z-index: 460 !important;
+  right: 8px !important;
+  bottom: calc(86px + env(safe-area-inset-bottom)) !important;
+}
+
+/* 2. TAM GIÁC VECTOR SVG XANH / ĐỎ ĐẶC (TĂNG ▲ / GIẢM ▼ NHÌN VÔ HIỂU LIỀN!) */
+.v85-svg-tri {
+  width: 9px;
+  height: 9px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.v85-delta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 44px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.v85-delta.is-up   { background: rgba(16, 185, 129, 0.15); color: #059669; }
+.v85-delta.is-down { background: rgba(239, 68, 68, 0.14); color: #DC2626; }
+.v85-delta.is-same { background: var(--bg-main); color: var(--text-muted); }
+html[data-theme="cyber"] .v85-delta.is-up   { background: rgba(16, 185, 129, 0.22); color: #34D399; }
+html[data-theme="cyber"] .v85-delta.is-down { background: rgba(239, 68, 68, 0.22); color: #F87171; }
+
+/* 3. BIỂU ĐỒ BXH 25 CHI ĐOÀN CHUẨN DI ĐỘNG (TÁCH RÕ HUY HIỆU HẠNG | LỚP | THANH ĐIỂM | ĐIỂM | ▲▼) */
+.v861-bxh-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  width: 100%;
+}
+.v861-exp-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.v861-barchart-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.v861-bar-item {
+  display: grid;
+  grid-template-columns: 38px 46px minmax(64px, 1fr) 50px 50px;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 6px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+.v861-bar-item:hover { background: var(--bg-soft-light); }
+.v861-bar-item.is-me {
+  background: var(--bg-soft-light);
+  box-shadow: inset 0 0 0 1.5px var(--primary);
+}
+.v861-rk-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 7px;
+  font-size: 11.2px;
+  font-weight: 900;
+  background: var(--bg-main);
+  color: var(--text-sub);
+  border: 1px solid var(--border);
+}
+.v861-rk-pill.rk-1 { background: linear-gradient(135deg, #F59E0B, #D97706); color: #FFFFFF; border-color: transparent; }
+.v861-rk-pill.rk-2 { background: linear-gradient(135deg, #10B981, #059669); color: #FFFFFF; border-color: transparent; }
+.v861-rk-pill.rk-3 { background: linear-gradient(135deg, #0EA5E9, #0284C7); color: #FFFFFF; border-color: transparent; }
+.v861-rk-pill.rk-top5 { background: rgba(16, 185, 129, 0.14); color: #059669; border-color: rgba(16, 185, 129, 0.35); }
+.v861-cls-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12.8px;
+  font-weight: 900;
+  color: var(--text-main);
+  letter-spacing: -0.01em;
+}
+.v861-bar-item.is-me .v861-cls-code { color: var(--primary); }
+.v861-track {
+  width: 100%;
+  height: 11px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+.v861-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.v861-fill.is-me   { background: var(--grad-btn, var(--primary)); }
+.v861-fill.is-top5 { background: linear-gradient(90deg, #10B981, #34D399); }
+.v861-fill.is-mid  { background: linear-gradient(90deg, #0284C7, #38BDF8); }
+.v861-fill.is-low  { background: linear-gradient(90deg, #EA580C, #F59E0B); }
+.v861-score {
+  font-size: 12.5px;
+  font-weight: 900;
+  color: var(--text-main);
+  text-align: right;
+  white-space: nowrap;
+}
+.v861-delta-col {
+  display: flex;
+  justify-content: flex-end;
+}
+.v861-chart-legend {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* 4. BẢNG CHI TIẾT 25 CHI ĐOÀN GỌN ĐẸP TRÊN ĐIỆN THOẠI (KHÔNG VỠ DỌC GVCN, KHÔNG CẮT XẾP LOẠI!) */
+.v861-tbl-cls { font-size: 13px; color: var(--text-main); white-space: nowrap; }
+.v861-tbl-ss { font-size: 11px; color: var(--text-muted); font-weight: 600; }
+.v861-mob-gvcn { display: none; font-size: 11.5px; color: var(--text-sub); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 155px; }
+.v861-mob-rate { display: none; font-size: 10.5px; font-weight: 700; color: var(--text-muted); margin-top: 2px; white-space: nowrap; }
+@media (max-width: 680px) {
+  .v861-col-desk { display: none !important; }
+  .v861-mob-gvcn, .v861-mob-rate { display: block !important; }
+  .v861-bar-item {
+    grid-template-columns: 35px 43px minmax(48px, 1fr) 46px 46px;
+    gap: 5px;
+    padding: 5px 4px;
+  }
+  .v861-rk-pill { min-width: 31px; font-size: 10.8px; }
+  .v861-cls-code { font-size: 12.2px; }
+  .v861-score { font-size: 12px; }
+  .v85-delta { min-width: 40px; padding: 2px 5px; font-size: 11px; }
+}

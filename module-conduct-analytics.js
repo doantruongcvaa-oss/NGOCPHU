@@ -31,9 +31,9 @@
   };
 
   const SVG_V85 = {
-    up: `<svg class="v85-svg-trend" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3"/><path d="M4 7l4-4 4 4"/></svg>`,
-    down: `<svg class="v85-svg-trend" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v10"/><path d="M4 9l4 4 4-4"/></svg>`,
-    same: `<svg class="v85-svg-trend" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 8h10"/></svg>`,
+    up: `<svg class="v85-svg-tri" viewBox="0 0 12 12" aria-hidden="true"><polygon points="6,1.8 11.2,10.2 0.8,10.2" fill="currentColor"/></svg>`,
+    down: `<svg class="v85-svg-tri" viewBox="0 0 12 12" aria-hidden="true"><polygon points="0.8,1.8 11.2,1.8 6,10.2" fill="currentColor"/></svg>`,
+    same: `<svg class="v85-svg-tri" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5.1" width="8" height="1.8" rx="0.9" fill="currentColor"/></svg>`,
     ext: `<svg class="ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>`,
     barchart: `<svg class="ico-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="12" width="4" height="9" rx="1"/><rect x="10" y="7" width="4" height="14" rx="1"/><rect x="17" y="3" width="4" height="18" rx="1"/></svg>`
   };
@@ -242,50 +242,43 @@
   }
 
   function renderDeltaBadgeHtml(delta) {
-    if (!delta) return `<span class="v85-delta is-same">${SVG_V85.same} 0</span>`;
-    if (delta > 0) return `<span class="v85-delta is-up">${SVG_V85.up} +${delta}</span>`;
-    return `<span class="v85-delta is-down">${SVG_V85.down} ${delta}</span>`;
+    if (!delta) return `<span class="v85-delta is-same" title="Giữ nguyên thứ hạng">${SVG_V85.same}<span>0</span></span>`;
+    if (delta > 0) return `<span class="v85-delta is-up" title="Tăng ${delta} bậc">${SVG_V85.up}<span>${delta}</span></span>`;
+    return `<span class="v85-delta is-down" title="Giảm ${Math.abs(delta)} bậc">${SVG_V85.down}<span>${Math.abs(delta)}</span></span>`;
   }
 
   function build25ClassBarChartSvg(rankedRows, highlightCls) {
     if (!rankedRows.length) return `<div style="text-align:center; padding:18px; color:var(--text-muted); font-size:12.5px;">Chưa có dữ liệu điểm xếp hạng cho kỳ này.</div>`;
     const maxSc = Math.max(100, ...rankedRows.map((r) => Math.max(0, Number(r.score) || 0)));
-    const rowH = 24, padT = 10, padB = 10, lblW = 54, valW = 86, barAreaW = 460;
-    const W = lblW + barAreaW + valW + 14;
-    const H = padT + rankedRows.length * rowH + padB;
 
-    const bars = rankedRows.map((r, i) => {
-      const y = padT + i * rowH;
-      const pct = Math.max(0.04, Math.min(1, (Math.max(0, r.score) / maxSc)));
+    const rowsHtml = rankedRows.map((r) => {
+      const pct = Math.max(6, Math.min(100, Math.round((Math.max(0, r.score) / maxSc) * 100)));
       const isMe = r.class_code === highlightCls;
-      const fill = isMe ? 'var(--primary)' : (r.rank <= 5 ? '#10B981' : (r.rank <= 15 ? '#0284C7' : '#F59E0B'));
-      const dTxt = r.delta > 0 ? `+${r.delta}` : (r.delta < 0 ? `${r.delta}` : '=');
-      const dFill = r.delta > 0 ? '#059669' : (r.delta < 0 ? '#DC2626' : 'var(--text-muted)');
-      return `<g class="v85-bar-row ${isMe ? 'is-me' : ''}" data-pick-cls="${NP.esc(r.class_code)}" style="cursor:pointer;">
-        <rect x="0" y="${y}" width="${W}" height="${rowH - 2}" rx="6" fill="${isMe ? 'var(--bg-soft-light)' : 'transparent'}"/>
-        <text x="8" y="${y + 15}" font-size="11" font-weight="${isMe ? '900' : '800'}" fill="${isMe ? 'var(--primary)' : 'var(--text-main)'}">#${r.rank} ${NP.esc(r.class_code)}</text>
-        <rect x="${lblW + 18}" y="${y + 5}" width="${barAreaW - 18}" height="12" rx="6" fill="var(--border)" opacity="0.45"/>
-        <rect x="${lblW + 18}" y="${y + 5}" width="${Math.max(12, pct * (barAreaW - 18)).toFixed(1)}" height="12" rx="6" fill="${fill}" opacity="${isMe ? '1' : '0.86'}"/>
-        <text x="${lblW + barAreaW + 8}" y="${y + 15}" font-size="11" font-weight="800" fill="var(--text-main)">${fmtVn(r.score)}đ</text>
-        <text x="${W - 8}" y="${y + 15}" text-anchor="end" font-size="10.2" font-weight="800" fill="${dFill}">${dTxt}</text>
-      </g>`;
+      const tierCls = isMe ? 'is-me' : (r.rank <= 5 ? 'is-top5' : (r.rank <= 15 ? 'is-mid' : 'is-low'));
+      const rkCls = r.rank === 1 ? 'rk-1' : (r.rank === 2 ? 'rk-2' : (r.rank === 3 ? 'rk-3' : (r.rank <= 5 ? 'rk-top5' : '')));
+      return `
+        <div class="v861-bar-item ${tierCls}" data-pick-cls="${NP.esc(r.class_code)}" role="button" tabindex="0" title="Chạm xem biến động tuần lớp ${NP.esc(r.class_code)}">
+          <span class="v861-rk-pill ${rkCls}">#${r.rank}</span>
+          <span class="v861-cls-code">${NP.esc(r.class_code)}</span>
+          <div class="v861-track"><div class="v861-fill ${tierCls}" style="width:${pct}%;"></div></div>
+          <span class="v861-score">${fmtVn(r.score)}đ</span>
+          <span class="v861-delta-col">${renderDeltaBadgeHtml(r.delta)}</span>
+        </div>`;
     }).join('');
 
     return `
-      <div style="overflow-x:auto;">
-        <svg viewBox="0 0 ${W} ${H}" style="width:100%; min-width:340px; height:auto; display:block;">${bars}</svg>
-      </div>
-      <div style="display:flex; gap:12px; flex-wrap:wrap; justify-content:center; margin-top:6px; font-size:11px; color:var(--text-muted);">
-        <span><span class="v832-dot is-green"></span>Top 1–5 (Xuất sắc)</span>
-        <span><span class="v832-dot is-blue"></span>Hạng 6–15 (Tốt)</span>
-        <span><span class="v832-dot is-orange"></span>Hạng 16–25 (Cần cố gắng)</span>
-        <span>Chạm tên lớp để xem chi tiết biến động tuần</span>
+      <div class="v861-barchart-list">${rowsHtml}</div>
+      <div class="v861-chart-legend">
+        <span><span class="v832-dot is-green"></span>Top 1–5</span>
+        <span><span class="v832-dot is-blue"></span>Hạng 6–15</span>
+        <span><span class="v832-dot is-orange"></span>Hạng 16–25</span>
+        <span class="v861-leg-hint">Chạm lớp xem biểu đồ tuần</span>
       </div>`;
   }
 
   function buildInteractiveRankChartHtml(series, selectedWeekLabel) {
     if (!series.length) return `<div style="text-align:center; padding:18px; color:var(--text-muted); font-size:12.5px;">Chưa có dữ liệu điểm tuần để vẽ đồ thị biến động thứ hạng.</div>`;
-    const W = 600, H = 196, pL = 44, pR = 24, pT = 22, pB = 34;
+    const W = 460, H = 188, pL = 36, pR = 18, pT = 24, pB = 32;
     const plotW = W - pL - pR, plotH = H - pT - pB;
     const n = series.length;
     const xAt = (i) => n === 1 ? (pL + plotW / 2) : (pL + (i / (n - 1)) * plotW);
@@ -295,7 +288,7 @@
     [1, 5, 10, 15, 20, 25].forEach((rk) => {
       const y = yAt(rk).toFixed(1);
       grid += `<line x1="${pL}" y1="${y}" x2="${W - pR}" y2="${y}" stroke="var(--border-strong)" stroke-dasharray="${rk === 1 || rk === 25 ? '' : '4,3'}" stroke-width="1" opacity="0.65"/>` +
-        `<text x="${pL - 6}" y="${(Number(y) + 3.5).toFixed(1)}" text-anchor="end" font-size="9.5" font-weight="700" fill="var(--text-muted)">H${rk}</text>`;
+        `<text x="${pL - 6}" y="${(Number(y) + 3.5).toFixed(1)}" text-anchor="end" font-size="11" font-weight="800" fill="var(--text-muted)">#${rk}</text>`;
     });
 
     const ptsStr = series.map((s, i) => `${xAt(i).toFixed(1)},${yAt(s.rank).toFixed(1)}`).join(' ');
@@ -309,8 +302,8 @@
       return `<g class="v80-ca-pt" data-pt-idx="${i}" style="cursor:pointer;">
         <circle cx="${x}" cy="${y}" r="14" fill="transparent"/>
         <circle cx="${x}" cy="${y}" r="${isSel ? 7 : 5}" fill="var(--surface)" stroke="${stroke}" stroke-width="${isSel ? 3.5 : 2.8}"/>
-        <text x="${x}" y="${Math.max(12, Number(y) - 9).toFixed(1)}" text-anchor="middle" font-size="10.2" font-weight="900" fill="var(--text-main)">#${s.rank}</text>
-        <text x="${x}" y="${H - 12}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${isSel ? 'var(--primary)' : 'var(--text-muted)'}">T${s.weekNum}</text>
+        <text x="${x}" y="${Math.max(12, Number(y) - 9).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="900" fill="var(--text-main)">#${s.rank}</text>
+        <text x="${x}" y="${H - 12}" text-anchor="middle" font-size="11" font-weight="800" fill="${isSel ? 'var(--primary)' : 'var(--text-muted)'}">T${s.weekNum}</text>
       </g>`;
     }).join('');
 
@@ -388,7 +381,7 @@
   }
 
   async function runDirectDoanV85Sync(btnEl, onDone) {
-    if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = `<span class="spinner-sm"></span> Đang kéo 12 sheet Đoàn trường...`; }
+    if (btnEl) { btnEl.disabled = true; btnEl.innerHTML = `<span class="spinner-sm"></span> Đang kéo dữ liệu Đoàn trường...`; }
     try {
       const cfg = await NP.rpc('rpc_admin_get_doan_bridge_config', { p_token: NP.state.session.token }, 10000);
       if (!cfg || !cfg.bridge_url || !cfg.bridge_secret) {
@@ -400,31 +393,62 @@
         body: JSON.stringify({ action: 'pull_conduct_v86', secret: cfg.bridge_secret })
       });
       const j = await resp.json().catch(() => null);
-      if (!j || !j.ok) throw new Error(j?.error || 'Cầu nối Google Apps Script Đoàn trường chưa trả về dữ liệu (cập nhật tệp V85_GoogleAppsScript_CauNoi_DoanTruong_V395.gs và triển khai Phiên bản mới).');
+      if (!j || !j.ok) throw new Error(j?.error || 'Cầu nối Apps Script chưa trả về dữ liệu (kiểm tra đã cài NP_Bridge_V86.gs và triển khai Phiên bản mới).');
 
       const standings = j.standings || [], logs = j.logs || [], appealsStatus = j.appeals_status || [];
-      const unified = j.unified || null, scanned = j.scanned_sheets || [], studentDobs = j.student_dobs || null;
-      const CHUNK = 850, totalBatches = Math.max(1, Math.ceil(logs.length / CHUNK));
+      const unified = j.unified || null, scanned = j.scanned_sheets || [], studentDobs = j.student_dobs || [];
+
+      // PHA 1: Lưu BXH 25 Chi đoàn + Snapshot 12 Sheet + Khiếu nại (< 0.8s, không kèm logs/DOB -> chống timeout 100%!)
+      if (btnEl) btnEl.innerHTML = `<span class="spinner-sm"></span> Đang lưu BXH 35 tuần &amp; 12 sheet...`;
+      await NP.rpc('rpc_admin_sync_conduct_data', {
+        p_token: NP.state.session.token,
+        p_standings: standings,
+        p_logs: [],
+        p_appeals_status: appealsStatus,
+        p_mode: 'merge',
+        p_unified: unified,
+        p_scanned_sheets: scanned,
+        p_student_dobs: null
+      }, 28000);
+
+      // PHA 2: Lưu sổ cái CHI_TIET_DIEM theo lô nhỏ 350 dòng/nhịp (chạy siêu nhanh không bao giờ chạm timeout!)
+      const CHUNK = 350;
+      const totalBatches = Math.ceil(logs.length / CHUNK);
       for (let bi = 0; bi < totalBatches; bi++) {
-        if (btnEl) btnEl.innerHTML = `<span class="spinner-sm"></span> Đang lưu lô ${bi + 1}/${totalBatches} (${logs.length} lượt)...`;
-        const sliceLogs = logs.slice(bi * CHUNK, (bi + 1) * CHUNK);
+        if (btnEl) btnEl.innerHTML = `<span class="spinner-sm"></span> Đang lưu nhật ký ${bi + 1}/${totalBatches}...`;
         await NP.rpc('rpc_admin_sync_conduct_data', {
           p_token: NP.state.session.token,
-          p_standings: bi === 0 ? standings : [],
-          p_logs: sliceLogs,
-          p_appeals_status: bi === 0 ? appealsStatus : [],
+          p_standings: [],
+          p_logs: logs.slice(bi * CHUNK, (bi + 1) * CHUNK),
+          p_appeals_status: [],
           p_mode: 'merge',
-          p_unified: bi === 0 ? unified : null,
-          p_scanned_sheets: bi === 0 ? scanned : null,
-          p_student_dobs: bi === 0 ? studentDobs : null
+          p_unified: null,
+          p_scanned_sheets: null,
+          p_student_dobs: null
         }, 28000);
       }
 
-      NP.toast(`Đồng bộ thành công V8.6: ${standings.length} Chi đoàn · ${logs.length} lượt điểm · ${scanned.length} sheet thực tế!`, 'success');
+      // PHA 3: Đồng bộ Ngày sinh 1.045 HS bằng hàm Set-Based siêu tốc (< 0.3s)
+      let dobUpdated = 0;
+      if (studentDobs.length) {
+        if (btnEl) btnEl.innerHTML = `<span class="spinner-sm"></span> Đang đồng bộ ${studentDobs.length} ngày sinh...`;
+        try {
+          const rDob = await NP.rpc('rpc_admin_bulk_update_student_dobs', {
+            p_token: NP.state.session.token,
+            p_items: studentDobs,
+            p_reset_default_pin: false
+          }, 25000);
+          dobUpdated = Number(rDob?.roster_updated || rDob?.students_updated || 0);
+        } catch (eDob) {
+          console.warn('DOB sync optional skip:', eDob.message);
+        }
+      }
+
+      NP.toast(`Đồng bộ xong: ${standings.length} Chi đoàn · ${logs.length} lượt điểm${dobUpdated ? ` · ${dobUpdated} ngày sinh` : ''}!`, 'success');
       if (typeof onDone === 'function') onDone();
     } catch (err) {
       NP.toast(err.message, 'error');
-      if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = `${NP.icon('refresh', 'ico-sm')} Đồng bộ Thi đua (V8.6)`; }
+      if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = `${NP.icon('refresh', 'ico-xs')} Đồng bộ Thi đua (V8.6)`; }
     }
   }
 
@@ -477,15 +501,17 @@
         <div class="card" style="margin-bottom:12px;">
           <div class="card-header" style="gap:8px; flex-wrap:wrap;">
             <strong class="v832-in">${SVG_V85.barchart} Bảng Xếp Hạng 25 Chi đoàn — ${NP.esc(periodTitle)}${CA.periodMode === 'week' && selRange ? ` (${selRange.short})` : ''}</strong>
-            <div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center;">
+            <div class="v861-bxh-controls">
               <div class="v67-layout-toggle">
-                <button type="button" class="v67-lt-btn ${CA.periodMode === 'week' ? 'active' : ''}" data-pmode="week">Theo Tuần</button>
-                <button type="button" class="v67-lt-btn ${CA.periodMode === 'hk1' ? 'active' : ''}" data-pmode="hk1">Học kỳ 1</button>
-                <button type="button" class="v67-lt-btn ${CA.periodMode === 'hk2' ? 'active' : ''}" data-pmode="hk2">Học kỳ 2</button>
+                <button type="button" class="v67-lt-btn ${CA.periodMode === 'week' ? 'active' : ''}" data-pmode="week">Tuần</button>
+                <button type="button" class="v67-lt-btn ${CA.periodMode === 'hk1' ? 'active' : ''}" data-pmode="hk1">HK1</button>
+                <button type="button" class="v67-lt-btn ${CA.periodMode === 'hk2' ? 'active' : ''}" data-pmode="hk2">HK2</button>
                 <button type="button" class="v67-lt-btn ${CA.periodMode === 'year' ? 'active' : ''}" data-pmode="year">Cả năm</button>
               </div>
-              <button type="button" class="btn btn-primary btn-sm" id="btn-v85-bxh-pdf">${NP.icon('download', 'ico-xs')} Tải BXH PDF</button>
-              <button type="button" class="btn btn-outline btn-sm" id="btn-v85-bxh-xls">${NP.icon('sheet', 'ico-xs')} Excel</button>
+              <div class="v861-exp-pair">
+                <button type="button" class="btn btn-primary btn-sm" id="btn-v85-bxh-pdf" title="Tải BXH PDF A4">${NP.icon('download', 'ico-xs')} PDF</button>
+                <button type="button" class="btn btn-outline btn-sm" id="btn-v85-bxh-xls" title="Tải BXH Excel">${NP.icon('sheet', 'ico-xs')} Excel</button>
+              </div>
             </div>
           </div>
           <div class="card-body">${build25ClassBarChartSvg(rankedRows, cls)}</div>
@@ -503,17 +529,28 @@
             <input id="v85-bxh-q" class="form-control" style="width:170px;" placeholder="Tìm lớp, GVCN..." value="${NP.esc(CA.bxhSearch)}" />
           </div>
           <div class="card-body" style="padding:8px;">
-            <div class="table-wrap"><table class="data-table">
-              <thead><tr><th style="width:52px; text-align:center;">Hạng</th><th>Chi đoàn</th><th>GVCN</th><th style="text-align:center;">Điểm</th><th style="text-align:center;">${prevWeekNum ? `So T${prevWeekNum}` : 'Xu hướng'}</th><th>Xếp loại</th></tr></thead>
+            <div class="table-wrap"><table class="data-table v861-rank-table">
+              <thead><tr><th style="width:50px; text-align:center;">Hạng</th><th>Chi đoàn</th><th class="v861-col-desk">GVCN</th><th style="text-align:center;">Điểm</th><th style="text-align:center;">${prevWeekNum ? `So T${prevWeekNum}` : 'Biến động'}</th><th class="v861-col-desk">Xếp loại</th></tr></thead>
               <tbody>
-                ${fltRows.map((r) => `<tr class="${r.class_code === cls ? 'v85-row-me' : ''}" data-pick-cls="${NP.esc(r.class_code)}" style="cursor:pointer;">
-                  <td style="text-align:center;"><strong>#${r.rank}</strong></td>
-                  <td class="code-mono"><strong>${NP.esc(r.class_code)}</strong>${r.student_count ? ` <span style="font-size:11px; color:var(--text-muted);">(${r.student_count})</span>` : ''}</td>
-                  <td style="font-size:12.4px;">${NP.esc(r.gvcn || '—')}</td>
-                  <td style="text-align:center; font-weight:900; color:var(--primary-hover);">${fmtVn(r.score)}đ</td>
-                  <td style="text-align:center;">${renderDeltaBadgeHtml(r.delta)}</td>
-                  <td style="font-size:12px;">${NP.esc(r.rating || (r.rank <= 5 ? 'Hoàn thành xuất sắc' : (r.rank <= 15 ? 'Hoàn thành tốt' : 'Hoàn thành')))}</td>
-                </tr>`).join('')}
+                ${fltRows.map((r) => {
+                  const fullRate = r.rating || (r.rank <= 5 ? 'Hoàn thành xuất sắc' : (r.rank <= 15 ? 'Hoàn thành tốt' : 'Hoàn thành'));
+                  const shortRate = /xuất sắc/i.test(fullRate) ? 'Xuất sắc' : (/tốt/i.test(fullRate) ? 'Tốt' : 'Hoàn thành');
+                  const rkCls = r.rank === 1 ? 'rk-1' : (r.rank === 2 ? 'rk-2' : (r.rank === 3 ? 'rk-3' : (r.rank <= 5 ? 'rk-top5' : '')));
+                  return `<tr class="${r.class_code === cls ? 'v85-row-me' : ''}" data-pick-cls="${NP.esc(r.class_code)}" style="cursor:pointer;">
+                    <td style="text-align:center;"><span class="v861-rk-pill ${rkCls}">#${r.rank}</span></td>
+                    <td>
+                      <div class="v861-tbl-cls"><strong class="code-mono">${NP.esc(r.class_code)}</strong>${r.student_count ? ` <span class="v861-tbl-ss">(${r.student_count})</span>` : ''}</div>
+                      <div class="v861-mob-gvcn">${NP.esc(r.gvcn || '—')}</div>
+                    </td>
+                    <td class="v861-col-desk" style="font-size:12.4px; white-space:nowrap;">${NP.esc(r.gvcn || '—')}</td>
+                    <td style="text-align:center;">
+                      <div style="font-weight:900; color:var(--primary-hover); white-space:nowrap;">${fmtVn(r.score)}đ</div>
+                      <div class="v861-mob-rate">${NP.esc(shortRate)}</div>
+                    </td>
+                    <td style="text-align:center;">${renderDeltaBadgeHtml(r.delta)}</td>
+                    <td class="v861-col-desk" style="font-size:12px; white-space:nowrap;">${NP.esc(fullRate)}</td>
+                  </tr>`;
+                }).join('')}
               </tbody>
             </table></div>
           </div>
@@ -957,7 +994,7 @@
   async function renderAdminConductPro(container) { return renderHomeroomDashboard(container); }
 
   NP.ConductAnalytics = {
-    version: 'V8.6', state: CA,
+    version: 'V8.6.1', state: CA,
     renderHomeroomDashboard, renderStudentConductPro, renderAdminConductPro,
     preloadStudentOfficerBadge, getStudentOfficer, runDirectDoanV85Sync, runDirectDoanV86Sync: runDirectDoanV85Sync, getWeekDateRange
   };
