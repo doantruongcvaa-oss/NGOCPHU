@@ -4164,25 +4164,7 @@ body.v35-omr-fullscreen .v66-float-menu {
    ĐẦU MÃ GD RÕ 6 CHỦ ĐỀ, SMARTPICKER, HỒ SƠ 360° & THI ĐUA SVG TƯƠNG TÁC
    ===================================================================== */
 
-.sidebar, #teacher-sidebar, #student-sidebar {
-  overflow-y: auto !important;
-  overflow-x: hidden !important;
-  -webkit-overflow-scrolling: touch !important;
-  overscroll-behavior: contain !important;
-  max-height: calc(100dvh - 56px) !important;
-  padding-bottom: 120px !important;
-}
-@media (max-width: 960px) {
-  .sidebar, #teacher-sidebar, #student-sidebar {
-    position: fixed !important;
-    top: 56px !important;
-    bottom: 0 !important;
-    height: calc(100dvh - 56px) !important;
-    max-height: calc(100dvh - 56px) !important;
-    overflow-y: auto !important;
-    padding-bottom: 132px !important;
-  }
-}
+/* V8.3.1: Unified Sidebar layout, Dark-theme colors & z-index below */
 
 .v80-edge-handle {
   position: fixed; top: 50%; transform: translateY(-50%); z-index: 205;
@@ -4522,4 +4504,152 @@ html[data-theme="cyber"] .toast.error   { border-left-color: #F87171 !important;
 .topbar .topbar-logo img, .brand-logo-box img, .v51-auth-crest img {
   width: 100% !important; height: 100% !important; object-fit: contain !important;
   filter: drop-shadow(0 2px 6px rgba(4, 16, 32, 0.34)) !important;
+}
+
+
+/* =====================================================================
+   NGỌC PHÚ PHYSICS V8.3.1 PRO — VÁ TRIỆT ĐỂ THANH MENU DỌC (MỌI MÀN HÌNH
+   & 6 CHỦ ĐỀ KỂ CẢ CYBER TỐI) + ICON VECTOR SVG KHÔNG GIAN LÀM VIỆC
+   ===================================================================== */
+
+/* 1. Đồng bộ màu nền & chữ Thanh Menu dọc cho ĐỦ 6 CHỦ ĐỀ (hết nền trắng trên Cyber tối!) */
+.sidebar,
+#teacher-sidebar,
+#student-sidebar {
+  background: var(--surface) !important;
+  color: var(--text-main) !important;
+  border-right: 1px solid var(--border) !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  -webkit-overflow-scrolling: touch !important;
+  overscroll-behavior: contain !important;
+}
+.sidebar .nav-section-label,
+#teacher-sidebar .nav-section-label,
+#student-sidebar .nav-section-label {
+  color: var(--text-muted) !important;
+}
+.sidebar .nav-item,
+#teacher-sidebar .nav-item,
+#student-sidebar .nav-item {
+  color: var(--text-sub) !important;
+  background: transparent !important;
+}
+.sidebar .nav-item:hover,
+#teacher-sidebar .nav-item:hover,
+#student-sidebar .nav-item:hover {
+  background: var(--bg-soft-light) !important;
+  color: var(--text-main) !important;
+}
+.sidebar .nav-item.active,
+#teacher-sidebar .nav-item.active,
+#student-sidebar .nav-item.active {
+  background: var(--bg-soft-light) !important;
+  color: var(--primary) !important;
+  font-weight: 800 !important;
+}
+
+/* 2. Desktop & Tablet ngang (>= 861px): Sidebar sticky gọn trong luồng, tuyệt đối không đè nội dung! */
+@media (min-width: 861px) {
+  .sidebar,
+  #teacher-sidebar,
+  #student-sidebar {
+    position: sticky !important;
+    top: 56px !important;
+    left: auto !important;
+    height: calc(100dvh - 56px) !important;
+    max-height: calc(100dvh - 56px) !important;
+    flex-shrink: 0 !important;
+    z-index: 40 !important;
+    padding-bottom: 120px !important;
+  }
+}
+
+/* 3. Di động & Màn hình hẹp (<= 860px): Drawer trượt nổi trên TẤT CẢ thẻ nội dung & Bottom Dock! */
+@media (max-width: 860px) {
+  .sidebar-backdrop {
+    z-index: 280 !important;
+  }
+  .sidebar,
+  #teacher-sidebar,
+  #student-sidebar {
+    position: fixed !important;
+    top: 56px !important;
+    bottom: 0 !important;
+    left: -292px !important;
+    width: 272px !important;
+    height: calc(100dvh - 56px) !important;
+    max-height: calc(100dvh - 56px) !important;
+    z-index: 290 !important;
+    padding: 12px 10px 136px !important;
+    box-shadow: 10px 0 36px rgba(0, 0, 0, 0.36) !important;
+    transition: left 0.22s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  }
+  .sidebar.open,
+  #teacher-sidebar.open,
+  #student-sidebar.open {
+    left: 0 !important;
+  }
+}
+
+body.v35-sb-collapsed .v75-ws-box,
+.sidebar.collapsed .v75-ws-box {
+  display: none !important;
+}
+
+/* 4. Tái thiết kế "KHÔNG GIAN LÀM VIỆC" với Icon Vector SVG chuyên nghiệp & tuyệt đối không cắt chữ! */
+.v75-ws-box {
+  margin: 0 4px 10px !important;
+  padding: 9px 8px !important;
+  border-radius: 13px !important;
+  background: var(--bg-main) !important;
+  border: 1px solid var(--border-strong) !important;
+}
+.v75-ws-lbl {
+  font-size: 9.8px !important;
+  font-weight: 900 !important;
+  letter-spacing: 0.06em !important;
+  color: var(--text-muted) !important;
+  margin-bottom: 7px !important;
+  padding-left: 2px !important;
+}
+.v75-ws-pills {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 5px !important;
+}
+.v75-ws-pill {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  padding: 7px 3px !important;
+  border-radius: 10px !important;
+  border: 1px solid var(--border) !important;
+  background: var(--surface) !important;
+  color: var(--text-sub) !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  line-height: 1.15 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  cursor: pointer !important;
+  transition: all 0.16s ease !important;
+}
+.v75-ws-pill:hover {
+  border-color: var(--primary) !important;
+  color: var(--text-main) !important;
+}
+.v75-ws-pill.active {
+  background: var(--grad-btn, var(--primary)) !important;
+  color: #FFFFFF !important;
+  border-color: transparent !important;
+  box-shadow: 0 4px 12px rgba(7, 164, 181, 0.28) !important;
+}
+.v831-ws-svg {
+  width: 16px !important;
+  height: 16px !important;
+  flex-shrink: 0 !important;
+  display: block !important;
 }

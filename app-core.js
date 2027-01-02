@@ -914,9 +914,18 @@
               <div class="v75-ws-box">
                 <div class="v75-ws-lbl">KHÔNG GIAN LÀM VIỆC</div>
                 <div class="v75-ws-pills">
-                  <button type="button" class="v75-ws-pill ${(NP.SpotlightV75?.getFocusWorkspace?.() || 'admin') === 'teaching' ? 'active' : ''}" data-focus-set="teaching" title="Tập trung 100% giảng dạy Vật lí &amp; Công nghệ">⚡ Dạy học</button>
-                  <button type="button" class="v75-ws-pill ${(NP.SpotlightV75?.getFocusWorkspace?.() || 'admin') === 'youth' ? 'active' : ''}" data-focus-set="youth" title="Tập trung Công tác Đoàn trường &amp; 25 Chi đoàn">🚩 Đoàn</button>
-                  <button type="button" class="v75-ws-pill ${(NP.SpotlightV75?.getFocusWorkspace?.() || 'admin') === 'admin' ? 'active' : ''}" data-focus-set="admin" title="Toàn quyền Quản trị Hệ sinh thái">🛡️ Quản trị</button>
+                  <button type="button" class="v75-ws-pill ${(NP.SpotlightV75?.getFocusWorkspace?.() || 'admin') === 'teaching' ? 'active' : ''}" data-focus-set="teaching" title="Tập trung 100% giảng dạy Vật lí &amp; Công nghệ">
+                    <svg class="v831-ws-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/></svg>
+                    <span>Dạy học</span>
+                  </button>
+                  <button type="button" class="v75-ws-pill ${(NP.SpotlightV75?.getFocusWorkspace?.() || 'admin') === 'youth' ? 'active' : ''}" data-focus-set="youth" title="Tập trung Công tác Đoàn trường &amp; 25 Chi đoàn">
+                    <svg class="v831-ws-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22V4"/><path d="M4 4h11l-1.8 4.5L15 13H4"/></svg>
+                    <span>Đoàn</span>
+                  </button>
+                  <button type="button" class="v75-ws-pill ${(NP.SpotlightV75?.getFocusWorkspace?.() || 'admin') === 'admin' ? 'active' : ''}" data-focus-set="admin" title="Toàn quyền Quản trị Hệ sinh thái (54 GV &amp; 1.045 HS)">
+                    <svg class="v831-ws-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+                    <span>Quản trị</span>
+                  </button>
                 </div>
               </div>` : ''}
             <div class="nav-section-label">Nghiệp vụ chính</div>

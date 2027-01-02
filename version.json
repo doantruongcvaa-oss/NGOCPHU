@@ -1,6 +1,6 @@
 {
-  "version": "V8.3",
-  "build": 830,
-  "released_at": "2027-01-01",
-  "notes": "V8.3 Pro — Logo NP Không Khiên Mới (Không Viền Đen), Sửa Dứt Điểm Lỗi Sổ Điểm/GVCN & Toast Mờ, Nâng Cấp Soạn Đề AI & Tăng Tốc 3×: (1) Tích hợp mặc định Logo NP bỏ khiên (chữ N xanh dương, chữ P vàng kim, quỹ đạo nguyên tử cyan-vàng nét dày nền trong suốt) kèm nút đổi nhanh 3 mẫu Logo trong Cài đặt; (2) Sửa dứt điểm lỗi `column r.created_at does not exist` cho Sổ điểm Dòng thời gian & Góc nhìn GVCN đa môn; (3) Sửa dứt điểm chữ thông báo Toast bị mờ trên cả 6 chủ đề; (4) Bỏ Cách 2 dư thừa trong Soạn đề Kiểm tra, nâng cấp Cách 1 đọc đa tầng mọi định dạng (Word/PDF/Excel/Ảnh) + AI tự giải đáp án & lời giải chi tiết + AI soạn đề 4 phần 2D + HS tải Đề & Lời giải dạng PDF/Word sau khi nộp bài; (5) Tăng tốc tải trang 3× (khử bão RPC & render thừa, debounce MutationObserver, 6 chỉ mục SQL) + sửa chuẩn nút Quay về cho mọi trang & tab con"
+  "version": "V8.3.1",
+  "build": 831,
+  "released_at": "2027-01-02",
+  "notes": "V8.3.1 Pro — Vá triệt để Thanh Menu dọc & Nâng cấp Icon Vector SVG Không gian làm việc: (1) Sửa lỗi Thanh Menu dọc bị thẻ nội dung đè lên trên màn hình 861–960px/di động (thống nhất breakpoint 860px & nâng z-index Drawer lên 290 cao hơn Bottom Dock và toàn bộ thẻ); (2) Đồng bộ màu nền & màu chữ Sidebar theo đúng cả 6 chủ đề (hết lỗi nền trắng chữ mờ trên chủ đề tối Cyber Arena); (3) Thay toàn bộ emoji cũ của bộ chuyển Không gian làm việc (Dạy học · Đoàn · Quản trị) bằng bộ Icon Vector SVG nét mảnh chuyên nghiệp xếp dọc gọn gàng, tuyệt đối không bị cắt chữ"
 }
