@@ -1,27 +1,32 @@
 {
-  "id": "./",
-  "name": "NGỌC PHÚ PHYSICS — Khảo thí Thông minh",
+  "name": "NGỌC PHÚ PHYSICS — Hệ sinh thái Quản trị Học tập & Đánh giá",
   "short_name": "Ngọc Phú Physics",
-  "description": "Kiểm tra trực tuyến, đảo đề Word & chấm phiếu Camera OMR",
+  "description": "Kiểm tra trực tuyến, Đảo đề, Chấm phiếu OMR, Bài tập AI, TKB & Thi đua Chi đoàn THPT Chu Văn An A",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0F2A3F",
-  "theme_color": "#0F2A3F",
+  "background_color": "#071A2F",
+  "theme_color": "#083A54",
   "lang": "vi",
   "icons": [
     {
-      "src": "./logo.png?v=5.1",
+      "src": "./icon-192-maskable.png?v=8.6",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512-maskable.png?v=8.6",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./logo.png?v=8.6",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
-    },
-    {
-      "src": "./logo.png?v=5.1",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
     }
   ]
 }

@@ -382,7 +382,7 @@
               <button type="button" class="input-eye-btn" data-eye-target="login-pw" title="Hiện / Ẩn">${NP.icon('eye', 'ico-sm')}</button>
             </div>
           </div>
-          <button type="submit" class="btn btn-primary btn-block v51-auth-btn" id="login-submit-btn">${NP.icon('play', 'ico-sm')} <span>${isStu ? 'Đăng nhập Học sinh' : 'Đăng nhập'}</span></button>
+          <button type="submit" class="btn btn-primary btn-block v51-auth-btn" id="login-submit-btn">${NP.icon('arrowRight', 'ico-sm')} <span>${isStu ? 'Đăng nhập Học sinh' : 'Đăng nhập'}</span></button>
           ${canBio ? `<button type="button" class="btn btn-soft btn-block v51-auth-bio" id="btn-bio-login">${NP.icon('fingerprint', 'ico-sm')} Mở nhanh Vân tay / Face ID (${NP.esc(bioVault?.label || 'Đã lưu')})</button>` : ''}
         </form>`;
     }
@@ -567,7 +567,7 @@
         } catch (err) {
           errBox.innerHTML = `${NP.icon('alert', 'ico-sm')}<div>${NP.esc(err.message || 'Không thể đăng nhập, vui lòng thử lại.')}</div>`;
           errBox.style.display = 'flex'; btn.disabled = false;
-          btn.innerHTML = `${NP.icon('play', 'ico-sm')} <span>${isStu ? 'Đăng nhập Học sinh' : 'Đăng nhập'}</span>`;
+          btn.innerHTML = `${NP.icon('arrowRight', 'ico-sm')} <span>${isStu ? 'Đăng nhập Học sinh' : 'Đăng nhập'}</span>`;
           return;
         }
 
@@ -936,7 +936,7 @@
             <button class="nav-item ${state.teacherTab === 'homework' ? 'active' : ''}" data-tab="homework" title="Bài tập AI 2D, Chấm bút đỏ &amp; Cộng trừ TX">${NP.icon('penTool')} <span class="nav-label">Bài tập AI &amp; Bút đỏ</span></button>
             <button class="nav-item ${state.teacherTab === 'shuffler' ? 'active' : ''}" data-tab="shuffler" title="Đảo đề siêu tốc &amp; Phiếu CV 1239">${NP.icon('shuffle')} <span class="nav-label">Đảo đề trực tuyến</span></button>
             <button class="nav-item ${state.teacherTab === 'essay' ? 'active' : ''}" data-tab="essay" title="Chấm Tự luận Ngữ văn AI (Chấm Mở)">${NP.icon('edit')} <span class="nav-label">Chấm Tự luận Ngữ văn</span></button>
-            <button class="nav-item ${state.teacherTab === 'monitor' ? 'active' : ''}" data-tab="monitor" title="Giám thị phòng thi &amp; Bảng điểm">${NP.icon('chart')} <span class="nav-label">Giám thị &amp; Bảng điểm</span></button>
+            <button class="nav-item ${state.teacherTab === 'monitor' ? 'active' : ''}" data-tab="monitor" title="Giám thị phòng kiểm tra &amp; Bảng điểm">${NP.icon('chart')} <span class="nav-label">Giám thị &amp; Bảng điểm</span></button>
 
             <div class="nav-section-label">Lớp học, Điểm &amp; Lịch</div>
             <button class="nav-item ${state.teacherTab === 'school_timetable' ? 'active' : ''}" data-tab="school_timetable" title="TKB Toàn trường (25 lớp · 54 GV), Dạy thay Lấp tiết lủng &amp; Đơn nghỉ phép">${NP.icon('zap')} <span class="nav-label">TKB &amp; Dạy thay</span></button>
@@ -959,7 +959,7 @@
                 </button>
                 <div class="v84-sb-more-list" id="v84-sb-more-list" style="display:${moreOpen ? 'flex' : 'none'};">
                   ${isAdmin ? `<button class="nav-item ${state.teacherTab === 'admin' ? 'active' : ''}" data-tab="admin" title="Trung tâm Quản trị (GV · PCCM · Mã môn · Cấu hình)">${NP.icon('crown')} <span class="nav-label">Trung tâm Quản trị</span><span class="nav-badge alert" id="nav-pending-gv-badge" style="display:${state.pendingTeacherCount > 0 ? 'inline-flex' : 'none'};">${state.pendingTeacherCount}</span></button>` : ''}
-                  <button class="nav-item ${state.teacherTab === 'teacher_info' ? 'active' : ''}" data-tab="teacher_info" title="Hồ sơ GV, Đầu mã Bộ GD, Lịch coi thi &amp; Sơ đồ">${NP.icon('user')} <span class="nav-label">Thông tin GV</span></button>
+                  <button class="nav-item ${state.teacherTab === 'teacher_info' ? 'active' : ''}" data-tab="teacher_info" title="Hồ sơ GV, Đầu mã Bộ GD, Lịch coi kiểm tra &amp; Sơ đồ">${NP.icon('user')} <span class="nav-label">Thông tin GV</span></button>
                   <button class="nav-item ${state.teacherTab === 'schedule' ? 'active' : ''}" data-tab="schedule" title="Lịch giảng dạy cá nhân">${NP.icon('calendar')} <span class="nav-label">Lịch dạy cá nhân</span></button>
                   <button class="nav-item ${state.teacherTab === 'adoption' ? 'active' : ''}" data-tab="adoption" title="Thống kê tiến độ Đăng nhập &amp; Đổi mật khẩu">${NP.icon('shield')} <span class="nav-label">Thống kê ĐN &amp; MK</span></button>
                   <button class="nav-item ${state.teacherTab === 'data_hub' ? 'active' : ''}" data-tab="data_hub" title="Xuất / Nhập Dữ liệu Toàn diện">${NP.icon('download')} <span class="nav-label">Xuất / Nhập dữ liệu</span></button>
@@ -1368,7 +1368,7 @@
       title: '3. Kiểm tra Trực tuyến & Soạn đề AI đa tầng',
       steps: [
         'Vào <strong>Kiểm tra Trực tuyến → Tạo đề mới</strong>: kéo thả <strong>mọi tệp đề</strong> (Word, PDF, Excel, Ảnh scan) hoặc dùng <strong>AI Soạn Đề 4 Phần + Hình 2D SVG</strong>.',
-        'Chọn <strong>Mức suy luận AI (Thấp · Trung bình · Cao)</strong> và tích <strong>AI tự giải đáp án &amp; lời giải chi tiết</strong> (tự chia lô chống timeout với đề khó). Xuất bản để phát Link/QR phòng thi.'
+        'Chọn <strong>Mức suy luận AI (Thấp · Trung bình · Cao)</strong> và tích <strong>AI tự giải đáp án &amp; lời giải chi tiết</strong> (tự chia lô chống timeout với đề khó). Xuất bản để phát Link/QR phòng kiểm tra.'
       ]
     },
     {
@@ -1418,7 +1418,7 @@
       cls: 'g-blue', ico: 'fileText',
       title: '1. Kiểm tra Trực tuyến & Tải Đề + Lời giải PDF/Word',
       steps: [
-        'Mở mục <strong>Học tập → Kiểm tra trực tuyến</strong> (hoặc bấm <strong>Nhập mã đề</strong>) để vào phòng thi đúng giờ.',
+        'Mở mục <strong>Học tập → Kiểm tra trực tuyến</strong> (hoặc bấm <strong>Nhập mã đề</strong>) để vào phòng kiểm tra đúng giờ.',
         'Sau khi nộp bài và được giáo viên công bố đáp án, em xem ngay <strong>Hướng dẫn giải chi tiết</strong> và bấm nút <strong>Tải PDF / Word</strong> về máy ôn tập.'
       ]
     },
@@ -1432,10 +1432,10 @@
     },
     {
       cls: 'g-purple', ico: 'award',
-      title: '3. Bảng điểm Tổng hợp · Lịch thi & Cập nhật Môn thi TN',
+      title: '3. Bảng điểm Tổng hợp · Lịch kiểm tra & Cập nhật Môn thi TN',
       steps: [
         'Vào <strong>Bảng điểm tổng hợp</strong> để xem điểm tất cả các môn HK1/HK2/Cả năm, xếp loại TT22 và xuất <strong>Phiếu điểm PDF</strong>.',
-        'Chạm vào <strong>Thẻ chào đầu trang</strong> để xem Mã vnEdu, SBD 8 số, Phòng kiểm tra, Sơ đồ phòng thi và bấm <strong>Cập nhật thông tin / Môn thi TN</strong>.'
+        'Chạm vào <strong>Thẻ chào đầu trang</strong> để xem Mã vnEdu, SBD 8 số, Phòng kiểm tra, Sơ đồ phòng kiểm tra và bấm <strong>Cập nhật thông tin / Môn thi TN</strong>.'
       ]
     },
     {
@@ -1491,7 +1491,7 @@
         <div class="top-l">
           <img src="${logoAbs}" alt="Logo NP" />
           <div>
-            <div class="brand">NGỌC PHÚ PHYSICS PRO V8.5</div>
+            <div class="brand">NGỌC PHÚ PHYSICS PRO V8.6</div>
             <div class="sch">${NP.esc(school)} · ${NP.esc(addr)}</div>
           </div>
         </div>
@@ -1511,7 +1511,7 @@
       const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url; a.download = isStu ? 'HuongDan_HocSinh_NgocPhuPhysics_V85.html' : 'HuongDan_GiaoVien_NgocPhuPhysics_V85.html';
+      a.href = url; a.download = isStu ? 'HuongDan_HocSinh_NgocPhuPhysics_V86.html' : 'HuongDan_GiaoVien_NgocPhuPhysics_V86.html';
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1500);
       return NP.toast('Đã tải bản Hướng dẫn chuẩn A4 — mở tệp và chọn In / Lưu PDF!', 'info');
@@ -1631,25 +1631,25 @@
       <div class="v84-sync-compact" id="v53-home-sync-card" role="button" tabindex="0" title="Bấm để chọn thêm hoặc đổi lớp giảng dạy">
         <div class="v84-sc-left">
           <span class="v84-sc-ico">${NP.icon('cloudCheck', 'ico-sm')}</span>
-          <span>Đã đồng bộ <strong>${myClassesCount} lớp</strong> · <strong>${activeStudents.length.toLocaleString('vi-VN')} HS</strong> <span class="v84-sc-sub">(Đệm trường ${(rosterSum.total_students || activeStudents.length).toLocaleString('vi-VN')} HS)</span></span>
+          <span><strong>${myClassesCount} lớp</strong> · <strong>${activeStudents.length.toLocaleString('vi-VN')} HS</strong></span>
         </div>
         <span class="btn btn-outline btn-sm v84-sc-btn">${NP.icon('users', 'ico-xs')} Chọn / Đổi lớp</span>
       </div>`;
 
     // Tầng 2: Lưới 6 Chức năng Cốt lõi (Tự thích ứng Không gian làm việc & Chuyên môn GV!)
     const primaryTiles = focusWs === 'youth' ? [
-      { tab: 'youth_contests', cls: 't-rose', ico: 'flag', title: 'Cuộc thi & Phong trào TW Đoàn', desc: 'Theo dõi tiến độ 25 Chi đoàn · Xuất khen thưởng / phê bình & Zalo' },
-      { tab: 'homeroom', cls: 't-amber', ico: 'award', title: 'Thi đua 25 Chi đoàn & Ban Cán Sự', desc: 'Đồ thị xếp hạng SVG tương tác · Lọc Tuyên dương / Nhắc nhở theo tuần' },
-      { tab: 'work_calendar', cls: 't-teal', ico: 'clock', title: 'Lịch Công tác 3 Lớp', desc: 'Phát hành lịch riêng cho GV, riêng HS · Nạp / xuất tệp .ics' },
-      { tab: 'school_timetable', cls: 't-blue', ico: 'zap', title: 'TKB Trường · Dạy thay & Đơn phép', desc: 'Tra cứu 25 lớp & 54 GV · Lấp tiết lủng đôi · Xuất Đơn phép NĐ 30' },
-      { tab: 'students', cls: 't-purple', ico: 'users', title: 'Danh bạ 1.045 HS & Hồ sơ 360°', desc: 'Quản lý danh sách 25 Chi đoàn · Chuyển lớp · Tra cứu nhanh' },
-      { tab: 'timeline', cls: 't-emerald', ico: 'fileText', title: 'Dòng Thời gian Kiểm toán', desc: 'Nhật ký toàn bộ các đợt phát hành & cập nhật minh bạch' }
+      { tab: 'youth_contests', cls: 't-rose', ico: 'flag', title: 'Cuộc thi & Phong trào TW Đoàn', desc: 'Tiến độ 25 Chi đoàn · Xuất báo cáo' },
+      { tab: 'homeroom', cls: 't-amber', ico: 'award', title: 'Thi đua 25 Chi đoàn & Ban Cán Sự', desc: 'BXH 35 tuần · Biểu đồ SVG' },
+      { tab: 'work_calendar', cls: 't-teal', ico: 'clock', title: 'Lịch Công tác 3 Lớp', desc: 'Lịch GV & HS · Xuất .ics' },
+      { tab: 'school_timetable', cls: 't-blue', ico: 'zap', title: 'TKB Trường · Dạy thay & Đơn phép', desc: 'Lấp tiết lủng · Đơn NĐ 30' },
+      { tab: 'students', cls: 't-purple', ico: 'users', title: 'Danh bạ 1.045 HS & Hồ sơ 360°', desc: '25 lớp · Ngày sinh · Hồ sơ 360°' },
+      { tab: 'timeline', cls: 't-emerald', ico: 'fileText', title: 'Dòng Thời gian Kiểm toán', desc: 'Nhật ký cập nhật minh bạch' }
     ] : [
-      ...(isLitTeacher ? [{ tab: 'essay', cls: 't-rose', ico: 'edit', title: 'Chấm Tự luận Ngữ văn (AI)', desc: 'Chấm Mở có lợi HS · Nạp PDF/Word đáp án · Mực đỏ dọc lề bài' }] : []),
-      { tab: 'omr', cls: 't-teal', ico: 'camera', title: 'Quét phiếu OMR Camera', desc: 'Chấm phiếu trắc nghiệm Offline 100% · Xuất Excel chuẩn STT vnEdu' },
-      { tab: 'exams', cls: 't-blue', ico: 'fileText', title: 'Kiểm tra TT & Soạn đề AI', desc: 'Đọc đề đa tầng (Word/PDF/Ảnh) · AI tự giải đáp án · Phòng thi chống gian lận' },
-      { tab: 'homework', cls: 't-rose', ico: 'penTool', title: 'Giao Bài tập AI & Bút đỏ', desc: 'Rich Formula Editor · AI tạo đề 2D · Chấm bút đỏ hàng loạt · Cộng/trừ TX' },
-      { tab: 'school_timetable', cls: 't-emerald', ico: 'zap', title: 'TKB Trường · Dạy thay & Đơn phép', desc: 'Tra cứu 25 lớp & 54 GV · Lấp tiết lủng đôi · AI đọc đơn · Xuất NĐ 30' },
+      ...(isLitTeacher ? [{ tab: 'essay', cls: 't-rose', ico: 'edit', title: 'Chấm Tự luận Ngữ văn (AI)', desc: 'Chấm mở · Mực đỏ dọc lề' }] : []),
+      { tab: 'omr', cls: 't-teal', ico: 'camera', title: 'Quét phiếu OMR Camera', desc: 'Offline 100% · Xuất vnEdu' },
+      { tab: 'exams', cls: 't-blue', ico: 'fileText', title: 'Kiểm tra TT & Soạn đề AI', desc: 'Soạn đề AI · Phòng kiểm tra' },
+      { tab: 'homework', cls: 't-rose', ico: 'penTool', title: 'Giao Bài tập AI & Bút đỏ', desc: 'Đề 2D SVG · Bút đỏ · Điểm TX' },
+      { tab: 'school_timetable', cls: 't-emerald', ico: 'zap', title: 'TKB Trường · Dạy thay & Đơn phép', desc: 'Lấp tiết lủng · Đơn NĐ 30' },
       { tab: 'shuffler', cls: 't-purple', ico: 'shuffle', title: 'Đảo đề Siêu tốc (CV 1239)', desc: 'Trộn nhiều mã đề chuẩn công thức Word · Đẩy đáp án sang OMR 1 chạm' },
       { tab: 'homeroom', cls: 't-amber', ico: 'award', title: 'Lớp Chủ nhiệm & Thi đua', desc: 'Đồ thị xếp hạng SVG tương tác · Ban Cán Sự · Tuyên dương / Nhắc nhở' }
     ];
@@ -1696,7 +1696,7 @@
         <div class="v84-quick-strip">
           <button type="button" class="v84-qchip" data-home-go="students">${NP.icon('users', 'ico-xs')} <span>Lớp học &amp; Sổ điểm</span></button>
           <button type="button" class="v84-qchip" data-home-go="vnedu_grades">${NP.icon('sheet', 'ico-xs')} <span>Điểm vnEdu &amp; TT22</span></button>
-          <button type="button" class="v84-qchip" data-home-go="monitor">${NP.icon('chart', 'ico-xs')} <span>Giám thị &amp; Phòng thi</span></button>
+          <button type="button" class="v84-qchip" data-home-go="monitor">${NP.icon('chart', 'ico-xs')} <span>Giám thị &amp; Phòng kiểm tra</span></button>
           <button type="button" class="v84-qchip" data-home-go="work_calendar">${NP.icon('clock', 'ico-xs')} <span>Lịch công tác</span></button>
           <button type="button" class="v84-qchip" data-home-go="youth_contests">${NP.icon('flag', 'ico-xs')} <span>Cuộc thi Đoàn</span></button>
           <button type="button" class="v84-qchip" data-home-go="feedback">${NP.icon('bell', 'ico-xs')} <span>Phản hồi HS${(NP.Ecosystem?.state?.pendingFeedbackCount || 0) > 0 ? ` (${NP.Ecosystem.state.pendingFeedbackCount})` : ''}</span></button>
@@ -1708,7 +1708,7 @@
         <div class="v53-guide-shell v84-guide-shell" id="v84-guide-anchor">
           <div class="v53-guide-head">
             <div>
-              <div class="v53-guide-title">${NP.icon('bookOpen', 'ico-sm')} HƯỚNG DẪN SỬ DỤNG NHANH HỆ SINH THÁI (V8.5 PRO)</div>
+              <div class="v53-guide-title">${NP.icon('bookOpen', 'ico-sm')} HƯỚNG DẪN SỬ DỤNG NHANH HỆ SINH THÁI (V8.6 PRO)</div>
               <div class="v53-guide-sub">8 quy trình trọng tâm mới nhất — trình bày ngắn gọn, dễ thao tác trên cả điện thoại &amp; máy tính</div>
             </div>
             <div class="v84-guide-acts">
@@ -1865,7 +1865,7 @@
                 <div id="v53-rt-admin" class="v53-roster-pane" style="display:none;">
                   <div class="info-banner teal" style="margin-bottom:10px;">
                     ${NP.icon('upload', 'ico-sm')}
-                    <div>Chế độ Quản trị viên: mở trình nạp file <strong>Excel danh bạ</strong> và <strong>PDF phòng thi ghép SBD 8 số</strong> cho toàn trường.</div>
+                    <div>Chế độ Quản trị viên: mở trình nạp file <strong>Excel danh bạ</strong> và <strong>PDF phòng kiểm tra ghép SBD 8 số</strong> cho toàn trường.</div>
                   </div>
                   <button type="button" class="btn btn-primary btn-block" id="btn-v53-open-orig-upload">${NP.icon('upload', 'ico-sm')} Mở trình Nạp Excel / PDF toàn trường</button>
                 </div>` : ''}
@@ -2601,7 +2601,7 @@
           <button class="btn btn-outline btn-sm" id="btn-cl-ref">${NP.icon('refresh', 'ico-sm')} Làm mới</button>
         </div>
         <div class="stats-grid">
-          <div class="stat-card"><div class="stat-ico teal">${NP.icon('fileText', 'ico-lg')}</div><div><div class="stat-num">${st.exam_count}</div><div class="stat-label">Đề thi (${st.draft_exam_count} nháp)</div></div></div>
+          <div class="stat-card"><div class="stat-ico teal">${NP.icon('fileText', 'ico-lg')}</div><div><div class="stat-num">${st.exam_count}</div><div class="stat-label">Đề kiểm tra (${st.draft_exam_count} nháp)</div></div></div>
           <div class="stat-card"><div class="stat-ico warm">${NP.icon('users', 'ico-lg')}</div><div><div class="stat-num">${st.attempt_count}</div><div class="stat-label">Lượt làm bài Online</div></div></div>
           <div class="stat-card"><div class="stat-ico danger">${NP.icon('shield', 'ico-lg')}</div><div><div class="stat-num">${st.proctoring_log_count}</div><div class="stat-label">Log giám sát</div></div></div>
           <div class="stat-card"><div class="stat-ico success">${NP.icon('camera', 'ico-lg')}</div><div><div class="stat-num">${st.omr_result_count}</div><div class="stat-label">Phiếu OMR (${st.omr_session_count} kỳ)</div></div></div>
@@ -3072,7 +3072,7 @@
   NP.reloadStudentExams = loadStudentExams;
   NP.openStudentExamLobby = function (code) {
     if (NP.Modules.takeExam?.openLobby) NP.Modules.takeExam.openLobby(code);
-    else NP.toast(`Phòng thi mã ${code} đang được tải...`, 'warn');
+    else NP.toast(`Phòng kiểm tra mã ${code} đang được tải...`, 'warn');
   };
 
   function openStudentJoinCodeModal() {
@@ -3083,13 +3083,13 @@
       bodyHtml: `
         <div class="info-banner teal" style="margin-bottom:10px; font-size:12.5px;">
           ${NP.icon('qr', 'ico-sm')}
-          <div>Nhập <strong>Mã đề 6 số</strong> thầy/cô chiếu trên màn hình lớp học để vào thẳng phòng thi.</div>
+          <div>Nhập <strong>Mã đề 6 số</strong> thầy/cô chiếu trên màn hình lớp học để vào thẳng phòng kiểm tra.</div>
         </div>
         <div class="form-group" style="margin-bottom:4px;">
           <label class="form-label" for="stu-modal-exam-code">Mã đề kiểm tra</label>
           <input id="stu-modal-exam-code" class="form-control code-mono" inputmode="numeric" placeholder="VD: 292189" style="font-size:18px; font-weight:900; letter-spacing:0.12em; text-align:center;" autofocus />
         </div>`,
-      footerHtml: `<button type="button" class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Đóng</button><button type="button" class="btn btn-primary btn-sm" id="btn-stu-modal-join">${NP.icon('play', 'ico-sm')} Vào phòng thi</button>`
+      footerHtml: `<button type="button" class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Đóng</button><button type="button" class="btn btn-primary btn-sm" id="btn-stu-modal-join">${NP.icon('play', 'ico-sm')} Làm bài</button>`
     });
     const inp = document.getElementById('stu-modal-exam-code');
     const go = () => {
@@ -3143,7 +3143,7 @@
               <div class="user-meta"><strong>${NP.esc(u.full_name)}</strong><span>Học sinh · ${NP.esc(u.class_code)}</span></div>
             </div>
             <button class="btn-icon hide-on-mobile" id="btn-stu-cpw" title="Đổi mật khẩu">${NP.icon('key', 'ico-sm')}</button>
-            <button class="btn btn-outline btn-sm" id="btn-stu-logout">${NP.icon('logout', 'ico-sm')} <span class="hide-on-mobile">Thoát</span></button>
+            <button class="btn btn-outline btn-sm hide-on-mobile" id="btn-stu-logout">${NP.icon('logout', 'ico-sm')} <span>Thoát</span></button>
           </div>
         </header>
 
@@ -3154,17 +3154,17 @@
             <button class="nav-item ${tab === 'home' ? 'active' : ''}" data-snav="home" title="Trang chủ: 2 Trụ cột Học tập &amp; Phong trào">
               ${NP.icon('home')} <span class="nav-text">Trang chủ</span>
             </button>
-            <button class="nav-item ${tab === 'student_info' ? 'active' : ''}" data-snav="student_info" title="SBD, Mã vnEdu, Lịch kiểm tra &amp; Sơ đồ phòng thi">
+            <button class="nav-item ${tab === 'student_info' ? 'active' : ''}" data-snav="student_info" title="SBD, Mã vnEdu, Lịch kiểm tra &amp; Sơ đồ phòng kiểm tra">
               ${NP.icon('user')} <span class="nav-text">Thông tin HS</span>
             </button>
             <button class="nav-item ${tab === 'stu_transcript' ? 'active' : ''}" data-snav="stu_transcript" title="Bảng điểm tổng hợp các môn HK1, HK2, Cả năm &amp; Xếp loại TT22">
               ${NP.icon('sheet')} <span class="nav-text">Bảng điểm Tổng hợp</span>
             </button>
-            <button class="nav-item ${tab === 'stu_exam_center' ? 'active' : ''}" data-snav="stu_exam_center" title="Kỳ kiểm tra: Phòng thi đa môn, SBD, Lịch thi, Sơ đồ &amp; Thi Online">
+            <button class="nav-item ${tab === 'stu_exam_center' ? 'active' : ''}" data-snav="stu_exam_center" title="Kỳ kiểm tra: Phòng kiểm tra đa môn, SBD, Lịch kiểm tra, Sơ đồ &amp; Thi Online">
               ${NP.icon('flag')} <span class="nav-text">Trung tâm Kỳ kiểm tra</span>
             </button>
-            <button class="nav-item ${tab === 'exams' ? 'active' : ''}" data-snav="exams" title="Phòng thi trực tuyến">
-              ${NP.icon('fileText')} <span class="nav-text">Phòng thi trực tuyến</span>
+            <button class="nav-item ${tab === 'exams' ? 'active' : ''}" data-snav="exams" title="Phòng kiểm tra trực tuyến">
+              ${NP.icon('fileText')} <span class="nav-text">Phòng kiểm tra trực tuyến</span>
               ${openExamCount ? `<span class="badge badge-success" style="margin-left:auto; font-size:10px; padding:1px 6px;">${openExamCount}</span>` : ''}
             </button>
             <button class="nav-item ${tab === 'progress' ? 'active' : ''}" data-snav="progress" title="Điểm bài kiểm tra &amp; Biểu đồ tiến bộ">
@@ -3176,8 +3176,8 @@
             <button class="nav-item ${tab === 'stu_school_tt' ? 'active' : ''}" data-snav="stu_school_tt" title="Tra cứu Thời khóa biểu Toàn trường (25 lớp &amp; 54 Giáo viên)">
               ${NP.icon('users')} <span class="nav-text">TKB 25 Lớp &amp; 54 GV</span>
             </button>
-            <button class="nav-item" id="snav-join-code" title="Nhập mã đề thi nhanh">
-              ${NP.icon('qr')} <span class="nav-text">Nhập mã đề thi</span>
+            <button class="nav-item" id="snav-join-code" title="Nhập mã đề kiểm tra nhanh">
+              ${NP.icon('qr')} <span class="nav-text">Nhập mã đề kiểm tra</span>
             </button>
 
             <div class="nav-section-label">2. Trụ cột Phong trào</div>
@@ -3221,13 +3221,13 @@
               <div class="info-banner warm v67-pw-warn">
                 <div style="display:flex; gap:8px; align-items:center; flex:1; min-width:180px;">
                   ${NP.icon('shield', 'ico-sm')}
-                  <div><strong>Bảo mật:</strong> Đổi sang mật khẩu riêng để bảo vệ bài thi &amp; điểm số của em.</div>
+                  <div><strong>Bảo mật:</strong> Đổi sang mật khẩu riêng để bảo vệ bài kiểm tra &amp; điểm số của em.</div>
                 </div>
                 <button class="btn btn-warm btn-sm" id="btn-banner-cpw">Đổi ngay</button>
               </div>` : ''}
 
             ${tab === 'home' ? `
-              <div class="v53-home-head" id="v71-stu-welcome-card" role="button" tabindex="0" title="Bấm xem Thẻ Học sinh (SBD, Mã vnEdu, Lịch thi &amp; Sơ đồ phòng)" style="margin-bottom:12px; cursor:pointer;">
+              <div class="v53-home-head" id="v71-stu-welcome-card" role="button" tabindex="0" title="Bấm xem Thẻ Học sinh (SBD, Mã vnEdu, Lịch kiểm tra &amp; Sơ đồ phòng)" style="margin-bottom:12px; cursor:pointer;">
                 <div class="v66-home-top">
                   <div class="v53-home-hello">Xin chào, <strong>${NP.esc(u.full_name || 'Học sinh')}</strong>${NP.ConductAnalytics?.getStudentOfficer?.()?.role_title ? ` <span class="badge badge-warm v72-officer-pill" style="font-size:10px; margin-left:3px;">${NP.icon('star', 'ico-xs')} ${NP.esc(NP.ConductAnalytics.getStudentOfficer().role_title)}</span>` : ''}</div>
                   <span class="badge badge-teal v66-role-badge">Lớp ${NP.esc(u.class_code || '—')}${u.order_index ? ` · STT ${u.order_index}` : ''}</span>

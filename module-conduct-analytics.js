@@ -86,12 +86,31 @@
       if (v && typeof v === 'object') {
         const sc = Number(v.score);
         if (!isNaN(sc)) return { score: sc, rank: v.rank ? Number(v.rank) : null };
-      } else {
-        const num = parseFloat(String(v).replace(',', '.'));
+      } else if (v !== null && v !== undefined && String(v).trim() !== '' && String(v).trim() !== '-') {
+        const rawS = String(v).replace(/\n/g, ' ').trim();
+        const mH = rawS.match(/h[ạa]ng\s*(\d+)\s*\(\s*([0-9.,\-]+)/i);
+        if (mH) {
+          const sc = parseFloat(mH[2].replace(',', '.'));
+          if (!isNaN(sc)) return { score: sc, rank: parseInt(mH[1], 10) };
+        }
+        const num = parseFloat(rawS.replace(',', '.'));
         if (!isNaN(num)) return { score: num, rank: null };
       }
     }
     return null;
+  }
+  function sortLogsNewestFirst(arr) {
+    return (arr || []).slice().sort((a, b) => {
+      const da = parseLogDateIso(a?.log_date || a?.date || ''), db = parseLogDateIso(b?.log_date || b?.date || '');
+      if (da !== db) return db.localeCompare(da);
+      return (parseWeekNum(b?.week_label) - parseWeekNum(a?.week_label)) || (Number(b?.id) || 0) - (Number(a?.id) || 0);
+    });
+  }
+  function getAll35WeeksWithDataFlags(allStandings, logs = [], week1Iso = DEFAULT_WEEK1_ISO) {
+    const activeSet = new Set(getAvailableWeeks(allStandings, logs, week1Iso));
+    const list = [];
+    for (let w = 1; w <= 35; w++) list.push({ wn: w, hasData: activeSet.has(w) });
+    return { activeWeeks: [...activeSet].sort((a, b) => b - a), all35: list };
   }
 
   function getAvailableWeeks(allStandings, logs = [], week1Iso = DEFAULT_WEEK1_ISO) {
@@ -378,13 +397,13 @@
       const resp = await fetch(cfg.bridge_url, {
         method: 'POST', mode: 'cors', redirect: 'follow',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'pull_conduct_v85', secret: cfg.bridge_secret })
+        body: JSON.stringify({ action: 'pull_conduct_v86', secret: cfg.bridge_secret })
       });
       const j = await resp.json().catch(() => null);
       if (!j || !j.ok) throw new Error(j?.error || 'Cầu nối Google Apps Script Đoàn trường chưa trả về dữ liệu (cập nhật tệp V85_GoogleAppsScript_CauNoi_DoanTruong_V395.gs và triển khai Phiên bản mới).');
 
       const standings = j.standings || [], logs = j.logs || [], appealsStatus = j.appeals_status || [];
-      const unified = j.unified || null, scanned = j.scanned_sheets || [];
+      const unified = j.unified || null, scanned = j.scanned_sheets || [], studentDobs = j.student_dobs || null;
       const CHUNK = 850, totalBatches = Math.max(1, Math.ceil(logs.length / CHUNK));
       for (let bi = 0; bi < totalBatches; bi++) {
         if (btnEl) btnEl.innerHTML = `<span class="spinner-sm"></span> Đang lưu lô ${bi + 1}/${totalBatches} (${logs.length} lượt)...`;
@@ -396,15 +415,16 @@
           p_appeals_status: bi === 0 ? appealsStatus : [],
           p_mode: 'merge',
           p_unified: bi === 0 ? unified : null,
-          p_scanned_sheets: bi === 0 ? scanned : null
+          p_scanned_sheets: bi === 0 ? scanned : null,
+          p_student_dobs: bi === 0 ? studentDobs : null
         }, 28000);
       }
 
-      NP.toast(`Đồng bộ thành công V8.5: ${standings.length} Chi đoàn · ${logs.length} lượt điểm · ${scanned.length} sheet thực tế!`, 'success');
+      NP.toast(`Đồng bộ thành công V8.6: ${standings.length} Chi đoàn · ${logs.length} lượt điểm · ${scanned.length} sheet thực tế!`, 'success');
       if (typeof onDone === 'function') onDone();
     } catch (err) {
       NP.toast(err.message, 'error');
-      if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = `${NP.icon('refresh', 'ico-sm')} Đồng bộ 12 Sheet (V8.5)`; }
+      if (btnEl) { btnEl.disabled = false; btnEl.innerHTML = `${NP.icon('refresh', 'ico-sm')} Đồng bộ Thi đua (V8.6)`; }
     }
   }
 
@@ -430,7 +450,7 @@
     const cls = data.active_class || allowed[0] || '';
     CA.selectedClass = cls;
 
-    const classLogs = data.class_logs || [], unified = data.unified || {}, scannedSheets = data.scanned_sheets || [];
+    const classLogs = sortLogsNewestFirst(data.class_logs || []), unified = data.unified || {}, scannedSheets = data.scanned_sheets || [];
     const lessonRatings = unified.lesson_ratings || [], dailyReports = unified.daily_reports || [], psychLib = unified.psych_library || [];
     const movements = unified.movements || [], officerWorkload = unified.officer_workload || [], appealsSheet = unified.appeals_sheet || [], earlyLeaves = unified.early_leaves || [];
 
@@ -577,7 +597,7 @@
         <div class="card" style="margin-bottom:12px;">
           <div class="card-header"><strong>Thống kê Xếp loại Tiết học hằng ngày (PA1) — Chi đoàn ${NP.esc(cls)} (${myLessons.length} buổi)</strong></div>
           <div class="card-body">
-            ${!myLessons.length ? `<div class="empty-state" style="padding:14px;"><p style="font-size:12.5px; color:var(--text-muted);">Chưa có dữ liệu Xếp loại Tiết học cho ${NP.esc(cls)} trong ${NP.esc(CA.selectedWeek)}. ${data.is_admin ? 'Bấm Đồng bộ 12 Sheet (V8.5) ở trên!' : ''}</p></div>` : `
+            ${!myLessons.length ? `<div class="empty-state" style="padding:14px;"><p style="font-size:12.5px; color:var(--text-muted);">Chưa có dữ liệu Xếp loại Tiết học cho ${NP.esc(cls)} trong ${NP.esc(CA.selectedWeek)}. ${data.is_admin ? 'Bấm Đồng bộ Thi đua (V8.6) ở trên!' : ''}</p></div>` : `
               ${buildLessonStackedSvg(sMy.tot, sMy.kha, sMy.tb, sMy.yeu, sMy.kem)}
               <div style="display:flex; gap:12px; flex-wrap:wrap; margin:9px 0 12px; font-size:12.2px;">
                 <span><span class="v832-dot is-green"></span>Tiết Tốt: <strong>${sMy.tot}</strong></span>
@@ -634,7 +654,7 @@
               ${NP.icon('shield', 'ico-sm')}
               <div><strong>Nguyên tắc thống kê chuẩn V39.7:</strong> 1 lần bấm Lưu dữ liệu (từ <code>AUDIT_LOG</code>) tính là 1 lượt thao tác; tự động gộp số lượt cho cán bộ kiêm nhiệm Sao đỏ &amp; Ban Cán Sự.</div>
             </div>
-            ${!rowsOff.length ? `<div class="empty-state" style="padding:18px;"><p style="font-size:12.5px; color:var(--text-muted);">Chưa có dữ liệu khối lượng Sao đỏ / BCS — hãy bấm <strong>Đồng bộ 12 Sheet (V8.5)</strong>.</p></div>` : `
+            ${!rowsOff.length ? `<div class="empty-state" style="padding:18px;"><p style="font-size:12.5px; color:var(--text-muted);">Chưa có dữ liệu khối lượng Sao đỏ / BCS — hãy bấm <strong>Đồng bộ Thi đua (V8.6)</strong>.</p></div>` : `
               <div class="table-wrap"><table class="data-table">
                 <thead><tr><th style="width:42px; text-align:center;">#</th><th>Họ và tên</th><th>Chi đoàn</th><th>Chức danh</th><th style="text-align:center;">Lượt lưu</th><th style="text-align:center;">Bản ghi điểm</th></tr></thead>
                 <tbody>
@@ -706,13 +726,14 @@
           </select>
           <select id="ca-wk-sel" class="form-control" style="width:auto; min-width:155px; font-weight:800;">
             <option value="ALL" ${CA.selectedWeek === 'ALL' ? 'selected' : ''}>Tất cả các tuần</option>
-            ${availWeeks.map((wn) => {
+            ${Array.from({ length: 35 }, (_, idx) => idx + 1).map((wn) => {
               const r = getWeekDateRange(wn, week1Iso), wLbl = `Tuần ${wn}`;
-              return `<option value="${wLbl}" ${CA.selectedWeek === wLbl ? 'selected' : ''}>${wLbl}${r ? ` (${r.short})` : ''}</option>`;
+              const hasD = availWeeks.includes(wn);
+              return `<option value="${wLbl}" ${CA.selectedWeek === wLbl ? 'selected' : ''}>${wLbl}${r ? ` (${r.short})` : ''}${hasD ? ' ●' : ''}</option>`;
             }).join('')}
           </select>
-          ${data.is_admin ? `<button type="button" class="btn btn-primary btn-sm" id="btn-v85-sync-now">${NP.icon('refresh', 'ico-xs')} Đồng bộ 12 Sheet (V8.5)</button>` : ''}
-          <a href="${NP.esc(doanUrl)}" target="_blank" rel="noopener" class="btn btn-soft btn-sm v85-doan-ext-btn">${SVG_V85.ext} <span>Mở Hệ thống Thi đua</span></a>
+          ${data.is_admin ? `<button type="button" class="btn btn-primary btn-sm" id="btn-v85-sync-now">${NP.icon('refresh', 'ico-xs')} Đồng bộ Thi đua (V8.6)</button>` : ''}
+          <a href="${NP.esc(doanUrl)}#class=${encodeURIComponent(cls)}&week=${selWn || 1}" target="_blank" rel="noopener" class="btn btn-soft btn-sm v85-doan-ext-btn">${SVG_V85.ext} <span>Hệ thống Thi đua</span></a>
         </div>
       </div>
 
@@ -791,7 +812,7 @@
 
     const cls = String(data.class_code || '').toUpperCase(), week1Iso = data.week1_start_date || DEFAULT_WEEK1_ISO;
     const doanUrl = data.doan_portal_url || DEFAULT_DOAN_PORTAL, allSt = data.all_standings || [];
-    const myLogs = data.my_logs || [], clsLessons = data.class_lesson_ratings || [], clsMov = data.class_movements || [];
+    const myLogs = sortLogsNewestFirst(data.my_logs || []), clsLessons = data.class_lesson_ratings || [], clsMov = data.class_movements || [];
     const psychLib = data.psych_library || [], myAppeals = data.my_appeals || [];
     const availWeeks = getAvailableWeeks(allSt, myLogs, week1Iso);
     if (!CA.selectedWeek || CA.selectedWeek === 'ALL') CA.selectedWeek = availWeeks.length ? `Tuần ${availWeeks[0]}` : 'ALL';
@@ -810,7 +831,7 @@
         </div>
         <div class="toolbar-right" style="gap:6px; flex-wrap:wrap;">
           <button type="button" class="btn btn-primary btn-sm" id="btn-s85-bxh-pdf">${NP.icon('download', 'ico-xs')} Tải BXH PDF</button>
-          <a href="${NP.esc(doanUrl)}" target="_blank" rel="noopener" class="btn btn-soft btn-sm v85-doan-ext-btn">${SVG_V85.ext} <span>Hệ thống Thi đua gốc</span></a>
+          <a href="${NP.esc(doanUrl)}#class=${encodeURIComponent(cls)}&week=${selWn || 1}" target="_blank" rel="noopener" class="btn btn-soft btn-sm v85-doan-ext-btn">${SVG_V85.ext} <span>Hệ thống Thi đua</span></a>
         </div>
       </div>
 
@@ -829,9 +850,13 @@
               <button type="button" class="v67-lt-btn ${CA.periodMode === 'hk2' ? 'active' : ''}" data-spmode="hk2">HK2</button>
               <button type="button" class="v67-lt-btn ${CA.periodMode === 'year' ? 'active' : ''}" data-spmode="year">Cả năm</button>
             </div>
-            ${CA.periodMode === 'week' && availWeeks.length ? `
-              <select id="s85-wk-sel" class="form-control" style="width:auto; min-width:110px;">
-                ${availWeeks.map((w) => `<option value="Tuần ${w}" ${w === selWn ? 'selected' : ''}>Tuần ${w}</option>`).join('')}
+            ${CA.periodMode === 'week' ? `
+              <select id="s85-wk-sel" class="form-control" style="width:auto; min-width:130px;">
+                ${Array.from({ length: 35 }, (_, idx) => idx + 1).map((w) => {
+                  const hasD = availWeeks.includes(w);
+                  const rg = getWeekDateRange(w, week1Iso);
+                  return `<option value="Tuần ${w}" ${w === selWn ? 'selected' : ''}>Tuần ${w}${rg ? ` (${rg.short})` : ''}${hasD ? ' ●' : ''}</option>`;
+                }).join('')}
               </select>` : ''}
           </div>
         </div>
@@ -865,8 +890,22 @@
       <div class="card" style="margin-bottom:12px;">
         <div class="card-header"><strong>Nhật ký Cộng / Trừ Rèn luyện của riêng em (${myLogs.length} lượt)</strong><span class="badge badge-gray">${NP.icon('lock', 'ico-xs')} Riêng tư</span></div>
         <div class="card-body" style="padding:8px;">
-          ${!myLogs.length ? `<div class="empty-state" style="padding:18px;"><p style="font-size:12.5px; color:var(--text-muted);">Em chưa có ghi nhận vi phạm hay cộng điểm cá nhân nào — tiếp tục giữ vững nề nếp tốt nhé!</p></div>` : `
-            <div class="table-wrap"><table class="data-table">
+          ${!myLogs.length ? `<div class="info-banner success" style="margin:6px;">${NP.icon('check', 'ico-sm')}<div><strong>Nề nếp tốt · 0 vi phạm:</strong> Tiếp tục giữ vững tinh thần học tập và rèn luyện tích cực nhé!</div></div>` : `
+            <div class="v86-stu-log-cards">
+              ${myLogs.slice(0, 60).map((l) => {
+                const p = Number(l.points) || 0;
+                const rec = getLogRecorder(l);
+                return `<div class="v86-stu-log-card">
+                  <div class="v86-slc-top">
+                    <span class="v86-slc-when"><strong>${NP.esc(l.week_label || '')}</strong> · ${NP.esc(l.log_date || '')}</span>
+                    <span class="v86-slc-pts ${p > 0 ? 'is-pos' : (p < 0 ? 'is-neg' : 'is-zero')}">${p > 0 ? '+' : ''}${fmtVn(p)}đ</span>
+                  </div>
+                  <div class="v86-slc-desc">${NP.esc(l.description || '')}</div>
+                  ${rec ? `<div class="v86-slc-rec">${NP.icon('user', 'ico-xs')} ${NP.esc(rec)}</div>` : ''}
+                </div>`;
+              }).join('')}
+            </div>
+            <div class="table-wrap v86-stu-log-table"><table class="data-table">
               <thead><tr><th>Tuần / Ngày</th><th>Nội dung ghi nhận</th><th style="text-align:center;">Điểm</th><th>Cán bộ ghi</th></tr></thead>
               <tbody>
                 ${myLogs.slice(0, 60).map((l) => {
@@ -918,8 +957,8 @@
   async function renderAdminConductPro(container) { return renderHomeroomDashboard(container); }
 
   NP.ConductAnalytics = {
-    version: 'V8.5', state: CA,
+    version: 'V8.6', state: CA,
     renderHomeroomDashboard, renderStudentConductPro, renderAdminConductPro,
-    preloadStudentOfficerBadge, getStudentOfficer, runDirectDoanV85Sync, getWeekDateRange
+    preloadStudentOfficerBadge, getStudentOfficer, runDirectDoanV85Sync, runDirectDoanV86Sync: runDirectDoanV85Sync, getWeekDateRange
   };
 })();

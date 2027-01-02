@@ -16,7 +16,7 @@
   const LARGE_TEXT_KEY = 'np_large_text_v51';
 
   const THEMES = [
-    { id: 'teal', name: '1. Ngọc Lam Khoa Học', tag: 'Chuẩn NP • Sắc nét', desc: 'Sắc xanh ngọc tiệp huy hiệu NP, rõ nét ngoài phòng thi.', orb: 'conic-gradient(from 140deg, #083A54, #07A4B5, #22D3EE, #F5C860, #083A54)' },
+    { id: 'teal', name: '1. Ngọc Lam Khoa Học', tag: 'Chuẩn NP • Sắc nét', desc: 'Sắc xanh ngọc tiệp huy hiệu NP, rõ nét ngoài phòng kiểm tra.', orb: 'conic-gradient(from 140deg, #083A54, #07A4B5, #22D3EE, #F5C860, #083A54)' },
     { id: 'berry', name: '2. Berry Pop', tag: 'Năng động • Mềm mại', desc: 'Tông hồng dâu pha tím hiện đại, nút bo tròn mềm mại.', orb: 'conic-gradient(from 140deg, #EC4899, #C026D3, #7C3AED, #FB7185, #EC4899)' },
     { id: 'titanium', name: '3. Titanium Blaze', tag: 'Tối giản • Mạnh mẽ', desc: 'Thép đen tối giản, góc gọn sắc nét, điểm nhấn cam rực.', orb: 'conic-gradient(from 140deg, #0F172A, #334155, #EA580C, #F97316, #0F172A)' },
     { id: 'prism', name: '4. Prism Harmony', tag: 'Đa sắc • Sáng tạo', desc: 'Dải tím lam hài hòa giàu cảm hứng, dịu mắt khi soạn đề.', orb: 'conic-gradient(from 140deg, #EC4899, #7C3AED, #2563EB, #06B6D4, #EC4899)' },
@@ -223,7 +223,7 @@
     UPD_STATE.lastCheckAt = now;
 
     try {
-      const localVerStr = window.NP?.CONFIG?.APP_VERSION || 'V8.5';
+      const localVerStr = window.NP?.CONFIG?.APP_VERSION || 'V8.6';
       const localNum = normVerNum(localVerStr);
 
       // Cách 1: Kiểm tra tệp version.json trực tiếp từ máy chủ (không qua cache)
@@ -292,18 +292,18 @@
     if (f === 'rpc_school_roster_upsert_bulk' || f === 'rpc_teacher_bulk_import_students') return ['Đang nhập danh sách...', 'Đang cập nhật dữ liệu học sinh'];
     if (f === 'rpc_teacher_sync_classes_from_roster' || f === 'rpc_school_roster_download') return ['Đang đồng bộ dữ liệu...', 'Đang tải danh bạ toàn trường'];
     if (f === 'rpc_teacher_upsert_student' || f === 'rpc_teacher_manage_student_account') return ['Đang cập nhật học sinh...', 'Đang lưu thay đổi lên hệ thống'];
-    if (f === 'rpc_teacher_save_exam') return ['Đang lưu đề thi...', 'Đang đồng bộ câu hỏi & cấu hình'];
+    if (f === 'rpc_teacher_save_exam') return ['Đang lưu đề kiểm tra...', 'Đang đồng bộ câu hỏi & cấu hình'];
     if (f === 'rpc_teacher_delete_exam' || f === 'rpc_omr_delete_result' || f === 'rpc_teacher_cleanup_data') return ['Đang dọn dẹp dữ liệu...', 'Đang cập nhật bộ nhớ máy chủ'];
-    if (f === 'rpc_teacher_regrade_exam') return ['Đang chấm lại bài thi...', 'Đang tính lại điểm toàn bộ lớp'];
+    if (f === 'rpc_teacher_regrade_exam') return ['Đang chấm lại bài kiểm tra...', 'Đang tính lại điểm toàn bộ lớp'];
     if (f === 'rpc_teacher_publish_results') return ['Đang công bố kết quả...', 'Đang mở điểm & lời giải cho học sinh'];
-    if (f === 'rpc_teacher_proctor_action') return ['Đang cập nhật phòng thi...', 'Đang gửi lệnh giám thị'];
+    if (f === 'rpc_teacher_proctor_action') return ['Đang cập nhật phòng kiểm tra...', 'Đang gửi lệnh giám thị'];
     if (f === 'rpc_teacher_update_profile') return ['Đang cập nhật hồ sơ...', 'Đang lưu cấu hình giáo viên'];
     if (f === 'rpc_admin_manage_teacher') return ['Đang cập nhật giáo viên...', 'Đang lưu trạng thái & quyền quản trị'];
     if (f === 'rpc_omr_save_session') return ['Đang lưu kỳ chấm...', 'Đang đồng bộ cấu trúc & đáp án OMR'];
     if (f === 'rpc_omr_save_result') return ['Đang lưu kết quả chấm...', 'Đang cập nhật bảng điểm OMR'];
     if (f.startsWith('rpc_essay_')) return ['Đang đồng bộ chấm Ngữ văn...', 'Đang cập nhật dữ liệu Tự luận Ngữ văn'];
-    if (f === 'rpc_student_start_exam') return ['Đang vào phòng thi...', 'Đang tải đề & khởi tạo đồng hồ'];
-    if (f === 'rpc_student_submit_exam') return ['Đang nộp bài thi...', 'Đang chấm điểm và lưu hồ sơ bài làm'];
+    if (f === 'rpc_student_start_exam') return ['Đang vào phòng kiểm tra...', 'Đang tải đề & khởi tạo đồng hồ'];
+    if (f === 'rpc_student_submit_exam') return ['Đang nộp bài kiểm tra...', 'Đang chấm điểm và lưu hồ sơ bài làm'];
     if (f === 'rpc_teacher_get_bulk_attempts_pdf') return ['Đang tổng hợp bài làm...', 'Đang tải dữ liệu để xuất hồ sơ'];
     if (f.includes('list') || f.includes('get') || f.includes('meta') || f.includes('stats') || f.includes('analysis')) {
       return ['Đang tải dữ liệu...', 'Đang kết nối máy chủ Ngọc Phú Physics'];
@@ -315,7 +315,7 @@
     const f = String(fnName || '').toLowerCase();
     // 1. Luôn chạy ngầm: tự lưu đáp án HS, nhật ký giám sát, kiểm tra phiên lúc mới mở trang
     if (f === 'rpc_student_save_answers' || f === 'rpc_student_log_proctoring' || f === 'rpc_get_session') return true;
-    // 2. Đang mở màn hình Camera toàn màn hình hoặc Chiếu TV phòng thi
+    // 2. Đang mở màn hình Camera toàn màn hình hoặc Chiếu TV phòng kiểm tra
     if (document.getElementById('omr-fs-overlay') || document.body.classList.contains('v35-omr-fullscreen')) return true;
     if (document.getElementById('v46-tv-projector') && f === 'rpc_teacher_list_exams') return true;
     // 3. Đồng bộ nền danh bạ khi đã có phiên bản cục bộ (p_client_version > 0)
@@ -482,15 +482,10 @@
     if (!leftH) {
       leftH = document.createElement('button'); leftH.id = 'v80-edge-left'; leftH.type = 'button';
       leftH.className = 'v80-edge-handle is-left no-print'; leftH.title = 'Chạm cạnh trái mở Thanh Menu dọc'; leftH.setAttribute('aria-label', 'Mở thanh menu dọc');
-      leftH.innerHTML = '<span>›</span>'; leftH.onclick = (e) => { e.stopPropagation(); openMenu(); };
+      leftH.innerHTML = '<i class="v86-grip-bar"></i>'; leftH.onclick = (e) => { e.stopPropagation(); openMenu(); };
       document.body.appendChild(leftH);
     }
-    if (!rightH) {
-      rightH = document.createElement('button'); rightH.id = 'v80-edge-right'; rightH.type = 'button';
-      rightH.className = 'v80-edge-handle is-right no-print'; rightH.title = 'Chạm cạnh phải mở Thanh Menu dọc'; rightH.setAttribute('aria-label', 'Mở thanh menu dọc');
-      rightH.innerHTML = '<span>‹</span>'; rightH.onclick = (e) => { e.stopPropagation(); openMenu(); };
-      document.body.appendChild(rightH);
-    }
+    if (rightH) rightH.remove(); // V8.6: Bỏ tai cạnh phải chống che màn hình & xung đột cột nút ảo phải!
     if (!window.__NP_V80_EDGE_SWIPE__) {
       window.__NP_V80_EDGE_SWIPE__ = true;
       let sx = 0, sy = 0, fromEdge = '';
@@ -640,7 +635,7 @@
           </div>
           <div class="v46-qs-right">
             <span class="v46-qs-chip" style="cursor:default;">Lớp ${window.NP ? window.NP.esc(clsCode) : clsCode}${stt}</span>
-            <button type="button" class="v46-qs-chip" id="v46-qs-stu-ref" title="Tải lại bảng điểm &amp; đề thi mới nhất">${SVG.refresh}<span>Làm mới</span></button>
+            <button type="button" class="v46-qs-chip" id="v46-qs-stu-ref" title="Tải lại bảng điểm &amp; đề kiểm tra mới nhất">${SVG.refresh}<span>Làm mới</span></button>
           </div>
         `;
         strip.querySelectorAll('.v75-zb').forEach((zb) => {
@@ -657,7 +652,7 @@
         const netB = strip.querySelector('#v46-qs-net');
         if (netB) netB.onclick = () => {
           const on = navigator.onLine !== false && !window.NP?.state?.isOfflineMode;
-          window.NP?.toast?.(on ? 'Trực tuyến — Sẵn sàng xem điểm và vào phòng thi.' : 'Ngoại tuyến — Hãy kiểm tra Wi-Fi hoặc 4G.', on ? 'success' : 'warn');
+          window.NP?.toast?.(on ? 'Trực tuyến — Sẵn sàng xem điểm và vào phòng kiểm tra.' : 'Ngoại tuyến — Hãy kiểm tra Wi-Fi hoặc 4G.', on ? 'success' : 'warn');
         };
         const refB = strip.querySelector('#v46-qs-stu-ref');
         if (refB) refB.onclick = async () => {
@@ -808,7 +803,7 @@
               <strong>1. Xem Lưới Môn học &amp; Phiếu chấm OMR</strong><br/>Tại <strong>Trang chủ</strong>, chạm vào thẻ từng môn để xem toàn bộ đợt kiểm tra (Cuối kì, Giữa kì, Thường xuyên), mở ảnh phiếu chấm mực đỏ, tính điểm mục tiêu Thông tư 22 và gửi phản hồi cho GVBM nếu có thắc mắc.
             </div>
             <div style="padding:9px 11px; border-radius:10px; background:var(--bg-main); border-left:3px solid #6366F1;">
-              <strong>2. Vào phòng thi trực tuyến 1 chạm</strong><br/>Bấm nút <strong>tròn giữa (QR / Mã đề)</strong> trên thanh dưới cùng và nhập mã đề 6 số thầy/cô chiếu trên màn hình để vào phòng kiểm tra ngay.
+              <strong>2. Vào phòng kiểm tra trực tuyến 1 chạm</strong><br/>Bấm nút <strong>tròn giữa (QR / Mã đề)</strong> trên thanh dưới cùng và nhập mã đề 6 số thầy/cô chiếu trên màn hình để vào phòng kiểm tra ngay.
             </div>
             <div style="padding:9px 11px; border-radius:10px; background:var(--bg-main); border-left:3px solid #10B981;">
               <strong>3. Thời khóa biểu Offline &amp; Thi đua Chi đoàn</strong><br/>Mở mục <strong>Lịch học</strong> để xem Thời khóa biểu tuần (không cần mạng) và mở <strong>Thi đua &amp; Rèn luyện</strong> trong thanh menu để theo dõi điểm rèn luyện hoặc gửi khiếu nại trực tiếp sang Đoàn trường.
@@ -826,7 +821,7 @@
             <strong>1. Chấm phiếu Camera 1 chạm</strong><br/>Bấm nút <strong>Camera tròn ở giữa</strong> thanh dưới để mở thẳng ống kính kỳ chấm gần nhất → canh 4 góc → giữ yên 1 giây tự chấm &amp; lưu (chấm được cả khi mất mạng).
           </div>
           <div style="padding:9px 11px; border-radius:10px; background:var(--bg-main); border-left:3px solid #6366F1;">
-            <strong>2. Kiểm tra trực tuyến &amp; Chiếu TV lớp</strong><br/>Vào <strong>Kiểm tra TT</strong> → Tạo đề từ Word → Bấm <strong>Link &amp; QR</strong> → chọn <strong>Chiếu TV phòng thi</strong> để học sinh quét vào phòng thi ngay.
+            <strong>2. Kiểm tra trực tuyến &amp; Chiếu TV lớp</strong><br/>Vào <strong>Kiểm tra TT</strong> → Tạo đề từ Word → Bấm <strong>Link &amp; QR</strong> → chọn <strong>Chiếu TV phòng kiểm tra</strong> để học sinh quét vào phòng kiểm tra ngay.
           </div>
           <div style="padding:9px 11px; border-radius:10px; background:var(--bg-main); border-left:3px solid #10B981;">
             <strong>3. Chia sẻ PDF Zalo &amp; Phân tích điểm</strong><br/>Nhấn giữ 1 phiếu đã chấm để chọn nhiều bài → gửi 1 file PDF lên Zalo. Trong Phổ điểm, chạm cột điểm bất kỳ để lọc nhanh danh sách học sinh.
@@ -884,7 +879,7 @@
             <button type="button" class="v45-set-row" id="v45-s-prof"><span class="v45-set-ico">${SVG.settings}</span><span class="v45-set-txt"><strong>Hồ sơ, Google Drive &amp; Sheets</strong><span>Thông tin đầu đề &amp; đồng bộ điểm</span></span><span class="v45-set-arr">›</span></button>
             <button type="button" class="v45-set-row" id="v45-s-clean"><span class="v45-set-ico">${SVG.trash}</span><span class="v45-set-txt"><strong>Dọn dữ liệu &amp; Bộ nhớ tạm</strong><span>Giải phóng dung lượng máy</span></span><span class="v45-set-arr">›</span></button>` : ''}
           <button type="button" class="v45-set-row" id="v45-s-guide"><span class="v45-set-ico">${SVG.book}</span><span class="v45-set-txt"><strong>${isTch ? 'Hướng dẫn nhanh &amp; In phiếu' : 'Hướng dẫn Cổng Học sinh'}</strong><span>${isTch ? 'Tóm tắt 3 bước thao tác' : 'Xem phiếu chấm, TKB &amp; Thi đua'}</span></span><span class="v45-set-arr">›</span></button>
-          <button type="button" class="v45-set-row" id="v45-s-update" style="${UPD_STATE.available ? 'background:rgba(249,115,22,0.10);' : ''}"><span class="v45-set-ico" style="${UPD_STATE.available ? 'background:#F97316;color:#fff;' : ''}">${SVG.refresh}</span><span class="v45-set-txt"><strong>${UPD_STATE.available ? `Cập nhật ngay (${window.NP ? window.NP.esc(UPD_STATE.remoteVer) : 'Mới'})` : 'Kiểm tra cập nhật &amp; Cài App (V8.5)'}</strong><span>${UPD_STATE.available ? (window.NP ? window.NP.esc(UPD_STATE.notes) : 'Chạm để nâng cấp ngay trong 2 giây') : 'Kiểm tra bản mới / Thêm ra màn hình chính'}</span></span>${UPD_STATE.available ? '<span class="v48-set-upd-pill">Mới</span>' : ''}<span class="v45-set-arr">›</span></button>
+          <button type="button" class="v45-set-row" id="v45-s-update" style="${UPD_STATE.available ? 'background:rgba(249,115,22,0.10);' : ''}"><span class="v45-set-ico" style="${UPD_STATE.available ? 'background:#F97316;color:#fff;' : ''}">${SVG.refresh}</span><span class="v45-set-txt"><strong>${UPD_STATE.available ? `Cập nhật ngay (${window.NP ? window.NP.esc(UPD_STATE.remoteVer) : 'Mới'})` : 'Kiểm tra cập nhật &amp; Cài App (V8.6)'}</strong><span>${UPD_STATE.available ? (window.NP ? window.NP.esc(UPD_STATE.notes) : 'Chạm để nâng cấp ngay trong 2 giây') : 'Kiểm tra bản mới / Thêm ra màn hình chính'}</span></span>${UPD_STATE.available ? '<span class="v48-set-upd-pill">Mới</span>' : ''}<span class="v45-set-arr">›</span></button>
           <button type="button" class="v45-set-row" id="v45-s-info"><span class="v45-set-ico">${SVG.info}</span><span class="v45-set-txt"><strong>Thông tin Hệ thống &amp; Bản quyền</strong><span>Đặng Ngọc Phú • P. Chơn Thành, TP. Đồng Nai • 0979.545.416</span></span><span class="v45-set-arr">›</span></button>
           <button type="button" class="v45-set-logout" id="v45-s-out">${SVG.logout}<span>Đăng xuất khỏi thiết bị</span></button>
         </div>
@@ -939,7 +934,7 @@
       const found = await checkForAppUpdate(true);
       if (found) applyAppUpdateNow();
       else {
-        window.NP?.toast?.('Bạn đang dùng phiên bản mới nhất (V8.5). Đang làm mới bộ đệm...', 'success');
+        window.NP?.toast?.('Bạn đang dùng phiên bản mới nhất (V8.6). Đang làm mới bộ đệm...', 'success');
         applyAppUpdateNow();
       }
     };
@@ -968,7 +963,7 @@
           window.NP.renderStudentShell?.();
           scrollToTopAll();
         } },
-        center: { ico: SVG.qr, title: 'Nhập mã đề vào phòng thi nhanh', onClick: () => {
+        center: { ico: SVG.qr, title: 'Nhập mã đề vào phòng kiểm tra nhanh', onClick: () => {
           window.NP?.openStudentJoinCodeModal?.();
         } },
         b4: { ico: SVG.chart, label: 'Điểm số', dtab: 'progress', title: 'Bảng điểm & Biểu đồ tiến bộ', onClick: () => {
@@ -993,7 +988,7 @@
       return {
         b2: { ico: SVG.listCheck, label: 'Bài chấm', title: 'Danh sách bài Ngữ văn đã chấm', onClick: () => window.NP?.Modules?.essay?.switchSubView?.('results') },
         center: { ico: SVG.scanCam, title: 'Chụp & chấm bài Ngữ văn ngay', onClick: () => window.NP?.Modules?.essay?.openQuickCapture?.() },
-        b4: { ico: SVG.fileText, label: 'Đề & ĐA', title: 'Đề thi & Dàn ý đáp án Ngữ văn', onClick: () => window.NP?.Modules?.essay?.switchSubView?.('rubric') }
+        b4: { ico: SVG.fileText, label: 'Đề & ĐA', title: 'Đề kiểm tra & Dàn ý đáp án Ngữ văn', onClick: () => window.NP?.Modules?.essay?.switchSubView?.('rubric') }
       };
     }
     if (mode === 'exams') {
@@ -1002,7 +997,7 @@
           if (window.NP?.Modules?.exams?.startCreateNewExam) window.NP.Modules.exams.startCreateNewExam();
           else { const b = document.getElementById('btn-create-new-exam'); if (b) b.click(); }
         } },
-        center: { ico: SVG.shield, title: 'Giám thị phòng thi trực tiếp', onClick: () => {
+        center: { ico: SVG.shield, title: 'Giám thị phòng kiểm tra trực tiếp', onClick: () => {
           window.NP.state.teacherTab = 'monitor';
           window.NP.state.mobileSidebarOpen = false;
           window.NP.renderTeacherShell();
@@ -1174,6 +1169,7 @@
   function getCurrentRoute() {
     const sess = window.NP?.state?.session;
     if (!sess) return null;
+    const scrollY = Math.round(window.scrollY || document.documentElement.scrollTop || 0);
     if (sess.role === 'teacher') {
       const tab = window.NP?.state?.teacherTab || 'home';
       let sub = '';
@@ -1181,17 +1177,19 @@
       else if (tab === 'admin') sub = window.NP?.Ecosystem?.state?.adminSubTab || 'teachers';
       else if (tab === 'school_timetable') sub = window.NP?.TimetableSub?.state?.hubTab || 'classes';
       else if (tab === 'homework') sub = window.NP?.HomeworkProV81?.state?.subTab || 'grade';
+      else if (tab === 'homeroom') sub = window.NP?.ConductAnalytics?.state?.activeTab || 'bxh';
       else if (tab === 'omr') sub = window.NP?.Modules?.omr?.getCurrentView?.() || 'list';
       else if (tab === 'essay') sub = window.NP?.Modules?.essay?.getCurrentView?.() || 'list';
       else if (tab === 'exams') sub = document.getElementById('btn-back-exam-list') ? 'editor' : 'list';
-      return { role: 'teacher', tab, sub, key: `teacher:${tab}:${sub}` };
+      return { role: 'teacher', tab, sub, scrollY, key: `teacher:${tab}:${sub}` };
     }
     if (sess.role === 'student') {
       const tab = window.NP?.state?.studentPortalTab || 'home';
+      const subj = window.NP?.state?.studentActiveSubject || '';
       const inLobby = !!document.getElementById('btn-lobby-back');
       const inRev = !!document.getElementById('btn-rev-back');
-      const sub = inRev ? 'review' : (inLobby ? 'lobby' : 'main');
-      return { role: 'student', tab, sub, key: `student:${tab}:${sub}` };
+      const sub = inRev ? 'review' : (inLobby ? 'lobby' : (subj ? `subj:${subj}` : 'main'));
+      return { role: 'student', tab, sub, subj, scrollY, key: `student:${tab}:${sub}` };
     }
     return null;
   }
@@ -1208,8 +1206,9 @@
       if (!_suppressNavRecord) {
         const top = NAV_HISTORY[NAV_HISTORY.length - 1];
         if (!top || top.key !== lastRecordedTab.key) {
-          NAV_HISTORY.push(lastRecordedTab);
-          if (NAV_HISTORY.length > 25) NAV_HISTORY.shift();
+          NAV_HISTORY.push(Object.assign({}, lastRecordedTab, { scrollY: Math.round(window.scrollY || 0) }));
+          if (NAV_HISTORY.length > 30) NAV_HISTORY.shift();
+          try { window.history.pushState({ npNavV86: true, key: cur.key }, ''); } catch (e) {}
         }
       }
       _suppressNavRecord = false;
@@ -1241,6 +1240,9 @@
       } else if (target.tab === 'homework') {
         if (window.NP.HomeworkProV81?.state) window.NP.HomeworkProV81.state.subTab = target.sub || 'grade';
         window.NP.renderTeacherShell();
+      } else if (target.tab === 'homeroom') {
+        if (window.NP.ConductAnalytics?.state && target.sub) window.NP.ConductAnalytics.state.activeTab = target.sub;
+        window.NP.renderTeacherShell();
       } else if (target.tab === 'essay') {
         if (window.NP.Modules?.essay?.switchSubView) window.NP.Modules.essay.switchSubView(target.sub || 'list');
         else window.NP.renderTeacherShell();
@@ -1260,8 +1262,10 @@
     }
     if (target.role === 'student' && window.NP?.state?.session?.role === 'student') {
       window.NP.state.studentPortalTab = target.tab || 'home';
+      window.NP.state.studentActiveSubject = target.subj || '';
       if (typeof window.NP.renderStudentShell === 'function') window.NP.renderStudentShell();
-      scrollToTopInstant();
+      if (target.scrollY > 40) setTimeout(() => { try { window.scrollTo({ top: target.scrollY, behavior: 'instant' }); } catch (e) {} }, 90);
+      else scrollToTopInstant();
       return true;
     }
     return false;
@@ -1272,7 +1276,7 @@
     if (document.querySelector('#modal-root .modal-backdrop') && window.NP?.closeModal) { window.NP.closeModal(); return; }
 
     const cur = getCurrentRoute();
-    // Nếu đang trong trình soạn đề hoặc phòng xem bài thi -> ưu tiên nút quay về gốc của màn đó
+    // Nếu đang trong trình soạn đề hoặc phòng xem bài kiểm tra -> ưu tiên nút quay về gốc của màn đó
     if (cur && (cur.key.endsWith(':editor') || cur.key.endsWith(':lobby') || cur.key.endsWith(':review'))) {
       const nativeBtn = document.getElementById('btn-back-exam-list') || document.getElementById('btn-lobby-back') || document.getElementById('btn-rev-back');
       if (nativeBtn) { nativeBtn.click(); scrollToTopInstant(); return; }
@@ -1550,9 +1554,9 @@
     dock.className = 'v51-float-dock no-print';
     // V5.7 Pro: Bỏ nút ảo "Trang chủ" (đã có cố định trên Bottom Dock & Sidebar), chỉ giữ 3 nút thiết yếu không trùng lặp!
     dock.innerHTML = `
-      <button type="button" class="v51-fd-btn" id="v51-fd-top" style="display:none;" title="Lên đầu trang">${SVG.arrowUp}<span>Đầu trang</span></button>
-      <button type="button" class="v51-fd-btn is-save" id="v51-fd-save" style="display:none;" title="Lưu dữ liệu trang này">${SVG.save}<span>Lưu</span></button>
-      <button type="button" class="v51-fd-btn" id="v51-fd-back" style="display:none;" title="Quay lại trang trước">${SVG.back}<span>Quay lại</span></button>`;
+      <button type="button" class="v51-fd-btn" id="v51-fd-top" style="display:none;" title="Lên đầu trang" aria-label="Lên đầu trang">${SVG.arrowUp}</button>
+      <button type="button" class="v51-fd-btn" id="v51-fd-back" style="display:none;" title="Quay lại trang trước" aria-label="Quay lại">${SVG.back}</button>
+      <button type="button" class="v51-fd-btn is-save" id="v51-fd-save" style="display:none;" title="Lưu thay đổi" aria-label="Lưu">${SVG.save}</button>`;
     document.body.appendChild(dock);
 
     dock.querySelector('#v51-fd-top').addEventListener('click', (e) => {
@@ -1599,7 +1603,7 @@
         const d = document.getElementById('v51-float-dock');
         if (d) d.classList.remove('is-visible');
       }
-    }, 2000);
+    }, 3000);
   }
 
   function optimizeMobileLogin() {
@@ -1642,7 +1646,7 @@
       ft.id = 'v47-inline-copyright';
       ft.className = 'v47-inline-copyright v57-cp-footer no-print';
       const c = window.NP?.CONFIG?.COPYRIGHT || { owner: 'Đặng Ngọc Phú', year: '2026' };
-      const ver = window.NP?.CONFIG?.APP_VERSION || 'V8.5';
+      const ver = window.NP?.CONFIG?.APP_VERSION || 'V8.6';
       const ownerEsc = window.NP ? window.NP.esc(c.owner) : c.owner;
       const br = window.NP?.DataSaas?.state?.branding || null;
       const schoolLine = br?.school_name || window.NP?.Ecosystem?.state?.settings?.school_name || 'Trường THPT Chu Văn An A';
@@ -1706,7 +1710,98 @@
     obs.observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
   }
 
-  window.NP_V35 = { __loaded: true, version: 'V8.5', applyAll, scrollToTopInstant, goBackSmart, openSettingsModal, openThemePickerOverlay, printHtmlClean, syncThemeUi: applyTheme, syncCustomDockHtml() {} };
+  window.NP_V35 = { __loaded: true, version: 'V8.6', applyAll, scrollToTopInstant, goBackSmart, openSettingsModal, openThemePickerOverlay, printHtmlClean, syncThemeUi: applyTheme, syncCustomDockHtml() {} };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
+
+  // =====================================================================
+  // V8.6 PRO: NATIVE PHONE BACK + LANDSCAPE VIRTUAL DOCK (4s) + SMART SCROLL-HIDE + LEFT GRIP (2.5s)
+  // =====================================================================
+  if (!window.__NP_V86_SMART_NAV__) {
+    window.__NP_V86_SMART_NAV__ = true;
+    let landDockTimer = null, leftGripTimer = null, lastScrollY = 0;
+
+    // 1. Nối nút Back vật lý / Vuốt mép quay lại của Android & iOS vào goBackSmart()
+    window.addEventListener('popstate', () => {
+      if (document.querySelector('#exam-room-paper')) return;
+      goBackSmart();
+    });
+
+    const isLandscapeCompact = () => window.matchMedia && window.matchMedia('(orientation: landscape) and (max-height: 520px)').matches;
+
+    function ensureLandscapeVirtualToggle() {
+      let btn = document.getElementById('v86-land-dock-toggle');
+      const bDock = document.getElementById('v45-bottom-dock');
+      if (!bDock) { if (btn) btn.remove(); return; }
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.id = 'v86-land-dock-toggle';
+        btn.type = 'button';
+        btn.className = 'v86-land-dock-toggle no-print';
+        btn.title = 'Mở thanh điều hướng nhanh (tự ẩn sau 4 giây)';
+        btn.setAttribute('aria-label', 'Mở thanh điều hướng');
+        btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="6" cy="12" r="1.5" fill="currentColor"/><circle cx="18" cy="12" r="1.5" fill="currentColor"/></svg>`;
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const d = document.getElementById('v45-bottom-dock');
+          if (!d) return;
+          const willOpen = !d.classList.contains('v86-land-open');
+          d.classList.toggle('v86-land-open', willOpen);
+          btn.classList.toggle('is-open', willOpen);
+          clearTimeout(landDockTimer);
+          if (willOpen) {
+            landDockTimer = setTimeout(() => {
+              d.classList.remove('v86-land-open');
+              btn.classList.remove('is-open');
+            }, 4000);
+          }
+        };
+        document.body.appendChild(btn);
+      }
+      // Reset 4s timer whenever user touches/clicks inside landscape bottom dock
+      if (!bDock.__v86LandBound) {
+        bDock.__v86LandBound = true;
+        ['touchstart', 'click'].forEach((evName) => {
+          bDock.addEventListener(evName, () => {
+            if (!isLandscapeCompact()) return;
+            clearTimeout(landDockTimer);
+            landDockTimer = setTimeout(() => {
+              bDock.classList.remove('v86-land-open');
+              const t = document.getElementById('v86-land-dock-toggle');
+              if (t) t.classList.remove('is-open');
+            }, 4000);
+          }, { passive: true });
+        });
+      }
+    }
+
+    // 2. Smart Scroll Listener: Portrait Scroll-Hide Dock + Left-Edge Grip 2.5s reveal
+    const onSmartScroll = () => {
+      ensureLandscapeVirtualToggle();
+      const curY = Math.max(0, window.scrollY || document.documentElement.scrollTop || 0);
+      const dy = curY - lastScrollY;
+      lastScrollY = curY;
+
+      // Hiện vạch nắm cạnh trái siêu mảnh trong 2.5s khi vuốt lên/xuống
+      const leftH = document.getElementById('v80-edge-left');
+      if (leftH && !document.body.classList.contains('v4-modal-open')) {
+        leftH.classList.add('is-revealed');
+        clearTimeout(leftGripTimer);
+        leftGripTimer = setTimeout(() => leftH.classList.remove('is-revealed'), 2500);
+      }
+
+      // Portrait Smart Scroll-Hide cho Bottom Dock (cuộn xuống sâu -> ẩn mượt, nhích lên -> hiện lại ngay!)
+      const bDock = document.getElementById('v45-bottom-dock');
+      if (bDock && !isLandscapeCompact()) {
+        if (curY < 90 || dy < -10) bDock.classList.remove('v86-scroll-hide');
+        else if (dy > 14 && curY > 180) bDock.classList.add('v86-scroll-hide');
+      }
+    };
+
+    window.addEventListener('scroll', onSmartScroll, { passive: true });
+    window.addEventListener('orientationchange', () => setTimeout(ensureLandscapeVirtualToggle, 150));
+    window.addEventListener('resize', () => setTimeout(ensureLandscapeVirtualToggle, 150));
+    setTimeout(ensureLandscapeVirtualToggle, 900);
+  }
+
 })();

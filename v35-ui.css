@@ -23,17 +23,16 @@
   --shadow-card: 0 3px 14px rgba(15, 35, 54, 0.055);
 }
 :root[data-theme="berry"] {
-  --cls-cnt-bg: #FCE7F3; --cls-cnt-fg: #BE185D; --cls-cnt-bdr: #F9A8D4; --cls-x-bg: #9D6B93;
-  --avatar-bg: linear-gradient(135deg, #F472B6 0%, #9333EA 100%); --theme-dot: #F472B6;
-  --primary: #DB2777; --primary-hover: #BE185D; --primary-deep: #831843;
-  --grad-brand: linear-gradient(135deg, #EC4899 0%, #C026D3 55%, #7C3AED 100%);
-  --grad-btn: linear-gradient(135deg, #EC4899 0%, #9333EA 100%);
-  --bg-main: #FDF4F8; --bg-card: #FFFFFF; --surface: #FFFFFF;
-  --bg-soft: #FCE7F3; --bg-soft-light: #FDF2F8;
-  --text-main: #2A1228; --text-sub: #6B4263; --text-muted: #9D6B93;
-  --border: #F5D0E4; --border-strong: #F0ABCF; --dock-bg: #36133B;
-  --ui-radius: 18px; --btn-radius: 999px;
-  --shadow-card: 0 4px 16px rgba(219, 39, 119, 0.08);
+  --cls-cnt-bg: #F5E6EE; --cls-cnt-fg: #8E2558; --cls-cnt-bdr: #DFB5C9; --cls-x-bg: #8C6479;
+  --avatar-bg: linear-gradient(135deg, #9D2760 0%, #5B1E42 100%); --theme-dot: #9D2760;
+  --primary: #9D2760; --primary-hover: #7E1D4C; --primary-deep: #4A1533;
+  --grad-brand: linear-gradient(135deg, #5B1E42 0%, #7E2859 55%, #471C4D 100%);
+  --grad-btn: linear-gradient(135deg, #9D2760 0%, #6D2154 100%);
+  --bg-main: #FAF6F8; --bg-card: #FFFFFF; --surface: #FFFFFF;
+  --bg-soft: #F5E6EE; --bg-soft-light: #FCF7FA;
+  --text-main: #261622; --text-sub: #634659; --text-muted: #8C6B80;
+  --border: #E8D5DF; --border-strong: #D9BCCB;
+  --dock-bg: rgba(45, 18, 38, 0.96); --dock-ring: #B8427B;
 }
 :root[data-theme="titanium"] {
   --cls-cnt-bg: #FFEDD5; --cls-cnt-fg: #C2410C; --cls-cnt-bdr: #FDBA74; --cls-x-bg: #64748B;
@@ -4975,3 +4974,269 @@ html[data-theme="cyber"] .v85-delta.is-down { color: #F87171; }
 .v85-tpill { border: none; background: transparent; color: var(--text-sub); font-size: 11.2px; font-weight: 800; padding: 4px 10px; border-radius: 999px; cursor: pointer; transition: all 0.14s ease; white-space: nowrap; }
 .v85-tpill:hover { color: var(--text-main); }
 .v85-tpill.active { background: var(--grad-btn, var(--primary)); color: #FFFFFF; box-shadow: 0 2px 8px rgba(7, 164, 181, 0.25); }
+
+
+/* =====================================================================
+   NGỌC PHÚ PHYSICS V8.6 PRO — INTERNATIONAL EDTECH OVERHAUL CSS
+   ===================================================================== */
+
+/* 1. VÁ TRIỆT ĐỂ LỖI ICON ĐÈ CHỮ TRÊN TRANG ĐĂNG NHẬP (.has-left) */
+.input-with-icon input.form-control.has-left,
+.input-with-icon .form-control.has-left,
+input.form-control.has-left {
+  padding-left: 40px !important;
+}
+.input-with-icon .input-ico-left {
+  left: 12px !important;
+  pointer-events: none !important;
+}
+
+/* 2. HEADER DI ĐỘNG: HIỂN THỊ TRỌN TÊN "NGỌC PHÚ PHYSICS" KHÔNG CẮT "..." */
+@media (max-width: 520px) {
+  .topbar { padding: 0 8px !important; gap: 6px !important; }
+  .topbar-brand { gap: 7px !important; min-width: 0 !important; flex: 1 1 auto !important; }
+  .brand-logo { width: 32px !important; height: 32px !important; flex-shrink: 0 !important; }
+  .brand-title { font-size: clamp(12px, 3.65vw, 14.5px) !important; letter-spacing: -0.015em !important; white-space: nowrap !important; overflow: visible !important; text-overflow: clip !important; }
+  .brand-sub { font-size: 9.4px !important; white-space: nowrap !important; }
+  .topbar-right { gap: 4px !important; flex-shrink: 0 !important; }
+  .topbar-right .btn-icon,
+  .topbar-right .v75-top-search-btn,
+  .topbar-right .v84-top-guide-btn,
+  .topbar-right .v45-palette-btn {
+    width: 30px !important; height: 30px !important; min-width: 30px !important; padding: 0 !important;
+  }
+  .topbar-right .user-avatar { width: 30px !important; height: 30px !important; font-size: 11px !important; }
+  /* Ẩn tuyệt đối nút thừa Đổi MK & Thoát trên topbar di động của Học sinh */
+  #btn-stu-cpw, #btn-stu-logout { display: none !important; }
+}
+
+/* 3. XÓA NÚT KÍNH LÚP TRÒN ĐEN NỔI THỪA (ĐÃ CÓ CỐ ĐỊNH TRÊN HEADER!) */
+#v75-fab, .v75-search-fab, .v75-fab-btn {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+/* 4. CỘT NÚT ẢO VECTOR SVG XẾP DỌC CẠNH PHẢI (RIGHT-EDGE MICRO-RAIL, TỰ ẨN 3s) */
+.v51-float-dock {
+  left: auto !important;
+  right: 10px !important;
+  bottom: calc(88px + env(safe-area-inset-bottom)) !important;
+  transform: translate(18px, 0) !important;
+  flex-direction: column !important;
+  padding: 5px !important;
+  gap: 6px !important;
+  border-radius: 999px !important;
+  background: var(--dock-bg, rgba(15, 23, 42, 0.88)) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28) !important;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.22s ease !important;
+}
+.v51-float-dock.is-visible {
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  transform: translate(0, 0) !important;
+}
+.v51-float-dock .v51-fd-btn {
+  width: 38px !important;
+  height: 38px !important;
+  min-width: 38px !important;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  justify-content: center !important;
+  align-items: center !important;
+  background: rgba(255, 255, 255, 0.1) !important;
+  color: #FFFFFF !important;
+}
+.v51-float-dock .v51-fd-btn.is-save {
+  background: var(--grad-btn, var(--primary)) !important;
+}
+.v51-float-dock .v51-fd-btn span { display: none !important; }
+body.v4-modal-open .v51-float-dock,
+body.v35-omr-fullscreen .v51-float-dock { display: none !important; }
+
+/* 5. TAI VUỐT CẠNH TRÁI SIÊU MẢNH: CHỈ HIỆN 2.5s KHI VUỐT LÊN/XUỐNG (KHÔNG CHE CHỮ!) */
+#v80-edge-right, .v80-edge-handle.is-right { display: none !important; }
+.v80-edge-handle.is-left {
+  width: 14px !important;
+  height: 52px !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.25s ease !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  padding-left: 2px !important;
+}
+.v80-edge-handle.is-left.is-revealed {
+  opacity: 0.72 !important;
+  pointer-events: auto !important;
+}
+.v86-grip-bar {
+  display: block;
+  width: 4px;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--primary);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+}
+body.v4-modal-open .v80-edge-handle { display: none !important; }
+
+/* 6. BOTTOM DOCK: SMART SCROLL-HIDE KHI CẦM DỌC & NÚT ẢO TỰ ẨN 4s KHI XOAY NGANG (LANDSCAPE) */
+.v45-bottom-dock {
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease !important;
+}
+.v45-bottom-dock.v86-scroll-hide {
+  transform: translate(-50%, 118%) !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+.v86-land-dock-toggle {
+  display: none;
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 950;
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: var(--dock-bg, rgba(15, 23, 42, 0.84));
+  color: #FFFFFF;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.32);
+  backdrop-filter: blur(10px);
+  cursor: pointer;
+}
+.v86-land-dock-toggle svg { width: 20px; height: 20px; }
+.v86-land-dock-toggle.is-open { background: var(--primary); }
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .v86-land-dock-toggle { display: inline-flex !important; }
+  body.v4-modal-open .v86-land-dock-toggle,
+  body.v35-omr-fullscreen .v86-land-dock-toggle { display: none !important; }
+  .v45-bottom-dock {
+    transform: translate(-50%, 130%) !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+  .v45-bottom-dock.v86-land-open {
+    transform: translate(-50%, 0) !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+  }
+  .v51-float-dock { bottom: 64px !important; }
+  .main-content, .teacher-main, .student-main { padding-bottom: 52px !important; }
+}
+
+/* 7. HỘP XUẤT KẾT QUẢ OMR & THANH CHỌN HÀNG LOẠT 1 HÀNG VECTOR SVG */
+.modal-box .btn-block,
+.modal-body .btn {
+  white-space: normal !important;
+  height: auto !important;
+  min-height: 40px;
+  line-height: 1.35 !important;
+  text-align: left;
+  justify-content: flex-start;
+  padding: 9px 12px !important;
+}
+.modal-footer .btn {
+  white-space: nowrap !important;
+  justify-content: center !important;
+  text-align: center !important;
+}
+.v86-omr-bulk-1row {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 6px !important;
+  padding: 6px 10px !important;
+  min-height: 48px !important;
+  border-radius: 13px !important;
+  background: var(--dock-bg, #182334) !important;
+  color: #FFFFFF !important;
+}
+.v86-omr-bulk-1row .v86-bk-left {
+  display: inline-flex; align-items: center; gap: 7px; flex-shrink: 0; font-size: 12.5px; font-weight: 900;
+}
+.v86-omr-bulk-1row .v86-bk-acts {
+  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+}
+.v86-bk-ico {
+  width: 34px; height: 34px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.16);
+  background: rgba(255,255,255,0.12); color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.v86-bk-ico.is-pdf { width: auto; padding: 0 10px; gap: 5px; font-size: 12px; font-weight: 800; background: var(--grad-btn, var(--primary)); border-color: transparent; }
+.v86-bk-ico.is-del { background: rgba(220, 38, 38, 0.88); border-color: transparent; }
+.v86-bk-ico svg { width: 16px; height: 16px; }
+
+/* Dải cảnh báo 7 ngày OMR thu gọn 1 dòng 38px */
+.v86-omr-7d-compact {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  padding: 6px 10px !important;
+  min-height: 38px !important;
+  border-radius: 11px !important;
+  background: var(--bg-soft-light) !important;
+  border: 1px solid var(--border-strong) !important;
+  margin-bottom: 8px !important;
+}
+
+/* Thanh chuyển bài nhanh trên Modal Chi tiết OMR [‹] 1/38 [›] */
+.v86-omr-nav-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 5px;
+  border-radius: 999px;
+  background: var(--bg-main);
+  border: 1px solid var(--border-strong);
+  margin-left: auto;
+  margin-right: 6px;
+}
+.v86-omr-nav-btn {
+  width: 28px; height: 28px; border-radius: 999px; border: none; background: transparent;
+  color: var(--text-main); display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.v86-omr-nav-btn:hover:not(:disabled) { background: var(--bg-soft); color: var(--primary); }
+.v86-omr-nav-btn:disabled { opacity: 0.32; cursor: not-allowed; }
+.v86-omr-nav-cnt { font-size: 11.5px; font-weight: 900; color: var(--primary-hover); min-width: 40px; text-align: center; }
+
+/* 8. DẠY THAY DI ĐỘNG CÂN ĐỐI 2 HÀNG (GV 100% + TỪ NGÀY/ĐẾN NGÀY 50/50) */
+@media (max-width: 640px) {
+  .v86-sub-form-3 {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 8px !important;
+  }
+  .v86-sub-form-3 > :first-child { grid-column: 1 / -1 !important; }
+}
+
+/* 9. NHẬT KÝ THI ĐUA HỌC SINH DI ĐỘNG DẠNG THẺ (KHÔNG CẮT CỘT) & HUY HIỆU MÔN NOWRAP */
+.v86-stu-log-cards { display: none; flex-direction: column; gap: 7px; }
+.v86-stu-log-card { padding: 9px 11px; border-radius: 11px; background: var(--bg-main); border: 1px solid var(--border); }
+.v86-slc-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 3px; }
+.v86-slc-when { font-size: 11.8px; color: var(--text-sub); }
+.v86-slc-pts { font-size: 12.2px; font-weight: 900; padding: 1px 7px; border-radius: 999px; }
+.v86-slc-pts.is-pos { background: rgba(16,185,129,0.14); color: #059669; }
+.v86-slc-pts.is-neg { background: rgba(220,38,38,0.12); color: #DC2626; }
+.v86-slc-pts.is-zero { background: var(--border); color: var(--text-muted); }
+.v86-slc-desc { font-size: 12.6px; color: var(--text-main); line-height: 1.4; }
+.v86-slc-rec { margin-top: 4px; font-size: 11.2px; color: var(--text-muted); display: inline-flex; align-items: center; gap: 4px; }
+@media (max-width: 640px) {
+  .v86-stu-log-cards { display: flex !important; }
+  .v86-stu-log-table { display: none !important; }
+}
+.badge, .v67-sub-pill, td .badge { white-space: nowrap !important; }
+.v86-school-nowrap { white-space: nowrap !important; }
