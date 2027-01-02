@@ -642,6 +642,47 @@
       svg.insertAdjacentElement('afterend', bar);
     });
 
+    // L. V8.6.3: Ưu tiên Giáo viên đang đăng nhập trong TKB 54 GV, Dạy thay & Lớp dạy trong TKB 25 Lớp
+    if (NP.state?.session?.role === 'teacher' && NP.state?.teacherTab === 'school_timetable') {
+      const myName = String(NP.state.session.user?.full_name || '').trim();
+      const myNorm = NP.removeAccents(myName).trim();
+      const myClasses = new Set((NP.state.classes || []).map((c) => String(c.code || c.name || '').toUpperCase()));
+      document.querySelectorAll('#teacher-main select').forEach((sel) => {
+        if (sel.dataset.v863TFirst) return;
+        const opts = [...sel.options];
+        if (!opts.length) return;
+        const matchTeacher = myNorm && opts.find((o) => {
+          const tn = NP.removeAccents(o.textContent || o.value || '').trim();
+          return tn && (tn === myNorm || tn.includes(myNorm));
+        });
+        if (matchTeacher && opts.length >= 10) {
+          sel.dataset.v863TFirst = '1';
+          if (sel.value !== matchTeacher.value) {
+            sel.value = matchTeacher.value;
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+          return;
+        }
+        const classOpts = opts.filter((o) => /^1[0-2][A-E]\d{1,2}$/i.test(String(o.value || '').trim()));
+        if (classOpts.length >= 10 && myClasses.size > 0) {
+          sel.dataset.v863TFirst = '1';
+          const myOpts = opts.filter((o) => myClasses.has(String(o.value || '').trim().toUpperCase()));
+          if (myOpts.length) {
+            const firstOpt = sel.firstChild;
+            myOpts.forEach((o) => {
+              if (!o.textContent.includes('★')) o.textContent = o.textContent + ' ★';
+              sel.insertBefore(o, firstOpt);
+            });
+            if (!myClasses.has(String(sel.value || '').trim().toUpperCase())) {
+              sel.value = myOpts[0].value;
+              sel.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+          }
+        }
+      });
+    }
+
+
   }
 
   let _v86Timer = null;
@@ -656,7 +697,7 @@
   setTimeout(runDomEnhancementsV86, 300);
 
   NP.V86 = {
-    version: 'V8.6.2',
+    version: 'V8.6.3',
     parseDobFlexible,
     openSmartDobImporterModal,
     runDomEnhancementsV86

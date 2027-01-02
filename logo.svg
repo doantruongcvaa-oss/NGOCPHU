@@ -6,8 +6,8 @@
       <stop offset="100%" stop-color="#0D3B5E"/>
     </linearGradient>
     <linearGradient id="gradN" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#2563EB"/>
-      <stop offset="100%" stop-color="#1D4ED8"/>
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#0284C7"/>
     </linearGradient>
     <linearGradient id="gradP" x1="0%" y1="0%" x2="0%" y2="100%">
       <stop offset="0%" stop-color="#F59E0B"/>
@@ -21,7 +21,7 @@
       <ellipse cx="256" cy="256" rx="224" ry="102" fill="none" stroke="#F59E0B" stroke-width="20" stroke-linecap="round"/>
     </g>
     <g transform="rotate(-42 256 256)">
-      <ellipse cx="256" cy="256" rx="224" ry="102" fill="none" stroke="#06B6D4" stroke-width="20" stroke-linecap="round"/>
+      <ellipse cx="256" cy="256" rx="224" ry="102" fill="none" stroke="#22D3EE" stroke-width="20" stroke-linecap="round"/>
     </g>
 
     <!-- Bold Geometric Monogram "NP" optically centered at (256, 256) -->
@@ -33,7 +33,7 @@
     <!-- Symmetrical Electron Dots positioned cleanly on opposite outer arcs -->
     <!-- Upper-right cyan electron on -42° ellipse -->
     <g transform="rotate(-42 256 256)">
-      <circle cx="386" cy="173" r="22" fill="#06B6D4"/>
+      <circle cx="386" cy="173" r="22" fill="#22D3EE"/>
       <circle cx="386" cy="173" r="9" fill="#FFFFFF" opacity="0.92"/>
     </g>
     <!-- Lower-left golden electron on +42° ellipse -->

@@ -223,7 +223,7 @@
     UPD_STATE.lastCheckAt = now;
 
     try {
-      const localVerStr = window.NP?.CONFIG?.APP_VERSION || 'V8.6';
+      const localVerStr = window.NP?.CONFIG?.APP_VERSION || 'V8.6.3';
       const localNum = normVerNum(localVerStr);
 
       // Cách 1: Kiểm tra tệp version.json trực tiếp từ máy chủ (không qua cache)
@@ -478,14 +478,24 @@
     let leftH = document.getElementById('v80-edge-left');
     let rightH = document.getElementById('v80-edge-right');
     if (!show) { if (leftH) leftH.remove(); if (rightH) rightH.remove(); return; }
-    const openMenu = () => { if (window.NP?.toggleActiveSidebar) window.NP.toggleActiveSidebar(); };
+    const openMenuFrom = (side) => {
+      document.body.classList.toggle('v863-sb-right', side === 'right');
+      if (window.NP?.toggleActiveSidebar) window.NP.toggleActiveSidebar();
+    };
     if (!leftH) {
       leftH = document.createElement('button'); leftH.id = 'v80-edge-left'; leftH.type = 'button';
-      leftH.className = 'v80-edge-handle is-left no-print'; leftH.title = 'Chạm cạnh trái mở Thanh Menu dọc'; leftH.setAttribute('aria-label', 'Mở thanh menu dọc');
-      leftH.innerHTML = '<i class="v86-grip-bar"></i>'; leftH.onclick = (e) => { e.stopPropagation(); openMenu(); };
+      leftH.className = 'v80-edge-handle is-left no-print'; leftH.title = 'Mở Menu dọc (trái)'; leftH.setAttribute('aria-label', 'Mở menu dọc bên trái');
+      leftH.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>';
+      leftH.onclick = (e) => { e.stopPropagation(); openMenuFrom('left'); };
       document.body.appendChild(leftH);
     }
-    if (rightH) rightH.remove(); // V8.6: Bỏ tai cạnh phải chống che màn hình & xung đột cột nút ảo phải!
+    if (!rightH) {
+      rightH = document.createElement('button'); rightH.id = 'v80-edge-right'; rightH.type = 'button';
+      rightH.className = 'v80-edge-handle is-right no-print'; rightH.title = 'Mở Menu dọc (phải — thuận tay phải)'; rightH.setAttribute('aria-label', 'Mở menu dọc bên phải');
+      rightH.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>';
+      rightH.onclick = (e) => { e.stopPropagation(); openMenuFrom('right'); };
+      document.body.appendChild(rightH);
+    }
     if (!window.__NP_V80_EDGE_SWIPE__) {
       window.__NP_V80_EDGE_SWIPE__ = true;
       let sx = 0, sy = 0, fromEdge = '';
@@ -1316,7 +1326,9 @@
     if (!right.querySelector('#v4-pwa-install-btn')) {
       const pwaBtn = document.createElement('button');
       pwaBtn.id = 'v4-pwa-install-btn'; pwaBtn.type = 'button'; pwaBtn.className = 'v4-pwa-btn'; pwaBtn.title = 'Cài ứng dụng';
-      pwaBtn.style.display = (!!window.__NP_INSTALL_PROMPT__ && !(window.NP?.isStandalonePwa?.())) ? 'inline-flex' : 'none';
+      const isIosD = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+      pwaBtn.style.display = !(window.NP?.isStandalonePwa?.()) ? 'inline-flex' : 'none';
+      pwaBtn.title = isIosD ? 'Thêm vào Màn hình chính (iOS)' : 'Cài đặt Ứng dụng';
       pwaBtn.innerHTML = `${SVG.download}<span>Cài App</span>`;
       pwaBtn.onclick = () => window.NP?.promptInstallPwa?.();
       right.insertBefore(pwaBtn, right.querySelector('.user-pill') || right.firstChild);
@@ -1646,7 +1658,7 @@
       ft.id = 'v47-inline-copyright';
       ft.className = 'v47-inline-copyright v57-cp-footer no-print';
       const c = window.NP?.CONFIG?.COPYRIGHT || { owner: 'Đặng Ngọc Phú', year: '2026' };
-      const ver = window.NP?.CONFIG?.APP_VERSION || 'V8.6';
+      const ver = window.NP?.CONFIG?.APP_VERSION || 'V8.6.3';
       const ownerEsc = window.NP ? window.NP.esc(c.owner) : c.owner;
       const br = window.NP?.DataSaas?.state?.branding || null;
       const schoolLine = br?.school_name || window.NP?.Ecosystem?.state?.settings?.school_name || 'Trường THPT Chu Văn An A';
@@ -1710,7 +1722,7 @@
     obs.observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
   }
 
-  window.NP_V35 = { __loaded: true, version: 'V8.6', applyAll, scrollToTopInstant, goBackSmart, openSettingsModal, openThemePickerOverlay, printHtmlClean, syncThemeUi: applyTheme, syncCustomDockHtml() {} };
+  window.NP_V35 = { __loaded: true, version: 'V8.6.3', applyAll, scrollToTopInstant, goBackSmart, openSettingsModal, openThemePickerOverlay, printHtmlClean, syncThemeUi: applyTheme, syncCustomDockHtml() {} };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 
@@ -1782,12 +1794,17 @@
       const dy = curY - lastScrollY;
       lastScrollY = curY;
 
-      // Hiện vạch nắm cạnh trái siêu mảnh trong 2.5s khi vuốt lên/xuống
+      // Hiện đồng thời 2 vạch nắm mở Menu dọc (cạnh trái & cạnh phải) trong 2.8s khi vuốt nhẹ lên/xuống
       const leftH = document.getElementById('v80-edge-left');
-      if (leftH && !document.body.classList.contains('v4-modal-open')) {
-        leftH.classList.add('is-revealed');
+      const rightH = document.getElementById('v80-edge-right');
+      if (Math.abs(dy) >= 6 && !document.body.classList.contains('v4-modal-open') && !document.body.classList.contains('v35-omr-fullscreen')) {
+        if (leftH) leftH.classList.add('is-revealed');
+        if (rightH) rightH.classList.add('is-revealed');
         clearTimeout(leftGripTimer);
-        leftGripTimer = setTimeout(() => leftH.classList.remove('is-revealed'), 2500);
+        leftGripTimer = setTimeout(() => {
+          if (leftH) leftH.classList.remove('is-revealed');
+          if (rightH) rightH.classList.remove('is-revealed');
+        }, 2800);
       }
 
       // Portrait Smart Scroll-Hide cho Bottom Dock (cuộn xuống sâu -> ẩn mượt, nhích lên -> hiện lại ngay!)

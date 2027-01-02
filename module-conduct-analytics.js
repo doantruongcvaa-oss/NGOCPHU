@@ -25,10 +25,45 @@
     stuFilter: 'all',
     officerScope: 'all',
     officerPeriod: 'all',
+    lessonFilter: 'ALL',
+    appealScope: 'all',
+    appealWeekFilter: 'all',
     bxhSearch: '',
     studentOfficer: null,
     data: null
   };
+
+  function computeOfficialRatingV863(rank, score, rawRating) {
+    if (rawRating && String(rawRating).trim()) return String(rawRating).trim();
+    const sc = Number(score) || 0, rk = Number(rank) || 25;
+    if (rk <= 5 && sc >= 380) return 'Hoàn thành xuất sắc nhiệm vụ';
+    if (sc >= 300) return 'Hoàn thành tốt nhiệm vụ';
+    return 'Hoàn thành nhiệm vụ';
+  }
+  function getExcludedWeeksMap(unified) {
+    const raw = (unified && unified.excluded_weeks && typeof unified.excluded_weeks === 'object') ? unified.excluded_weeks : { 17: 'Kiểm tra đánh giá cuối HK1' };
+    const out = {};
+    Object.entries(raw).forEach(([k, v]) => { const n = parseWeekNum(k); if (n > 0) out[n] = String(v || 'Tuần kiểm tra đánh giá'); });
+    return out;
+  }
+  function getWeekExpectedSessionsMap(unified) {
+    const raw = (unified && unified.week_expected_sessions && typeof unified.week_expected_sessions === 'object') ? unified.week_expected_sessions : { 16: 4 };
+    const out = {};
+    Object.entries(raw).forEach(([k, v]) => { const n = parseWeekNum(k), s = Number(v); if (n > 0 && s >= 2 && s <= 6) out[n] = s; });
+    return out;
+  }
+  function buildMicroErrorPillsHtml(eb) {
+    if (!eb || typeof eb !== 'object') return '';
+    const kp = Number(eb.vangKP || 0), late = Number(eb.diTre || 0), cp = Number(eb.vangCP || 0);
+    const other = Number(eb.tacPhong || 0) + Number(eb.noiQuy || 0) + Number(eb.atgtNang || 0) + Number(eb.khac || 0);
+    const tags = [];
+    if (kp > 0) tags.push(`<span class="v863-err-tag is-kp">KP/BT: ${kp}</span>`);
+    if (late > 0) tags.push(`<span class="v863-err-tag is-late">Trễ: ${late}</span>`);
+    if (cp > 0) tags.push(`<span class="v863-err-tag is-cp">CP: ${cp}</span>`);
+    if (other > 0) tags.push(`<span class="v863-err-tag is-other">Khác: ${other}</span>`);
+    if (!tags.length) return '';
+    return `<div class="v863-err-strip">${tags.join('')}</div>`;
+  }
 
   const SVG_V85 = {
     up: `<svg class="v85-svg-tri" viewBox="0 0 12 12" aria-hidden="true"><polygon points="6,1.8 11.2,10.2 0.8,10.2" fill="currentColor"/></svg>`,
@@ -85,7 +120,12 @@
       if (parseWeekNum(k) !== wn) continue;
       if (v && typeof v === 'object') {
         const sc = Number(v.score);
-        if (!isNaN(sc)) return { score: sc, rank: v.rank ? Number(v.rank) : null };
+        if (!isNaN(sc)) return {
+          score: sc, rank: v.rank ? Number(v.rank) : null,
+          rating: v.rating || '', plus: Number(v.plus || 0), minus: Number(v.minus || 0),
+          lessons: Number(v.lessons || 0), lesson_note: v.lesson_note || '',
+          bonus100: Number(v.bonus100 || 0), err_buckets: v.err_buckets || null
+        };
       } else if (v !== null && v !== undefined && String(v).trim() !== '' && String(v).trim() !== '-') {
         const rawS = String(v).replace(/\n/g, ' ').trim();
         const mH = rawS.match(/h[ạa]ng\s*(\d+)\s*\(\s*([0-9.,\-]+)/i);
@@ -149,14 +189,19 @@
         explicitRank = parseRankNum(st.year_rank || st.hk1_rank); rating = st.year_rating || st.hk1_rating || '';
       } else {
         const cell = readWeeklyCell(st.weekly_json, weekNum);
-        if (cell) { score = cell.score; explicitRank = cell.rank; }
+        if (cell) { score = cell.score; explicitRank = cell.rank; if (cell.rating) rating = cell.rating; st._wkMeta = cell; }
         else if (parseWeekNum(st.current_week) === weekNum && st.current_score != null) score = Number(st.current_score);
       }
+      const wm = (mode === 'week' && st._wkMeta) ? st._wkMeta : null;
       return {
         class_code: String(st.class_code || '').toUpperCase(),
         gvcn: toTitle(st.homeroom_teacher || ''),
         student_count: Number(st.student_count) || 0,
-        score, explicitRank, rating, raw: st
+        score, explicitRank, rating,
+        plus: wm ? wm.plus : 0, minus: wm ? wm.minus : 0,
+        lessons: wm ? wm.lessons : 0, lesson_note: wm ? wm.lesson_note : '',
+        bonus100: wm ? wm.bonus100 : 0, err_buckets: wm ? wm.err_buckets : null,
+        raw: st
       };
     }).filter((r) => r.score !== null && !isNaN(r.score));
 
@@ -355,7 +400,7 @@
             <td style="text-align:center;">${r.student_count || '—'}</td>
             <td style="text-align:center; font-weight:bold;">${fmtVn(r.score)}đ</td>
             <td style="text-align:center;">${r.delta > 0 ? `+${r.delta} bậc` : (r.delta < 0 ? `${r.delta} bậc` : 'Giữ hạng')}</td>
-            <td>${NP.esc(r.rating || (r.rank <= 5 ? 'Hoàn thành xuất sắc' : (r.rank <= 15 ? 'Hoàn thành tốt' : 'Hoàn thành')))}</td>
+            <td>${NP.esc(computeOfficialRatingV863(r.rank, r.score, r.rating))}</td>
           </tr>`).join('')}
         </tbody>
       </table>`;
@@ -452,6 +497,122 @@
     }
   }
 
+  async function openClassDrilldownModalV863(targetCls, targetWeekNum, allStandings, unified, week1Iso) {
+    const wLbl = targetWeekNum > 0 ? `Tuần ${targetWeekNum}` : '';
+    const stObj = (allStandings || []).find((s) => s.class_code === targetCls) || {};
+    const wkCell = targetWeekNum > 0 ? readWeeklyCell(stObj.weekly_json, targetWeekNum) : null;
+
+    NP.openModal({
+      title: `Chi tiết Chi đoàn ${targetCls}${wLbl ? ` — ${wLbl}` : ''}${wkCell ? ` (Hạng #${wkCell.rank || '—'} · ${fmtVn(wkCell.score)}đ)` : ''}`,
+      icon: 'award',
+      size: 'xl',
+      bodyHtml: `<div class="empty-state" style="padding:28px;"><div class="spinner-ring" style="margin:0 auto 10px;"></div><p style="font-size:13px; color:var(--text-sub);">Đang tải chi tiết điểm Chi đoàn ${NP.esc(targetCls)}...</p></div>`,
+      footerHtml: `<button type="button" class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Đóng</button>`
+    });
+
+    let logs = [];
+    try {
+      const dd = await NP.rpc('rpc_v86_class_week_drilldown', {
+        p_token: NP.state.session.token,
+        p_class_code: targetCls,
+        p_week_label: wLbl || null
+      }, 15000);
+      logs = dd?.logs || [];
+    } catch (err) {
+      logs = (CA.data?.class_logs || []).filter((l) => String(l.class_code || '').toUpperCase() === targetCls && (!targetWeekNum || parseWeekNum(l.week_label) === targetWeekNum));
+    }
+
+    const colLogs = [], stuMap = {}, errFreq = {};
+    logs.forEach((l) => {
+      const vn = String(l.student_vnedu || '').toUpperCase();
+      const nm = String(l.student_name || '').trim();
+      const rc = String(l.rule_code || '').trim();
+      const isCol = !vn || vn.startsWith('CLASS_') || vn.startsWith('TT-') || /^tập thể/i.test(nm) || rc === '2101' || rc === '2198' || rc === '2106';
+      if (isCol) {
+        colLogs.push(l);
+      } else {
+        const key = vn || normVi(nm);
+        if (!stuMap[key]) stuMap[key] = { name: nm || vn, vnedu: vn, plus: 0, minus: 0, net: 0, rows: [] };
+        const pts = Number(l.points) || 0;
+        if (pts > 0) stuMap[key].plus += pts;
+        else if (pts < 0) {
+          stuMap[key].minus += pts;
+          const shortErr = String(l.description || '').replace(/^.*?\[Cụ thể:\s*/i, '').replace(/\].*$/, '').split('—')[0].trim().slice(0, 42) || `Mã ${rc}`;
+          errFreq[shortErr] = (errFreq[shortErr] || 0) + 1;
+        }
+        stuMap[key].net += pts;
+        stuMap[key].rows.push(l);
+      }
+    });
+
+    const stuGroups = Object.values(stuMap).sort((a, b) => b.net - a.net || b.plus - a.plus || a.name.localeCompare(b.name, 'vi'));
+    const topErrs = Object.entries(errFreq).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    const colPlus = colLogs.filter((x) => Number(x.points) > 0).reduce((s, x) => s + Number(x.points), 0);
+    const colMinus = colLogs.filter((x) => Number(x.points) < 0).reduce((s, x) => s + Number(x.points), 0);
+    const colNet = colPlus + colMinus;
+    const totPlus = wkCell?.plus || (colPlus + stuGroups.reduce((s, g) => s + g.plus, 0));
+    const totMinus = wkCell?.minus || (colMinus + stuGroups.reduce((s, g) => s + g.minus, 0));
+    const totScore = wkCell?.score ?? (200 + totPlus + totMinus);
+
+    let stt = 0, tbodyHtml = '';
+    if (colLogs.length) {
+      stt++;
+      colLogs.forEach((l, i) => {
+        const pts = Number(l.points) || 0;
+        tbodyHtml += `<tr class="v863-dd-col">
+          ${i === 0 ? `<td rowspan="${colLogs.length}" style="text-align:center; font-weight:800;">${stt}</td><td rowspan="${colLogs.length}"><strong>Tập thể ${NP.esc(targetCls)}</strong><div style="font-size:11px; color:var(--text-muted);">Thứ 2 → Thứ 7</div></td>` : ''}
+          <td style="white-space:nowrap; font-size:12px;">${NP.esc(l.log_date || 'Cuối tuần')}</td>
+          <td style="font-size:12.2px;">${l.rule_code ? `<span class="badge badge-teal" style="margin-right:4px;">${NP.esc(l.rule_code)}</span>` : ''}${NP.esc(l.description || '')} <strong style="color:${pts >= 0 ? '#059669' : '#DC2626'};">(${pts > 0 ? '+' : ''}${fmtVn(pts)}đ)</strong></td>
+          <td style="font-size:11.6px; color:var(--text-sub);">${NP.esc(getLogRecorder(l) || '—')}</td>
+          ${i === 0 ? `<td rowspan="${colLogs.length}" style="text-align:center; font-weight:800; color:#059669;">+${fmtVn(colPlus)}</td><td rowspan="${colLogs.length}" style="text-align:center; font-weight:800; color:#DC2626;">${fmtVn(colMinus)}</td><td rowspan="${colLogs.length}" style="text-align:center; font-weight:900;">${colNet >= 0 ? '+' : ''}${fmtVn(colNet)}đ</td>` : ''}
+        </tr>`;
+      });
+    }
+    stuGroups.forEach((g) => {
+      stt++;
+      const rs = g.rows.length;
+      g.rows.forEach((l, i) => {
+        const pts = Number(l.points) || 0;
+        tbodyHtml += `<tr>
+          ${i === 0 ? `<td rowspan="${rs}" style="text-align:center; font-weight:700;">${stt}</td><td rowspan="${rs}"><strong>${NP.esc(g.name)}</strong><div class="code-mono" style="font-size:10.8px; color:var(--text-muted);">${NP.esc(g.vnedu)}</div></td>` : ''}
+          <td style="white-space:nowrap; font-size:12px;">${NP.esc(l.log_date || '')}</td>
+          <td style="font-size:12.2px;">${l.rule_code ? `<span class="badge badge-gray" style="margin-right:4px;">${NP.esc(l.rule_code)}</span>` : ''}${NP.esc(l.description || '')} <strong style="color:${pts >= 0 ? '#059669' : '#DC2626'};">(${pts > 0 ? '+' : ''}${fmtVn(pts)}đ)</strong></td>
+          <td style="font-size:11.6px; color:var(--text-sub);">${NP.esc(getLogRecorder(l) || '—')}</td>
+          ${i === 0 ? `<td rowspan="${rs}" style="text-align:center; font-weight:700; color:#059669;">${g.plus ? '+' + fmtVn(g.plus) : '0'}</td><td rowspan="${rs}" style="text-align:center; font-weight:700; color:#DC2626;">${fmtVn(g.minus)}</td><td rowspan="${rs}" style="text-align:center; font-weight:900; color:${g.net < 0 ? '#DC2626' : '#059669'};">${g.net > 0 ? '+' : ''}${fmtVn(g.net)}đ</td>` : ''}
+        </tr>`;
+      });
+    });
+
+    const modalBody = document.querySelector('#modal-root .modal-body');
+    const modalFoot = document.querySelector('#modal-root .modal-footer');
+    if (modalBody) {
+      modalBody.innerHTML = `
+        <div class="v863-dd-kpis">
+          <div class="v863-dd-kpi"><span>Thứ hạng</span><strong style="color:var(--primary);">#${wkCell?.rank || '—'}/25</strong></div>
+          <div class="v863-dd-kpi"><span>Cộng &amp; Tiết PA1</span><strong style="color:#059669;">+${fmtVn(totPlus)}đ</strong></div>
+          <div class="v863-dd-kpi"><span>Tổng Điểm trừ</span><strong style="color:#DC2626;">${fmtVn(totMinus)}đ</strong></div>
+          <div class="v863-dd-kpi"><span>Tổng điểm</span><strong>${fmtVn(totScore)}đ</strong></div>
+        </div>
+        ${topErrs.length ? `<div class="info-banner teal" style="margin:8px 0; font-size:12.2px;">${NP.icon('info', 'ico-xs')}<div><strong>Gợi ý Sinh hoạt lớp (Top lỗi lặp):</strong> ${topErrs.map(([k, v]) => `${NP.esc(k)} (<strong>${v}</strong>)`).join(' · ')}</div></div>` : ''}
+        ${!tbodyHtml
+          ? `<div class="empty-state" style="padding:20px;"><p style="font-size:13px; color:var(--text-muted);">Chi đoàn ${NP.esc(targetCls)} chưa có dòng ghi nhận chi tiết nào trong ${NP.esc(wLbl || 'kỳ này')}.</p></div>`
+          : `<div class="table-wrap v863-dd-scroll"><table class="data-table v863-dd-tbl">
+              <thead><tr><th style="width:36px; text-align:center;">#</th><th>Tập thể / Học sinh</th><th>Ngày</th><th>Nội dung cụ thể</th><th>Người ghi</th><th style="text-align:center;">Cộng</th><th style="text-align:center;">Trừ</th><th style="text-align:center;">Tổng</th></tr></thead>
+              <tbody>${tbodyHtml}</tbody>
+            </table></div>`}`;
+    }
+    if (modalFoot) {
+      modalFoot.innerHTML = `<button type="button" class="btn btn-primary btn-sm" id="btn-v863-dd-print">${NP.icon('printer', 'ico-xs')} Xuất Báo cáo A4 (Gộp ô)</button><button type="button" class="btn btn-outline btn-sm" onclick="window.NP.closeModal()">Đóng</button>`;
+      const bPr = document.getElementById('btn-v863-dd-print');
+      if (bPr) bPr.onclick = () => {
+        const w = window.open('', '_blank', 'width=1020,height=740');
+        if (!w) return NP.toast('Trình duyệt đang chặn cửa sổ in.', 'info');
+        w.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Chi tiết ${NP.esc(targetCls)} ${NP.esc(wLbl)}</title><style>@page{size:A4 landscape;margin:12mm;}body{font-family:"Times New Roman",serif;font-size:11.5pt;color:#000;}h2{text-align:center;margin:6px 0;}table{width:100%;border-collapse:collapse;margin-top:8px;font-size:10pt;}th,td{border:1px solid #000;padding:4px 6px;vertical-align:middle;}th{background:#E8F4FD;}</style></head><body><h2>BÁO CÁO CHI TIẾT THI ĐUA CHI ĐOÀN ${NP.esc(targetCls)} — ${NP.esc(wLbl || 'CẢ NĂM')}</h2><div style="text-align:center;margin-bottom:8px;">GVCN: <b>${NP.esc(stObj.homeroom_teacher || '')}</b> • Hạng #${wkCell?.rank || '—'}/25 • Tổng điểm: <b>${fmtVn(totScore)}đ</b></div><table><thead><tr><th>#</th><th>Tập thể / Học sinh</th><th>Ngày</th><th>Nội dung cụ thể</th><th>Người ghi</th><th>Cộng</th><th>Trừ</th><th>Tổng</th></tr></thead><tbody>${tbodyHtml}</tbody></table><script>window.onload=function(){window.print();};</scr` + `ipt></body></html>`);
+        w.document.close();
+      };
+    }
+  }
+
   async function renderHomeroomDashboard(container) {
     if (!container) return;
     container.innerHTML = `<div class="card"><div class="empty-state"><div class="spinner-ring" style="margin:0 auto 10px;"></div><p style="font-size:13px; color:var(--text-sub);">Đang tải Trung tâm Thi đua 25 Chi đoàn (V8.5)...</p></div></div>`;
@@ -470,7 +631,17 @@
     const week1Iso = data.week1_start_date || DEFAULT_WEEK1_ISO;
     const doanUrl = data.doan_portal_url || DEFAULT_DOAN_PORTAL;
     const allStandings = data.all_standings || [];
-    const allowed = (data.allowed_classes && data.allowed_classes.length) ? data.allowed_classes : allStandings.map((s) => s.class_code);
+    const myTeachingSet = new Set((NP.state?.classes || []).map((c) => String(c.code || c.name || '').toUpperCase()));
+    const myHrCode = String(NP.state?.session?.user?.homeroom_class_code || '').trim().toUpperCase();
+    const rawAllowed = (data.allowed_classes && data.allowed_classes.length) ? data.allowed_classes.slice() : allStandings.map((s) => s.class_code);
+    const allowed = rawAllowed.sort((a, b) => {
+      const ua = String(a || '').toUpperCase(), ub = String(b || '').toUpperCase();
+      if (myHrCode && ua === myHrCode && ub !== myHrCode) return -1;
+      if (myHrCode && ub === myHrCode && ua !== myHrCode) return 1;
+      const ta = myTeachingSet.has(ua) ? 0 : 1, tb = myTeachingSet.has(ub) ? 0 : 1;
+      if (ta !== tb) return ta - tb;
+      return ua.localeCompare(ub, 'vi', { numeric: true });
+    });
     const cls = data.active_class || allowed[0] || '';
     CA.selectedClass = cls;
 
@@ -478,11 +649,16 @@
     const lessonRatings = unified.lesson_ratings || [], dailyReports = unified.daily_reports || [], psychLib = unified.psych_library || [];
     const movements = unified.movements || [], officerWorkload = unified.officer_workload || [], appealsSheet = unified.appeals_sheet || [], earlyLeaves = unified.early_leaves || [];
 
-    const availWeeks = getAvailableWeeks(allStandings, classLogs, week1Iso);
-    if (!CA.selectedWeek || (CA.selectedWeek !== 'ALL' && !availWeeks.includes(parseWeekNum(CA.selectedWeek)))) {
-      CA.selectedWeek = availWeeks.length ? `Tuần ${availWeeks[0]}` : 'ALL';
+    const excludedWeeksMap = getExcludedWeeksMap(unified);
+    const weekExpSessMap = getWeekExpectedSessionsMap(unified);
+    const availWeeks = getAvailableWeeks(allStandings, classLogs, week1Iso).filter((w) => !excludedWeeksMap[w]);
+    if (!CA.selectedWeek) {
+      CA.selectedWeek = availWeeks.length ? `Tuần ${availWeeks[0]}` : 'Tuần 16';
     }
     const selWn = CA.selectedWeek === 'ALL' ? (availWeeks[0] || 0) : parseWeekNum(CA.selectedWeek);
+    const isSelExcluded = (CA.periodMode === 'week' && selWn > 0 && !!excludedWeeksMap[selWn]);
+    const selExcludeReason = isSelExcluded ? excludedWeeksMap[selWn] : '';
+    const latestRankedWn = availWeeks.length ? availWeeks[0] : 16;
     const { rows: rankedRows, prevWeekNum } = buildRankedStandings(allStandings, CA.periodMode, selWn);
     const myRankRow = rankedRows.find((r) => r.class_code === cls) || rankedRows[0] || null;
     const enc = buildEncouragementMessage(myRankRow, psychLib);
@@ -514,7 +690,14 @@
               </div>
             </div>
           </div>
-          <div class="card-body">${build25ClassBarChartSvg(rankedRows, cls)}</div>
+          <div class="card-body" style="padding:10px 10px 12px;">${isSelExcluded
+            ? `<div class="v863-excl-card">
+                <span class="v863-excl-badge">${NP.icon('calendar', 'ico-xs')} Không xét thi đua</span>
+                <div class="v863-excl-title">Tuần ${selWn} — ${NP.esc(selExcludeReason)}</div>
+                <div class="v863-excl-sub">Điểm số và thứ hạng tuần này không tính vào Điểm trung bình Học kỳ và Năm học.</div>
+                <button type="button" class="btn btn-primary btn-sm" id="btn-v863-jump-ranked" data-jwk="Tuần ${latestRankedWn}" style="margin-top:10px;">Xem BXH Tuần ${latestRankedWn} (gần nhất)</button>
+               </div>`
+            : build25ClassBarChartSvg(rankedRows, cls)}</div>
         </div>
         <div class="card" style="margin-bottom:12px;">
           <div class="card-header" style="gap:8px; flex-wrap:wrap;">
@@ -530,10 +713,10 @@
           </div>
           <div class="card-body" style="padding:8px;">
             <div class="table-wrap"><table class="data-table v861-rank-table">
-              <thead><tr><th style="width:50px; text-align:center;">Hạng</th><th>Chi đoàn</th><th class="v861-col-desk">GVCN</th><th style="text-align:center;">Điểm</th><th style="text-align:center;">${prevWeekNum ? `So T${prevWeekNum}` : 'Biến động'}</th><th class="v861-col-desk">Xếp loại</th></tr></thead>
+              <thead><tr><th style="width:48px; text-align:center;">Hạng</th><th>Chi đoàn &amp; Lỗi phổ biến</th><th class="v861-col-desk">GVCN</th><th style="text-align:center;">Điểm</th><th style="text-align:center;">${prevWeekNum ? `So T${prevWeekNum}` : 'Biến động'}</th><th class="v861-col-desk">Xếp loại</th><th style="width:58px; text-align:center;">Chi tiết</th></tr></thead>
               <tbody>
                 ${fltRows.map((r) => {
-                  const fullRate = r.rating || (r.rank <= 5 ? 'Hoàn thành xuất sắc' : (r.rank <= 15 ? 'Hoàn thành tốt' : 'Hoàn thành'));
+                  const fullRate = computeOfficialRatingV863(r.rank, r.score, r.rating);
                   const shortRate = /xuất sắc/i.test(fullRate) ? 'Xuất sắc' : (/tốt/i.test(fullRate) ? 'Tốt' : 'Hoàn thành');
                   const rkCls = r.rank === 1 ? 'rk-1' : (r.rank === 2 ? 'rk-2' : (r.rank === 3 ? 'rk-3' : (r.rank <= 5 ? 'rk-top5' : '')));
                   return `<tr class="${r.class_code === cls ? 'v85-row-me' : ''}" data-pick-cls="${NP.esc(r.class_code)}" style="cursor:pointer;">
@@ -541,14 +724,17 @@
                     <td>
                       <div class="v861-tbl-cls"><strong class="code-mono">${NP.esc(r.class_code)}</strong>${r.student_count ? ` <span class="v861-tbl-ss">(${r.student_count})</span>` : ''}</div>
                       <div class="v861-mob-gvcn">${NP.esc(r.gvcn || '—')}</div>
+                      ${buildMicroErrorPillsHtml(r.err_buckets)}
                     </td>
                     <td class="v861-col-desk" style="font-size:12.4px; white-space:nowrap;">${NP.esc(r.gvcn || '—')}</td>
                     <td style="text-align:center;">
                       <div style="font-weight:900; color:var(--primary-hover); white-space:nowrap;">${fmtVn(r.score)}đ</div>
+                      ${r.plus || r.minus ? `<div style="font-size:10.5px; color:var(--text-muted); white-space:nowrap;"><span style="color:#059669;">+${fmtVn(r.plus)}</span> / <span style="color:#DC2626;">${fmtVn(r.minus)}</span></div>` : ''}
                       <div class="v861-mob-rate">${NP.esc(shortRate)}</div>
                     </td>
                     <td style="text-align:center;">${renderDeltaBadgeHtml(r.delta)}</td>
-                    <td class="v861-col-desk" style="font-size:12px; white-space:nowrap;">${NP.esc(fullRate)}</td>
+                    <td class="v861-col-desk" style="font-size:12px; white-space:nowrap;"><span class="badge ${/xuất sắc/i.test(fullRate) ? 'badge-success' : (/tốt/i.test(fullRate) ? 'badge-teal' : 'badge-warm')}">${NP.esc(fullRate)}</span></td>
+                    <td style="text-align:center;"><button type="button" class="btn btn-soft btn-sm v863-btn-xem" data-dd-cls="${NP.esc(r.class_code)}">Xem ›</button></td>
                   </tr>`;
                 }).join('')}
               </tbody>
@@ -626,41 +812,70 @@
             </div>
           </div>` : ''}`;
     } else if (CA.activeTab === 'lessons') {
+      const targetStdSess = (selWn > 0 && weekExpSessMap[selWn]) ? weekExpSessMap[selWn] : 6;
+      const isLesExcl = (selWn > 0 && !!excludedWeeksMap[selWn]);
       const scoped = lessonRatings.filter((x) => (CA.selectedWeek === 'ALL' || parseWeekNum(x.week) === selWn));
-      const myLessons = scoped.filter((x) => x.class_code === cls);
-      const sumL = (arr) => arr.reduce((acc, x) => ({ tot: acc.tot + (x.tot || 0), kha: acc.kha + (x.kha || 0), tb: acc.tb + (x.tb || 0), yeu: acc.yeu + (x.yeu || 0), kem: acc.kem + (x.kem || 0), pts: acc.pts + (x.score || 0) }), { tot: 0, kha: 0, tb: 0, yeu: 0, kem: 0, pts: 0 });
-      const sMy = sumL(myLessons), sAll = sumL(scoped);
+      const allClsCodes = allStandings.length ? allStandings.map((s) => s.class_code) : allowed;
+
+      let okCnt = 0, partialCnt = 0, missingCnt = 0, errCnt = 0;
+      const auditRows = allClsCodes.map((cCode) => {
+        const stM = allStandings.find((s) => s.class_code === cCode) || {};
+        const cRows = scoped.filter((x) => String(x.class_code || '').toUpperCase() === cCode);
+        const uniqDays = {}, updaters = new Set();
+        let hasDup = false, tot = 0, kha = 0, tb = 0, yeu = 0, kem = 0, pts = 0;
+        cRows.forEach((x) => {
+          const dk = `${parseWeekNum(x.week)}_${x.dow || x.date}`;
+          if (uniqDays[dk]) hasDup = true;
+          uniqDays[dk] = x;
+          if (x.updater) updaters.add(x.updater);
+        });
+        const uArr = Object.values(uniqDays);
+        uArr.forEach((x) => { tot += x.tot || 0; kha += x.kha || 0; tb += x.tb || 0; yeu += x.yeu || 0; kem += x.kem || 0; pts += x.score || 0; });
+        const sessCnt = uArr.length;
+        const pct = targetStdSess > 0 ? Math.min(100, Math.round((sessCnt / targetStdSess) * 100)) : 100;
+        let statusCode = 'OK', statusLbl = 'Đủ tiến độ', pillCls = 'badge-success';
+        if (isLesExcl) { statusCode = 'EXCL'; statusLbl = 'Không xét thi đua'; pillCls = 'badge-teal'; }
+        else if (hasDup) { statusCode = 'ERROR'; statusLbl = 'Sai lệch / Trùng'; pillCls = 'badge-danger'; errCnt++; }
+        else if (sessCnt === 0) { statusCode = 'MISSING'; statusLbl = 'Chưa cập nhật'; pillCls = 'badge-gray'; missingCnt++; }
+        else if (sessCnt < targetStdSess) { statusCode = 'PARTIAL'; statusLbl = `Thiếu ${targetStdSess - sessCnt} buổi`; pillCls = 'badge-warm'; partialCnt++; }
+        else { okCnt++; }
+        return {
+          class_code: cCode, gvcn: stM.homeroom_teacher || '', updaters: [...updaters].join(', ') || '—',
+          sessCnt, expected: targetStdSess, pct, tot, kha, tb, yeu, kem, totalT: tot + kha + tb + yeu + kem,
+          pts, statusCode, statusLbl, pillCls
+        };
+      });
+      const fltAudit = auditRows.filter((r) => CA.lessonFilter === 'ALL' || r.statusCode === CA.lessonFilter);
+
       tabBodyHtml = `
-        <div class="card" style="margin-bottom:12px;">
-          <div class="card-header"><strong>Thống kê Xếp loại Tiết học hằng ngày (PA1) — Chi đoàn ${NP.esc(cls)} (${myLessons.length} buổi)</strong></div>
-          <div class="card-body">
-            ${!myLessons.length ? `<div class="empty-state" style="padding:14px;"><p style="font-size:12.5px; color:var(--text-muted);">Chưa có dữ liệu Xếp loại Tiết học cho ${NP.esc(cls)} trong ${NP.esc(CA.selectedWeek)}. ${data.is_admin ? 'Bấm Đồng bộ Thi đua (V8.6) ở trên!' : ''}</p></div>` : `
-              ${buildLessonStackedSvg(sMy.tot, sMy.kha, sMy.tb, sMy.yeu, sMy.kem)}
-              <div style="display:flex; gap:12px; flex-wrap:wrap; margin:9px 0 12px; font-size:12.2px;">
-                <span><span class="v832-dot is-green"></span>Tiết Tốt: <strong>${sMy.tot}</strong></span>
-                <span><span class="v832-dot is-blue"></span>Tiết Khá: <strong>${sMy.kha}</strong></span>
-                <span><span class="v832-dot is-orange"></span>Tiết TB: <strong>${sMy.tb}</strong></span>
-                <span><span class="v832-dot is-red"></span>Yếu/Kém: <strong>${sMy.yeu + sMy.kem}</strong></span>
-                <span>Tổng điểm buổi học: <strong style="color:var(--primary-hover);">${fmtVn(sMy.pts)}đ</strong></span>
-              </div>
-              <div class="table-wrap"><table class="data-table">
-                <thead><tr><th>Ngày / Thứ</th><th>Buổi</th><th style="text-align:center;">Tốt</th><th style="text-align:center;">Khá</th><th style="text-align:center;">TB</th><th style="text-align:center;">Yếu/Kém</th><th style="text-align:center;">Điểm</th><th>Trạng thái KT</th></tr></thead>
-                <tbody>
-                  ${myLessons.slice(0, 60).map((x) => `<tr>
-                    <td style="white-space:nowrap;"><strong>${NP.esc(x.date)}</strong> <span style="font-size:11px; color:var(--text-muted);">(${NP.esc(x.dow)})</span></td>
-                    <td>${NP.esc(x.session)}</td>
-                    <td style="text-align:center; color:#059669; font-weight:800;">${x.tot}</td>
-                    <td style="text-align:center; color:#0284C7; font-weight:700;">${x.kha}</td>
-                    <td style="text-align:center;">${x.tb}</td>
-                    <td style="text-align:center; color:${(x.yeu + x.kem) > 0 ? '#DC2626' : 'var(--text-muted)'}; font-weight:800;">${x.yeu + x.kem}</td>
-                    <td style="text-align:center; font-weight:900;">${fmtVn(x.score)}đ</td>
-                    <td style="font-size:11.5px;">${NP.esc(x.status || '—')}</td>
-                  </tr>`).join('')}
-                </tbody>
-              </table></div>`}
+        <div class="card">
+          <div class="card-header" style="gap:8px; flex-wrap:wrap;">
+            <strong>Kiểm toán Xếp loại Tiết học PA1 — ${NP.esc(CA.selectedWeek === 'ALL' ? 'Tất cả các tuần' : CA.selectedWeek)}</strong>
+            <span class="badge ${isLesExcl ? 'badge-teal' : 'badge-warm'}">${isLesExcl ? 'Không xét thi đua' : `Chuẩn tuần này: ${targetStdSess} buổi`}</span>
           </div>
-        </div>
-        ${scoped.length ? `<div class="info-banner teal">${NP.icon('bookOpen', 'ico-sm')}<div><strong>Toàn trường (${scoped.length} buổi học trong ${NP.esc(CA.selectedWeek === 'ALL' ? 'tất cả tuần' : CA.selectedWeek)}):</strong> Tốt <strong>${sAll.tot}</strong> · Khá <strong>${sAll.kha}</strong> · TB <strong>${sAll.tb}</strong> · Yếu/Kém <strong>${sAll.yeu + sAll.kem}</strong>.</div></div>` : ''}`;
+          <div class="card-body" style="padding:10px;">
+            ${isLesExcl ? `<div class="v863-excl-card" style="margin-bottom:10px;"><span class="v863-excl-badge">Không xét thi đua</span><div class="v863-excl-title">Tuần ${selWn} — ${NP.esc(excludedWeeksMap[selWn])}</div><div class="v863-excl-sub">Tuần kiểm tra đánh giá không bắt buộc chốt tiết thi đua.</div></div>` : `
+              <div class="v863-la-cards">
+                <button type="button" class="v863-la-card ${CA.lessonFilter === 'OK' ? 'active' : ''}" data-laf="OK"><strong style="color:#059669;">${okCnt}</strong><span><i class="v863-dot is-ok"></i>Đủ tiến độ</span></button>
+                <button type="button" class="v863-la-card ${CA.lessonFilter === 'PARTIAL' ? 'active' : ''}" data-laf="PARTIAL"><strong style="color:#D97706;">${partialCnt}</strong><span><i class="v863-dot is-warn"></i>Thiếu tiến độ</span></button>
+                <button type="button" class="v863-la-card ${CA.lessonFilter === 'MISSING' ? 'active' : ''}" data-laf="MISSING"><strong style="color:var(--text-muted);">${missingCnt}</strong><span><i class="v863-dot is-gray"></i>Chưa cập nhật</span></button>
+                <button type="button" class="v863-la-card ${CA.lessonFilter === 'ERROR' ? 'active' : ''}" data-laf="ERROR"><strong style="color:#DC2626;">${errCnt}</strong><span><i class="v863-dot is-err"></i>Sai lệch</span></button>
+              </div>`}
+            <div class="table-wrap"><table class="data-table">
+              <thead><tr><th>Lớp</th><th class="v861-col-desk">BCS cập nhật</th><th style="text-align:center;">Tiến độ</th><th style="text-align:center;">Tiết (T/K/TB)</th><th style="text-align:center;">Điểm</th><th>Trạng thái</th></tr></thead>
+              <tbody>
+                ${fltAudit.map((r) => `<tr class="${r.class_code === cls ? 'v85-row-me' : ''}" data-dd-cls="${NP.esc(r.class_code)}" style="cursor:pointer;">
+                  <td><strong class="code-mono">${NP.esc(r.class_code)}</strong><div style="font-size:11px; color:var(--text-muted);">${NP.esc(r.gvcn)}</div></td>
+                  <td class="v861-col-desk" style="font-size:11.6px; max-width:210px;">${NP.esc(r.updaters)}</td>
+                  <td style="text-align:center; white-space:nowrap;"><strong>${r.sessCnt}/${r.expected}</strong> <span class="badge badge-teal" style="font-size:10.5px;">${r.pct}%</span></td>
+                  <td style="text-align:center; font-size:11.8px; white-space:nowrap;"><strong>${r.totalT}t</strong> (${r.tot}/${r.kha}/${r.tb})</td>
+                  <td style="text-align:center; font-weight:900; color:#059669; white-space:nowrap;">+${fmtVn(r.pts)}đ</td>
+                  <td><span class="badge ${r.pillCls}">${NP.esc(r.statusLbl)}</span></td>
+                </tr>`).join('')}
+              </tbody>
+            </table></div>
+          </div>
+        </div>`;
     } else if (CA.activeTab === 'officers') {
       const scopedOff = officerWorkload.filter((o) => CA.officerScope === 'all' ? true : (String(o.class_code || '').toUpperCase() === cls));
       const activeOffWeeks = [...new Set(officerWorkload.flatMap((o) => Object.entries(o.by_week || {}).filter(([, v]) => Number(v) > 0).map(([k]) => parseWeekNum(k))).filter((n) => n > 0))].sort((a, b) => b - a);
@@ -696,9 +911,15 @@
             </div>
           </div>
           <div class="card-body" style="padding:10px;">
-            <div class="info-banner teal" style="margin-bottom:9px;">
+            <div class="v863-la-cards" style="margin-bottom:10px;">
+              <div class="v863-la-card"><strong>${scopedOff.length}</strong><span>Tổng Sao đỏ &amp; BCS</span></div>
+              <div class="v863-la-card"><strong style="color:#059669;">${rowsOff.filter((x) => x.displayOps >= 10).length}</strong><span>Tích cực xuất sắc</span></div>
+              <div class="v863-la-card"><strong style="color:var(--primary);">${scopedOff.filter((x) => x.is_dual).length}</strong><span>Kiêm nhiệm (đã gộp)</span></div>
+              <div class="v863-la-card"><strong style="color:#D97706;">${scopedOff.filter((x) => !rowsOff.some((r) => r.name === x.name && r.displayOps > 0)).length}</strong><span>Chưa phát sinh lượt</span></div>
+            </div>
+            <div class="info-banner teal" style="margin-bottom:9px; font-size:12px;">
               ${NP.icon('shield', 'ico-sm')}
-              <div><strong>Nguyên tắc thống kê chuẩn V39.7:</strong> 1 lần bấm Lưu dữ liệu (từ <code>AUDIT_LOG</code>) tính là 1 lượt thao tác; tự động gộp số lượt cho cán bộ kiêm nhiệm Sao đỏ &amp; Ban Cán Sự.</div>
+              <div><strong>Nguyên tắc thống kê:</strong> 1 lần bấm Lưu (<code>AUDIT_LOG</code>) = 1 lượt thao tác; tự động gộp số lượt kiêm nhiệm Sao đỏ &amp; BCS.</div>
             </div>
             ${!rowsOff.length ? `<div class="empty-state" style="padding:18px;">
               ${officerWorkload.length > 0
@@ -725,11 +946,28 @@
           </div>
         </div>`;
     } else {
-      const fltAp = appealsSheet.filter((a) => data.is_admin || a.class_code === cls);
-      const fltXv = earlyLeaves.filter((x) => data.is_admin || x.class_code === cls);
+      const fltAp = appealsSheet.filter((a) => {
+        const clsOk = (!data.is_admin || CA.appealScope === 'class') ? (String(a.class_code || '').toUpperCase() === cls) : true;
+        const wkOk = (CA.appealWeekFilter === 'week' && selWn > 0) ? (parseWeekNum(a.week) === selWn) : true;
+        return clsOk && wkOk;
+      });
+      const fltXv = earlyLeaves.filter((x) => {
+        const clsOk = (!data.is_admin || CA.appealScope === 'class') ? (String(x.class_code || '').toUpperCase() === cls) : true;
+        const wkOk = (CA.appealWeekFilter === 'week' && selWn > 0) ? (parseWeekNum(x.week) === selWn) : true;
+        return clsOk && wkOk;
+      });
       tabBodyHtml = `
         <div class="card" style="margin-bottom:12px;">
-          <div class="card-header"><strong>Danh sách Khiếu nại Điểm Thi đua (${fltAp.length} đơn)</strong></div>
+          <div class="card-header" style="gap:8px; flex-wrap:wrap;">
+            <strong>Khiếu nại Điểm Thi đua (${fltAp.length} đơn)</strong>
+            <div style="display:flex; gap:5px; flex-wrap:wrap;">
+              ${data.is_admin ? `<div class="v67-layout-toggle"><button type="button" class="v67-lt-btn ${CA.appealScope === 'class' ? 'active' : ''}" data-apsc="class">Lớp ${NP.esc(cls)}</button><button type="button" class="v67-lt-btn ${CA.appealScope === 'all' ? 'active' : ''}" data-apsc="all">Toàn trường</button></div>` : ''}
+              <div class="v67-layout-toggle">
+                <button type="button" class="v67-lt-btn ${CA.appealWeekFilter === 'week' ? 'active' : ''}" data-apwk="week">${selWn ? `Tuần ${selWn}` : 'Tuần này'}</button>
+                <button type="button" class="v67-lt-btn ${CA.appealWeekFilter === 'all' ? 'active' : ''}" data-apwk="all">Tất cả tuần</button>
+              </div>
+            </div>
+          </div>
           <div class="card-body" style="padding:8px;">
             ${!fltAp.length ? `<div class="empty-state" style="padding:16px;"><p style="font-size:12.5px; color:var(--text-muted);">Chưa có khiếu nại nào.</p></div>` : `
               <div class="table-wrap"><table class="data-table">
@@ -775,15 +1013,17 @@
           <p class="page-sub">Chi đoàn <strong>${NP.esc(cls)}</strong>${myRankRow?.gvcn ? ` · GVCN: <strong>${NP.esc(myRankRow.gvcn)}</strong>` : ''}${scannedSheets.length ? ` · Đã nối ${scannedSheets.length} sheet thực tế` : ''}</p>
         </div>
         <div class="toolbar-right" style="gap:6px; flex-wrap:wrap;">
-          <select id="ca-cls-sel" class="form-control" style="width:auto; min-width:104px; font-weight:900;">
+          <select id="ca-cls-sel" class="form-control v863-compact-sel">
             ${allowed.map((c) => `<option value="${NP.esc(c)}" ${c === cls ? 'selected' : ''}>Lớp ${NP.esc(c)}</option>`).join('')}
           </select>
-          <select id="ca-wk-sel" class="form-control" style="width:auto; min-width:155px; font-weight:800;">
+          <select id="ca-wk-sel" class="form-control v863-compact-sel">
             <option value="ALL" ${CA.selectedWeek === 'ALL' ? 'selected' : ''}>Tất cả các tuần</option>
             ${Array.from({ length: 35 }, (_, idx) => idx + 1).map((wn) => {
               const r = getWeekDateRange(wn, week1Iso), wLbl = `Tuần ${wn}`;
+              const isEx = !!excludedWeeksMap[wn];
               const hasD = availWeeks.includes(wn);
-              return `<option value="${wLbl}" ${CA.selectedWeek === wLbl ? 'selected' : ''}>${wLbl}${r ? ` (${r.short})` : ''}${hasD ? ' ●' : ''}</option>`;
+              const tag = isEx ? ' [Không xét]' : (hasD ? ' •' : '');
+              return `<option value="${wLbl}" ${CA.selectedWeek === wLbl ? 'selected' : ''}>${wLbl}${r ? ` (${r.short})` : ''}${tag}</option>`;
             }).join('')}
           </select>
           ${data.is_admin ? `<button type="button" class="btn btn-primary btn-sm" id="btn-v85-sync-now">${NP.icon('refresh', 'ico-xs')} Đồng bộ Thi đua (V8.6)</button>` : ''}
@@ -809,8 +1049,27 @@
     container.querySelectorAll('[data-oper]').forEach((b) => { b.onclick = () => { CA.officerPeriod = b.dataset.oper; renderHomeroomDashboard(container); }; });
     const jWk = document.getElementById('btn-v862-jump-off-wk'); if (jWk) jWk.onclick = () => { CA.selectedWeek = jWk.dataset.jwk; CA.officerPeriod = 'week'; renderHomeroomDashboard(container); };
     container.querySelectorAll('[data-pick-cls]').forEach((el) => {
-      el.onclick = () => { const picked = el.dataset.pickCls; if (picked && allowed.includes(picked)) { CA.selectedClass = picked; renderHomeroomDashboard(container); } };
+      el.onclick = (ev) => {
+        if (ev.target && ev.target.closest('[data-dd-cls]')) return;
+        const picked = el.dataset.pickCls;
+        if (!picked) return;
+        openClassDrilldownModalV863(picked, CA.periodMode === 'week' ? selWn : 0, allStandings, unified, week1Iso);
+      };
     });
+    container.querySelectorAll('[data-dd-cls]').forEach((el) => {
+      el.onclick = (ev) => {
+        ev.stopPropagation();
+        const picked = el.dataset.ddCls;
+        if (picked) openClassDrilldownModalV863(picked, CA.periodMode === 'week' ? selWn : 0, allStandings, unified, week1Iso);
+      };
+    });
+    container.querySelectorAll('[data-laf]').forEach((b) => {
+      b.onclick = () => { CA.lessonFilter = CA.lessonFilter === b.dataset.laf ? 'ALL' : b.dataset.laf; renderHomeroomDashboard(container); };
+    });
+    container.querySelectorAll('[data-apsc]').forEach((b) => { b.onclick = () => { CA.appealScope = b.dataset.apsc; renderHomeroomDashboard(container); }; });
+    container.querySelectorAll('[data-apwk]').forEach((b) => { b.onclick = () => { CA.appealWeekFilter = b.dataset.apwk; renderHomeroomDashboard(container); }; });
+    const bJumpRk = document.getElementById('btn-v863-jump-ranked');
+    if (bJumpRk) bJumpRk.onclick = () => { CA.selectedWeek = bJumpRk.dataset.jwk; CA.periodMode = 'week'; renderHomeroomDashboard(container); };
 
     const bSync = document.getElementById('btn-v85-sync-now');
     if (bSync) bSync.onclick = () => runDirectDoanV85Sync(bSync, () => renderHomeroomDashboard(container));
@@ -915,7 +1174,9 @@
               </select>` : ''}
           </div>
         </div>
-        <div class="card-body">${build25ClassBarChartSvg(rankedRows, cls)}</div>
+        <div class="card-body">${(CA.periodMode === 'week' && getExcludedWeeksMap(data.unified || {})[selWn])
+          ? `<div class="v863-excl-card"><span class="v863-excl-badge">${NP.icon('calendar', 'ico-xs')} Không xét thi đua</span><div class="v863-excl-title">Tuần ${selWn} — ${NP.esc(getExcludedWeeksMap(data.unified || {})[selWn])}</div><div class="v863-excl-sub">Tuần kiểm tra đánh giá không tính vào điểm thi đua.</div></div>`
+          : build25ClassBarChartSvg(rankedRows, cls)}</div>
       </div>
 
       <div class="card" style="margin-bottom:12px;">
@@ -1012,7 +1273,7 @@
   async function renderAdminConductPro(container) { return renderHomeroomDashboard(container); }
 
   NP.ConductAnalytics = {
-    version: 'V8.6.2', state: CA,
+    version: 'V8.6.3', state: CA,
     renderHomeroomDashboard, renderStudentConductPro, renderAdminConductPro,
     preloadStudentOfficerBadge, getStudentOfficer, runDirectDoanV85Sync, runDirectDoanV86Sync: runDirectDoanV85Sync, getWeekDateRange
   };

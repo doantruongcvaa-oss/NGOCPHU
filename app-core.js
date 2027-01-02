@@ -199,8 +199,69 @@
     } catch (e) {}
   }
 
+  function prioritizeTeacherOwnDataV863() {
+    const u = state.session?.user;
+    if (!u || state.session?.role !== 'teacher') return;
+    const myName = String(u.full_name || '').trim();
+    const myHr = String(u.homeroom_class_code || '').trim().toUpperCase();
+    // 1. Ưu tiên TKB cá nhân của chính GV đăng nhập (VD: Nguyễn Thị Xuân) lên đầu khi mở TKB Trường!
+    if (myName && NP.TimetableSub) {
+      NP.TimetableSub.state = NP.TimetableSub.state || {};
+      if (!NP.TimetableSub.state._v863InitTeacher || NP.TimetableSub.state._v863InitTeacher !== myName) {
+        NP.TimetableSub.state._v863InitTeacher = myName;
+        NP.TimetableSub.state.hubTab = 'teachers';
+        NP.TimetableSub.state.selectedTeacher = myName;
+        NP.TimetableSub.state.teacherName = myName;
+        if (myHr) NP.TimetableSub.state.selectedClass = myHr;
+      }
+    }
+    // 2. Xếp Lớp Chủ nhiệm của GV lên vị trí #1, kế đến các lớp GV trực tiếp giảng dạy!
+    if (Array.isArray(state.classes) && state.classes.length > 1) {
+      state.classes.sort((a, b) => {
+        const ca = String(a.code || a.name || '').toUpperCase();
+        const cb = String(b.code || b.name || '').toUpperCase();
+        if (myHr && ca === myHr && cb !== myHr) return -1;
+        if (myHr && cb === myHr && ca !== myHr) return 1;
+        return ca.localeCompare(cb, 'vi', { numeric: true });
+      });
+    }
+  }
+
+  // Điều hướng về Trang chủ khi người dùng mở lại App (PWA/Tab) sau khi ẩn đi
+  if (!window.__NP_V863_HOME_REOPEN__) {
+    window.__NP_V863_HOME_REOPEN__ = true;
+    let _hiddenSince = 0;
+    const goHomeOnReopen = () => {
+      if (!state.session?.role) return;
+      if (document.getElementById('exam-room-paper') || document.body.classList.contains('v35-omr-fullscreen') || document.body.classList.contains('v4-modal-open')) return;
+      if (state.session.role === 'teacher' && state.teacherTab !== 'home') {
+        state.teacherTab = 'home';
+        state.mobileSidebarOpen = false;
+        renderTeacherShell();
+      } else if (state.session.role === 'student' && (state.studentPortalTab !== 'home' || state.studentActiveSubject)) {
+        state.studentPortalTab = 'home';
+        state.studentActiveSubject = '';
+        renderStudentShell();
+      }
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') { _hiddenSince = Date.now(); }
+      else if (document.visibilityState === 'visible' && _hiddenSince > 0 && (Date.now() - _hiddenSince) >= 45000) {
+        _hiddenSince = 0;
+        goHomeOnReopen();
+      }
+    });
+    window.addEventListener('pageshow', (ev) => { if (ev.persisted) goHomeOnReopen(); });
+  }
+
   async function enterPortal() {
+    // Luôn đưa mọi người dùng (Giáo viên & Học sinh) về Trang chủ khi đăng nhập hoặc mở lại hệ thống!
+    state.mobileSidebarOpen = false;
+    state.selectedClassId = 'all';
     if (state.session.role === 'teacher') {
+      state.teacherTab = 'home';
+      state.studentsSubTab = 'list';
+      prioritizeTeacherOwnDataV863();
       const hasCache = hydrateTeacherCache();
       if (hasCache || state.isOfflineMode || navigator.onLine === false) {
         renderTeacherShell();
@@ -250,7 +311,7 @@
       }
     } else {
       NP.setGhostFooterActions('');
-      state.studentPortalTab = state.studentPortalTab || 'home';
+      state.studentPortalTab = 'home'; state.studentActiveSubject = '';
       // V8.3 Pro: Chỉ chờ 3 tác vụ siêu nhẹ để mở Cổng Học sinh tức thì (<150ms)!
       await Promise.all([
         loadStudentExams(),
@@ -402,11 +463,13 @@
               <button type="button" class="role-tab ${tab === 'register' ? 'active' : ''}" data-ltab="register">${NP.icon('userPlus', 'ico-sm')} Đăng ký GV</button>
             </div>
             ${formBody}
+            ${!NP.isStandalonePwa?.() ? `<button type="button" class="v863-login-pwa-btn" id="v863-login-pwa-btn">${NP.icon('download', 'ico-sm')}<span>${/iPad|iPhone|iPod/.test(navigator.userAgent) ? 'Thêm vào Màn hình chính (iPhone/iPad)' : 'Cài đặt Ứng dụng lên thiết bị'}</span></button>` : ''}
           </div>
         </div>
       </div>`;
 
     NP.bindPasswordEyes(app);
+    const bLoginPwa = document.getElementById('v863-login-pwa-btn'); if (bLoginPwa) bLoginPwa.onclick = () => NP.promptInstallPwa?.();
     app.querySelectorAll('[data-ltab]').forEach((b) => { b.onclick = () => { state.loginTab = b.dataset.ltab; renderLogin(); }; });
 
     if (tab === 'register') {
@@ -818,6 +881,7 @@
     });
     state.classes = res.classes || [];
     state.students = res.students || [];
+    prioritizeTeacherOwnDataV863();
     saveTeacherCache();
   }
   NP.reloadStudents = loadTeacherStudentsData;
@@ -854,7 +918,7 @@
     else if (state.teacherTab === 'vnedu_grades') NP.HomeworkVnedu?.renderTeacherVneduGrades ? NP.HomeworkVnedu.renderTeacherVneduGrades(main) : renderPending(main, 'sheet', 'Điểm vnEdu & Thông tư 22', 'Đang tải module-homework-vnedu.js...');
     else if (state.teacherTab === 'feedback') NP.Ecosystem?.renderTeacherFeedbackInbox ? NP.Ecosystem.renderTeacherFeedbackInbox(main) : renderPending(main, 'bell', 'Phản hồi điểm HS', 'Đang tải module-pccm-ecosystem.js...');
     else if (state.teacherTab === 'schedule') NP.TkbConduct?.renderTeacherScheduleView ? NP.TkbConduct.renderTeacherScheduleView(main) : renderPending(main, 'calendar', 'Lịch giảng dạy', 'Đang tải module-timetable-conduct.js...');
-    else if (state.teacherTab === 'school_timetable') NP.TimetableSub?.renderSchoolTimetableHub ? NP.TimetableSub.renderSchoolTimetableHub(main, true) : renderPending(main, 'shuffle', 'TKB Trường & Đổi tiết', 'Đang tải module-timetable-sub.js...');
+    else if (state.teacherTab === 'school_timetable') { prioritizeTeacherOwnDataV863(); if (NP.TimetableSub?.renderSchoolTimetableHub) NP.TimetableSub.renderSchoolTimetableHub(main, true); else renderPending(main, 'shuffle', 'TKB Trường & Đổi tiết', 'Đang tải module-timetable-sub.js...'); }
     else if (state.teacherTab === 'work_calendar') NP.CalendarTimeline?.renderUserCalendarHub ? NP.CalendarTimeline.renderUserCalendarHub(main, true) : renderPending(main, 'clock', 'Lịch công tác', 'Đang tải module-calendar-timeline.js...');
     else if (state.teacherTab === 'timeline') NP.CalendarTimeline?.renderAuditTimelineView ? NP.CalendarTimeline.renderAuditTimelineView(main) : renderPending(main, 'fileText', 'Dòng thời gian', 'Đang tải module-calendar-timeline.js...');
     else if (state.teacherTab === 'teacher_info') NP.ExamOps?.renderTeacherInfoHub ? NP.ExamOps.renderTeacherInfoHub(main) : renderPending(main, 'user', 'Thông tin Giáo viên', 'Đang tải module-exam-ops.js...');
@@ -929,7 +993,7 @@
                 </div>
               </div>` : ''}
 
-            <div class="nav-section-label">Giảng dạy &amp; Khảo thí</div>
+            <div class="nav-section-label">Giảng dạy &amp; Đánh giá</div>
             <button class="nav-item ${state.teacherTab === 'home' ? 'active' : ''}" data-tab="home" title="Trang chủ">${NP.icon('home')} <span class="nav-label">Trang chủ</span></button>
             <button class="nav-item ${state.teacherTab === 'omr' ? 'active' : ''}" data-tab="omr" title="Chấm phiếu Camera OMR Offline">${NP.icon('camera')} <span class="nav-label">Chấm phiếu Camera</span></button>
             <button class="nav-item ${state.teacherTab === 'exams' ? 'active' : ''}" data-tab="exams" title="Kiểm tra trực tuyến &amp; Soạn đề AI">${NP.icon('fileText')} <span class="nav-label">Kiểm tra trực tuyến</span></button>
@@ -1498,7 +1562,7 @@
         <div class="top-r"><strong>${dateLine}</strong><br/>Tài liệu Hướng dẫn Nhanh</div>
       </div>
       <h1>${docTitle}</h1>
-      <div class="sub">Hệ sinh thái Quản trị Học tập, Khảo thí AI, Dạy thay Thông minh &amp; Thi đua Chi đoàn</div>
+      <div class="sub">Hệ sinh thái Quản trị Học tập, Đánh giá AI, Dạy thay Thông minh &amp; Thi đua Chi đoàn</div>
       <div class="grid">${cardsHtml}</div>
       <div class="ftr">
         <span>© 2026–2027 Đặng Ngọc Phú · ${NP.esc(school)}</span>
@@ -1636,6 +1700,35 @@
         <span class="btn btn-outline btn-sm v84-sc-btn">${NP.icon('users', 'ico-xs')} Chọn / Đổi lớp</span>
       </div>`;
 
+    // V8.6.3: Ưu tiên hiển thị Lịch dạy hôm nay của chính GV đang đăng nhập ngay tại Trang chủ (nếu có tiết)
+    let myTodayTkbHtml = '';
+    try {
+      const myNorm = NP.removeAccents(u.full_name || '').trim();
+      const allSlots = NP.TimetableSub?.state?.slots || NP.TimetableSub?.state?.fullSlots || NP.TimetableSub?.getAllSlots?.() || [];
+      const dowMap = { 1: 2, 2: 3, 3: 4, 4: 5, 5: 6, 6: 7 };
+      const todayDow = dowMap[new Date().getDay()] || 0;
+      if (myNorm && todayDow && Array.isArray(allSlots) && allSlots.length) {
+        const myToday = allSlots.filter((sl) => {
+          const tNm = NP.removeAccents(sl.teacher_name || sl.gv || sl.teacher || '').trim();
+          const dNum = Number(sl.day_of_week || sl.thu || 0);
+          return tNm && (tNm === myNorm || tNm.includes(myNorm) || myNorm.includes(tNm)) && dNum === todayDow;
+        }).sort((a, b) => (Number(a.period || a.tiet || 0) - Number(b.period || b.tiet || 0)));
+        if (myToday.length) {
+          const dowLabel = ['Chủ nhật', 'Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'][todayDow] || '';
+          myTodayTkbHtml = `
+            <div class="v863-my-tkb-strip" id="v863-home-my-tkb" role="button" tabindex="0" title="Bấm xem toàn bộ TKB của ${NP.esc(u.full_name || '')}">
+              <div class="v863-mtkb-hd">
+                <span>${NP.icon('calendar', 'ico-xs')} <strong>Lịch dạy ${dowLabel} của ${NP.esc(u.full_name || '')}</strong> (${myToday.length} tiết)</span>
+                <span class="v863-mtkb-go">Xem TKB ›</span>
+              </div>
+              <div class="v863-mtkb-pills">
+                ${myToday.slice(0, 8).map((sl) => `<span class="v863-mtkb-pill">T${NP.esc(sl.period || sl.tiet || '?')} · <strong>${NP.esc(sl.class_code || sl.lop || '')}</strong>${sl.subject ? ` (${NP.esc(sl.subject)})` : ''}</span>`).join('')}
+              </div>
+            </div>`;
+        }
+      }
+    } catch (eTkb) {}
+
     // Tầng 2: Lưới 6 Chức năng Cốt lõi (Tự thích ứng Không gian làm việc & Chuyên môn GV!)
     const primaryTiles = focusWs === 'youth' ? [
       { tab: 'youth_contests', cls: 't-rose', ico: 'flag', title: 'Cuộc thi & Phong trào TW Đoàn', desc: 'Tiến độ 25 Chi đoàn · Xuất báo cáo' },
@@ -1676,6 +1769,7 @@
             </div>
           </div>` : ''}
         ${syncBannerHtml}
+      ${myTodayTkbHtml}
 
         <!-- Tầng 2: Lưới 6 Chức năng Cốt lõi Hằng ngày -->
         <div class="v53-sec-label">${focusWs === 'youth' ? 'Nghiệp vụ Đoàn trường cốt lõi' : 'Chức năng chính hằng ngày'}</div>
@@ -1745,6 +1839,16 @@
       syncCard.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); triggerRoster(); } };
     }
 
+    const myTkbCard = document.getElementById('v863-home-my-tkb');
+    if (myTkbCard) myTkbCard.onclick = () => {
+      if (NP.TimetableSub) {
+        NP.TimetableSub.state = NP.TimetableSub.state || {};
+        NP.TimetableSub.state.hubTab = 'teachers';
+        NP.TimetableSub.state.selectedTeacher = u.full_name || '';
+        NP.TimetableSub.state.teacherName = u.full_name || '';
+      }
+      openTab('school_timetable');
+    };
     container.querySelectorAll('[data-home-go]').forEach((btn) => {
       btn.onclick = () => {
         const dest = btn.dataset.homeGo;
