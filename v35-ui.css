@@ -4698,3 +4698,240 @@ body.v35-sb-collapsed .v75-ws-box,
 .v832-dot.is-blue   { background: #0284C7; box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.22); }
 .v832-dot.is-orange { background: #EA580C; box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.22); }
 .v832-dot.is-red    { background: #EF4444; box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.22); }
+
+
+/* =====================================================================
+   NGỌC PHÚ PHYSICS V8.3.3 PRO — CHỐNG CẮT CHỮ TUYỆT ĐỐI TRÊN MÀN HÌNH
+   MÁY TÍNH (KÉO DÃN RỘNG + PHÓNG TO A+) & CHỐNG BOTTOM DOCK CHE CHÂN TRANG
+   ===================================================================== */
+
+/* 1. Sửa dứt điểm toàn bộ 35+ ô <select> & <input> bị padding desktop ép cắt nửa chữ (image_2cafb8)! */
+select.form-control {
+  box-sizing: border-box !important;
+  min-height: 36px !important;
+  height: auto !important;
+  padding: 6px 28px 6px 10px !important;
+  line-height: 1.38 !important;
+  vertical-align: middle !important;
+  background-position: right 8px center !important;
+}
+
+input.form-control:not([type="checkbox"]):not([type="radio"]):not([type="file"]) {
+  box-sizing: border-box !important;
+  min-height: 36px !important;
+  height: auto !important;
+  padding: 6px 11px !important;
+  line-height: 1.38 !important;
+}
+
+/* Giữ các nút & thanh tab trên desktop luôn thoáng, không bao giờ cắt dấu tiếng Việt khi phóng to A+ */
+.v67-sw-tab,
+.v67-lt-btn,
+.v75-spot-chip,
+.v4-top-back-btn,
+.btn,
+.btn-sm {
+  line-height: 1.35 !important;
+  height: auto !important;
+  min-height: 32px;
+}
+.v67-lt-btn { min-height: 30px !important; padding: 5px 11px !important; }
+.v46-qs-chip { height: auto !important; min-height: 29px !important; padding: 3px 9px !important; line-height: 1.3 !important; }
+.v75-spot-chip { min-height: 28px !important; padding: 4px 10px !important; }
+.v81-pen-btn { min-height: 30px !important; line-height: 1.3 !important; }
+
+/* Card header wrap gọn gàng trên mọi độ rộng màn hình (không đè chữ khi kéo dãn / thu hẹp) */
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* 2. Đệm đáy rộng rãi để Bottom Dock TUYỆT ĐỐI không đè lên dòng T5 của TKB & chân trang bản quyền! */
+.main-content,
+.content-area,
+.page-body,
+#teacher-main,
+#student-main {
+  padding-bottom: 128px !important;
+}
+#v47-inline-copyright,
+.v47-inline-copyright {
+  margin-bottom: 16px !important;
+}
+
+
+/* =====================================================================
+   NGỌC PHÚ PHYSICS V8.4 PRO — TRANG CHỦ 3 TẦNG, MENU DỌC THU GỌN 4 NHÓM,
+   NÚT HƯỚNG DẪN VECTOR SVG TRÊN HEADER & TRUNG TÂM HƯỚNG DẪN TẢI PDF
+   ===================================================================== */
+
+/* 1. Nút Hướng dẫn Vector SVG trên thanh Header (đồng bộ cùng kính lúp & bảng màu) */
+.v84-guide-trigger svg {
+  width: 19px !important;
+  height: 19px !important;
+}
+
+/* 2. Thanh Đồng bộ thu gọn 1 dòng khi đã sẵn sàng (tiết kiệm 70% chiều cao trang chủ!) */
+.v84-sync-compact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 13px;
+  border-radius: 13px;
+  background: var(--surface);
+  border: 1.2px solid var(--border-strong);
+  border-left: 4px solid #10B981;
+  cursor: pointer;
+  transition: border-color 0.16s ease, transform 0.14s ease;
+}
+.v84-sync-compact:hover { border-color: var(--primary); }
+.v84-sc-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.6px;
+  color: var(--text-main);
+  flex: 1;
+  min-width: 190px;
+}
+.v84-sc-ico {
+  width: 28px; height: 28px; border-radius: 9px;
+  background: rgba(16, 185, 129, 0.14); color: #059669;
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.v84-sc-sub { color: var(--text-muted); font-size: 11.8px; }
+.v84-sc-btn { font-size: 11.6px !important; padding: 4px 10px !important; }
+
+/* 3. Lưới 6 Chức năng Cốt lõi Hằng ngày (2 cột di động · 3 cột máy tính) */
+.v84-primary-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+}
+@media (min-width: 900px) {
+  .v84-primary-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+  }
+}
+.v53-tile.t-emerald { border-top: 3.5px solid #059669 !important; }
+.v53-tile.t-emerald .v53-tile-ico { background: rgba(5, 150, 105, 0.12); color: #059669; }
+.v53-tile.t-rose { border-top: 3.5px solid #E11D48 !important; }
+.v53-tile.t-rose .v53-tile-ico { background: rgba(225, 29, 72, 0.12); color: #E11D48; }
+
+/* 4. Dải Truy cập nhanh gọn 1 chạm (thay thế khối tiện ích cồng kềnh cũ) */
+.v84-quick-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.v84-qchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1.2px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-main);
+  font-size: 12.2px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.v84-qchip:hover {
+  border-color: var(--primary);
+  background: var(--bg-soft-light);
+  color: var(--primary-hover);
+}
+.v84-qchip.is-admin {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.10);
+  color: #B45309;
+}
+html[data-theme="cyber"] .v84-qchip.is-admin { color: #FDE047; }
+
+/* 5. Ngăn thu gọn Tiện ích & Hệ thống trên Thanh Menu dọc */
+.v84-sb-more-btn {
+  width: calc(100% - 8px);
+  margin: 10px 4px 4px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px dashed var(--border-strong);
+  background: var(--bg-main);
+  color: var(--text-sub);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.v84-sb-more-btn:hover,
+.v84-sb-more-btn.is-open {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.v84-sb-more-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+body.v35-sb-collapsed .v84-sb-more-btn,
+.sidebar.collapsed .v84-sb-more-btn {
+  justify-content: center;
+  padding: 7px 0;
+}
+body.v35-sb-collapsed .v84-sb-more-txt,
+.sidebar.collapsed .v84-sb-more-txt {
+  display: none !important;
+}
+
+/* 6. Trung tâm Hướng dẫn Sử dụng V8.4 + Hiệu ứng sáng định vị khi bấm từ Header */
+.v84-guide-shell {
+  scroll-margin-top: 112px;
+}
+.v84-guide-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.v84-pdf-dl-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  font-weight: 800 !important;
+}
+.v84-guide-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+@media (min-width: 780px) {
+  .v84-guide-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.v53-guide-card.g-rose    { border-top: 3px solid #E11D48; }
+.v53-guide-card.g-emerald { border-top: 3px solid #059669; }
+.v53-guide-card.g-orange  { border-top: 3px solid #EA580C; }
+.v53-guide-card.g-slate   { border-top: 3px solid #475569; }
+
+@keyframes v84GuidePulse {
+  0%   { box-shadow: 0 0 0 0 rgba(7, 164, 181, 0.55); border-color: var(--primary); }
+  50%  { box-shadow: 0 0 0 8px rgba(7, 164, 181, 0.14); border-color: var(--primary); }
+  100% { box-shadow: 0 0 0 0 rgba(7, 164, 181, 0); }
+}
+.v84-guide-pulse {
+  animation: v84GuidePulse 1.35s ease-out 1;
+}

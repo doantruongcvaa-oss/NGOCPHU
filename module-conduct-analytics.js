@@ -64,6 +64,19 @@
     if (mVn) { const y = mVn[3].length === 2 ? `20${mVn[3]}` : mVn[3]; return `${y}-${pad2(mVn[2])}-${pad2(mVn[1])}`; }
     return '';
   }
+  function inferLogWeekNum(l, week1Iso = DEFAULT_WEEK1_ISO) {
+    const byLbl = parseWeekNum(l?.week_label);
+    if (byLbl > 0) return byLbl;
+    const dIso = parseLogDateIso(l?.log_date);
+    if (!dIso) return 0;
+    const p0 = String(week1Iso || DEFAULT_WEEK1_ISO).slice(0, 10).split('-').map(Number);
+    const p1 = dIso.split('-').map(Number);
+    const diffDays = Math.floor((new Date(p1[0], (p1[1] || 1) - 1, p1[2] || 1) - new Date(p0[0] || 2026, (p0[1] || 9) - 1, p0[2] || 7)) / 86400000);
+    return (diffDays >= 0 && diffDays < 300) ? (Math.floor(diffDays / 7) + 1) : 0;
+  }
+  function getLogRecorder(l) {
+    return String(l?.recorder || l?.recorder_name || l?.officer_name || l?.created_by || '').trim();
+  }
   function isPositiveLog(l) { const pts = Number(l.points) || 0, cat = String(l.category || '').toLowerCase(); return pts > 0 || cat === 'plus' || cat === 'recover'; }
   function isNegativeLog(l) { const pts = Number(l.points) || 0, cat = String(l.category || '').toLowerCase(); return pts < 0 || cat === 'minus'; }
 
@@ -95,7 +108,7 @@
         if (i > 0 && scores[i].score < scores[i - 1].score) rank = i + 1;
         if (scores[i].cls === cls) break;
       }
-      const wkLogs = (classLogs || []).filter((l) => parseWeekNum(l.week_label) === wn);
+      const wkLogs = (classLogs || []).filter((l) => inferLogWeekNum(l, week1Iso) === wn);
       let plusPts = 0, minusPts = 0, plusCnt = 0, minusCnt = 0;
       wkLogs.forEach((l) => {
         const p = Number(l.points) || 0;
@@ -221,7 +234,7 @@
 
     const series = buildClassWeeklySeries(allStandings, cls, classLogs, week1Iso);
     const weekOptions = series.map((s) => s.weekLabel);
-    classLogs.forEach((l) => { const wn = parseWeekNum(l.week_label); if (wn > 0 && !weekOptions.includes(`Tuần ${wn}`)) weekOptions.push(`Tuần ${wn}`); });
+    classLogs.forEach((l) => { const wn = inferLogWeekNum(l, week1Iso); if (wn > 0 && !weekOptions.includes(`Tuần ${wn}`)) weekOptions.push(`Tuần ${wn}`); });
     weekOptions.sort((a, b) => parseWeekNum(b) - parseWeekNum(a));
 
     if (!CA.selectedWeek || (CA.selectedWeek !== 'ALL' && !weekOptions.includes(CA.selectedWeek))) CA.selectedWeek = weekOptions[0] || 'ALL';
@@ -229,16 +242,16 @@
     const selPt = selWn > 0 ? series.find((s) => s.weekNum === selWn) : series[series.length - 1];
     const selRange = selWn > 0 ? getWeekDateRange(selWn, week1Iso) : null;
 
-    const logsForSelectedWeek = selWn > 0 ? classLogs.filter((l) => parseWeekNum(l.week_label) === selWn) : classLogs;
+    const logsForSelectedWeek = selWn > 0 ? classLogs.filter((l) => inferLogWeekNum(l, week1Iso) === selWn) : classLogs;
     const todayIso = new Date().toISOString().slice(0, 10);
     let bcsLogs = classLogs;
     if (CA.bcsRange === 'week' && selWn > 0) bcsLogs = logsForSelectedWeek;
     else if (CA.bcsRange === 'day') bcsLogs = classLogs.filter((l) => parseLogDateIso(l.log_date) === todayIso);
-    else if (CA.bcsRange === 'semester') bcsLogs = classLogs.filter((l) => { const w = parseWeekNum(l.week_label); return selWn >= 19 ? w >= 19 : w <= 18; });
+    else if (CA.bcsRange === 'semester') bcsLogs = classLogs.filter((l) => { const w = inferLogWeekNum(l, week1Iso); return selWn >= 19 ? w >= 19 : w <= 18; });
 
     const bcsMap = new Map();
     bcsLogs.forEach((l) => {
-      const rec = String(l.recorder || '').trim();
+      const rec = getLogRecorder(l);
       if (!rec) return;
       if (!bcsMap.has(rec)) bcsMap.set(rec, { name: rec, total: 0, plus: 0, minus: 0 });
       const it = bcsMap.get(rec); it.total++;
@@ -281,6 +294,7 @@
       </div>
 
       <div class="v80-exp-strip" style="margin-bottom:10px;">
+        ${data.is_admin ? `<button type="button" class="btn btn-primary btn-sm" id="btn-ca-sync-doan">${NP.icon('refresh', 'ico-sm')} Đồng bộ Thi đua Đoàn</button>` : ''}
         <button type="button" class="btn btn-soft btn-sm" id="btn-ca-pdf">${NP.icon('printer', 'ico-sm')} PDF A4</button>
         <button type="button" class="btn btn-outline btn-sm" id="btn-ca-doc">${NP.icon('fileText', 'ico-sm')} Word</button>
         <button type="button" class="btn btn-outline btn-sm" id="btn-ca-xls">${NP.icon('download', 'ico-sm')} Excel</button>
@@ -308,7 +322,7 @@
           </div>
         </div>
         <div class="card-body" style="padding:10px 12px;">
-          ${!bcsList.length ? `<div style="text-align:center; padding:14px; font-size:12.8px; color:var(--text-muted);">Chưa có lượt Ban Cán Sự nào trong khung <strong>${CA.bcsRange === 'day' ? 'Hôm nay' : (CA.bcsRange === 'week' ? CA.selectedWeek : 'đang chọn')}</strong>.${CA.bcsRange !== 'year' && classLogs.some((l) => String(l.recorder || '').trim()) ? `<div style="margin-top:8px;"><button type="button" class="btn btn-soft btn-sm" id="btn-ca-bcs-all">Xem tổng hợp Cả năm (từ Tuần 10 đến nay) ›</button></div>` : ''}</div>` : `
+          ${!bcsList.length ? `<div style="text-align:center; padding:14px; font-size:12.8px; color:var(--text-muted);">Chưa có lượt Ban Cán Sự nào trong khung <strong>${CA.bcsRange === 'day' ? 'Hôm nay' : (CA.bcsRange === 'week' ? CA.selectedWeek : 'đang chọn')}</strong>.${!classLogs.some((l) => !!getLogRecorder(l)) ? '<div style="margin-top:5px; font-size:11.6px;">(Nếu bảng Thi đua Chi đoàn đã có cột Người ghi/Ban cán sự, hãy cập nhật Cầu nối Đoàn trường <strong>V8.3.3</strong> và bấm <strong>Đồng bộ Thi đua Đoàn</strong> ở trên để kéo đủ dữ liệu!)</div>' : ''}${CA.bcsRange !== 'year' && classLogs.some((l) => !!getLogRecorder(l)) ? `<div style="margin-top:8px;"><button type="button" class="btn btn-soft btn-sm" id="btn-ca-bcs-all">Xem tổng hợp Cả năm (từ Tuần 10 đến nay) ›</button></div>` : ''}</div>` : `
             <div style="display:flex; flex-direction:column; gap:8px;">
               ${bcsList.map((b) => {
                 const pct = Math.max(8, Math.round((b.total / bcsMax) * 100));
@@ -362,6 +376,12 @@
       g.addEventListener('click', () => { CA.selectedWeek = g.dataset.caPt; CA.activePointWeek = g.dataset.caPt; renderHomeroomDashboard(container); });
     });
 
+    const bSyncDoan = document.getElementById('btn-ca-sync-doan');
+    if (bSyncDoan) bSyncDoan.onclick = () => {
+      if (NP.Ecosystem?.state) NP.Ecosystem.state.adminSubTab = 'conduct';
+      NP.state.teacherTab = 'admin';
+      NP.renderTeacherShell?.();
+    };
     const bExt = document.getElementById('btn-ca-open-doan');
     if (bExt) bExt.onclick = () => window.open(doanUrl || DEFAULT_DOAN_PORTAL, '_blank', 'noopener,noreferrer');
 
@@ -467,7 +487,7 @@
   }
 
   NP.ConductAnalytics = {
-    version: 'V8.0', state: CA, getWeekDateRange, preloadStudentOfficerBadge, getStudentOfficer,
+    version: 'V8.3.3', state: CA, getWeekDateRange, preloadStudentOfficerBadge, getStudentOfficer,
     renderHomeroomDashboard, renderStudentConductPro, renderAdminConductPro,
     clearCache: () => { CA.studentOfficer = null; CA.lastHrData = null; CA.activePointWeek = ''; }
   };

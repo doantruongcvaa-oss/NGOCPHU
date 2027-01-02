@@ -1,6 +1,6 @@
 {
-  "version": "V8.3.2",
-  "build": 832,
+  "version": "V8.4",
+  "build": 840,
   "released_at": "2027-01-02",
-  "notes": "V8.3.2 Pro — Đồng bộ 100% Hệ thống Biểu tượng Vector SVG Chuyên nghiệp (Zero UI Emoji): Bổ sung 10 biểu tượng Vector SVG chuẩn đồng bộ vào NP.ICONS (sparkles, zap, mapPin, bookOpen, paperclip, heart, star, globe, compass, penTool) + chấm trạng thái ngữ nghĩa CSS (.v832-dot) thay thế toàn bộ 80+ emoji rời rạc trên 11 phân hệ giao diện Web (Bài tập AI, Dạy thay/Đơn phép, Soạn đề AI, Lớp Chủ nhiệm, Thi đua, Cuộc thi Đoàn, Lịch công tác, Hồ sơ 360°, Cài đặt trường dữ liệu, Đa trường SaaS), chỉ giữ emoji ở văn bản tin nhắn Zalo xuất ngoài"
+  "notes": "V8.4 Pro (Gộp trọn V8.3.3) — Tái cấu trúc Trang chủ 3 Tầng, Menu dọc 4 nhóm gọn gàng, Nút SVG Hướng dẫn trên Header, Cẩm nang PDF + Toàn bộ bản vá V8.3.3: (1) Đưa 6 chức năng cốt lõi hằng ngày (Quét OMR · Kiểm tra TT & Soạn đề AI · Giao Bài tập AI & Bút đỏ · TKB & Dạy thay/Đơn phép · Đảo đề CV 1239 · Lớp Chủ nhiệm & Thi đua) lên Trang chủ kèm dải truy cập nhanh & thanh Đồng bộ thu gọn 1 dòng; (2) Tinh gọn Menu dọc thành 4 nhóm rõ ràng với ngăn Tiện ích & Hệ thống thu gọn mặc định; (3) Thêm nút Vector SVG Hướng dẫn trên Header (GV & HS) bấm tự trượt xuống đầu Hướng dẫn + cập nhật đủ 8 thẻ hướng dẫn GV / 4 thẻ HS mới nhất + nút Vector SVG Tải Hướng dẫn PDF A4 gắn Logo NP; (4) Tích hợp đầy đủ V8.3.3: sửa cắt chữ 35+ ô select/input desktop, tăng đệm đáy 128px không đè Bottom Dock, đồng bộ Thi đua Chi đoàn toàn diện (BCS + Tuyên dương + Tập thể)"
 }
