@@ -1,6 +1,6 @@
 {
-  "version": "V8.6.3",
-  "build": 863,
-  "released_at": "2027-01-02",
-  "notes": "V8.6.3 Pro — Đẳng cấp Quốc tế: (1) Luôn điều hướng về Trang chủ khi đăng nhập hoặc mở lại App (bảo toàn phiên phòng kiểm tra & Camera OMR); (2) Sửa viền trên 2 màu đè nhau trên thẻ Giao Bài tập AI & TKB Trường thành 1 dải chuyển sắc chuẩn đồng bộ 6 thẻ; (3) Ưu tiên dữ liệu của chính Giáo viên đang đăng nhập (TKB cá nhân, dải Lịch dạy hôm nay trên Trang chủ, lớp dạy & lớp chủ nhiệm lên đầu); (4) Nút Cài đặt PWA Android/iOS/PC ngoài Đăng nhập & Topbar mọi trang; (5) Modal Chi tiết Chi đoàn gộp ô 25 lớp + Đồng bộ BXH/Kiểm toán 4 thẻ (Tuần 16 = 4/4 buổi)/Sao đỏ 4 thẻ/Không xét Tuần 17; (6) Hai tai mở Menu dọc Trái & Phải tự hiện 2.8s khi vuốt lên/xuống + Vá .has-left Đăng nhập + Sáng chữ N logo.svg + Sửa Cyber Dark Dạy thay + Đổi Giảng dạy & Đánh giá + Chuẩn cỡ chữ 13px/34px"
+  "version": "V40.3",
+  "build": "20270102-04",
+  "title": "V40.3 Youth Pulse Unified Pro",
+  "summary": "Đại tu toàn diện V40.3: Khôi phục 100% 12 Modal gốc & sửa mọi nút mất kết nối, cảnh báo & tự trừ buổi dư 5/4 theo lịch chung toàn trường, tự nhảy dữ liệu trên 40+ bộ lọc sổ xuống, vòng tròn SVG tải chính giữa màn hình, tắt 100% tự đồng bộ + màn hình nhắc đồng bộ toàn phần + khóa chống gửi phiếu đã xóa, chống trùng & phi lý 3 tầng (45 mã quy chế), trung tâm quét trùng đa kỳ Nhóm A/B, cảnh báo ghim lỗi 3 lớp trước & trong Camera, tái thiết kế Nhập nhanh (bỏ Mới tạo & sửa Phép -5đ), trích giờ chụp EXIF ảnh thư viện và Smart Scroll-Hide Bottom Dock."
 }

@@ -1,117 +1,98 @@
-// NGỌC PHÚ PHYSICS — v5.1 Pro: sw.js (Cache-First Siêu Tốc + Tự Báo Cập Nhật)
-const CACHE_NAME = 'np-physics-V863';
+const CACHE_NAME = 'thidua-cva-v403-pro-r1';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=5.1',
-  './v35-ui.css?v=8.6.3',
-  './logo.png?v=8.6.3',
-  './manifest.webmanifest?v=5.1',
-  './app-core.js?v=8.6.3',
-  './v35-ui.js?v=8.6.3',
-  './module-v86-overhaul.js?v=8.6.3',
-  './logo.svg?v=8.6.3',
-  './icon-512-maskable.png?v=8.6',
-  './icon-192-maskable.png?v=8.6',
-  './apple-touch-icon.png?v=8.6',
-  './module-pccm-ecosystem.js?v=8.0',
-  './module-timetable-conduct.js?v=7.7',
-  './module-exam-ops.js?v=8.3.2',
-  './module-conduct-analytics.js?v=8.6.3',
-  './module-homework-vnedu.js?v=8.0',
-  './module-adoption-analytics.js?v=7.4',
-  './module-spotlight-v75.js?v=8.3.2',
-  './module-calendar-timeline.js?v=8.3.2',
-  './module-timetable-sub.js?v=8.3.2',
-  './module-student-pillars.js?v=8.3.2',
-  './module-data-saas.js?v=8.3.2',
-  './module-universal-v80.js?v=8.3.2',
-  './module-homework-ai-v81.js?v=8.5',
-  './module-exams-ai-v83.js?v=8.5',
-  './logo-mau2.png?v=8.3',
-  './logo-mau3.png?v=8.3',
-  './roster-hybrid.js?v=5.1',
-  './docx-parser.js?v=5.1',
-  './module-exams.js?v=5.3',
-  './module-take-exam.js?v=6.7',
-  './module-monitor.js?v=5.4',
-  './omr-sheet-cv1239.js?v=5.1',
-  './module-shuffler.js?v=6.8',
-  './omr-engine.js?v=6.4',
-  './omr-cam-export.js?v=6.4',
-  './module-omr.js?v=6.8',
-  './module-gradebook.js?v=5.5',
-  './module-student-hub.js?v=7.3',
-  './module-drive-vault.js?v=5.5.1',
-  './essay-engine.js?v=6.4',
-  './module-essay.js?v=6.4',
-  './voice-assistant.js?v=5.1',
-  './v35-exam-patch.js?v=5.1',
-  './v35-export-work.js?v=5.1',
-  './v35-docx-exam.js?v=5.1',
-  './v35-docx-key.js?v=5.1',
-  './v35-excel-analytics.js?v=5.4'
+  './styles.css?v=4030',
+  './app-core.js?v=4030',
+  './app-hubs.js?v=4030',
+  './scanner_pro.js?v=4030',
+  './manifest.json?v=403',
+  './icon-192.png?v=403',
+  './logo.png?v=403'
+];
+const EXTERNAL_ASSETS = [
+  'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js',
+  'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js',
+  'https://cdn.jsdelivr.net/npm/barcode-detector@2/dist/es/ponyfill.min.js',
+  'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'
 ];
 
 self.addEventListener('install', (event) => {
-  self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      Promise.all(CORE_ASSETS.map((url) => cache.add(url).catch(() => null)))
-    )
+    caches.open(CACHE_NAME).then(async (cache) => {
+      for (const url of CORE_ASSETS) {
+        try { await cache.add(new Request(url, { cache: 'reload' })); } catch (e) {}
+      }
+      for (const url of EXTERNAL_ASSETS) {
+        try {
+          const res = await fetch(new Request(url, { mode: 'cors' }));
+          if (res && res.ok) await cache.put(url, res);
+        } catch (e) {}
+      }
+    })
   );
+  self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    )
   );
+  self.clients.claim();
 });
 
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('fetch', (event) => {
-  const req = event.request;
-  if (req.method !== 'GET') return;
-  const url = new URL(req.url);
-  if (url.hostname.includes('supabase.co') || url.hostname.includes('script.google.com')) return;
-  if (url.origin !== self.location.origin) return;
+  const reqUrl = event.request.url;
 
-  if (url.pathname.endsWith('/version.json') || url.pathname === '/version.json') {
-    event.respondWith(fetch(req, { cache: 'no-store' }));
+  if (
+    reqUrl.includes('script.google.com') ||
+    reqUrl.includes('script.googleusercontent.com') ||
+    reqUrl.includes('version.json')
+  ) {
     return;
   }
 
-  const isVersionedAsset = (url.search.includes('v=5.') || url.search.includes('v=6.')) || /\.(js|css|png|svg|webmanifest)$/i.test(url.pathname);
-  if (isVersionedAsset) {
+  // Ưu tiên tải bản mới nhất khi có mạng; mất mạng tự dùng bản đệm Offline
+  if (event.request.mode === 'navigate' || reqUrl.startsWith(self.location.origin)) {
     event.respondWith(
-      caches.match(req).then((cached) => {
-        if (cached) return cached;
-        return fetch(req).then((resp) => {
-          if (resp && resp.status === 200 && resp.type === 'basic') {
-            const clone = resp.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(req, clone)).catch(() => {});
+      fetch(new Request(event.request, { cache: 'no-store' }))
+        .then((netRes) => {
+          if (netRes && netRes.ok && event.request.method === 'GET') {
+            const copy = netRes.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(event.request, copy));
           }
-          return resp;
-        }).catch(() => caches.match(req, { ignoreSearch: true }));
-      })
+          return netRes;
+        })
+        .catch(() => caches.match(event.request).then((c) => c || caches.match('./index.html') || caches.match('./')))
     );
     return;
   }
 
-  event.respondWith(
-    fetch(req)
-      .then((resp) => {
-        if (resp && resp.status === 200 && resp.type === 'basic') {
-          const clone = resp.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(req, clone)).catch(() => {});
-        }
-        return resp;
+  if (
+    reqUrl.includes('cdn.jsdelivr.net') ||
+    reqUrl.includes('fastly.jsdelivr.net') ||
+    reqUrl.includes('fonts.googleapis.com') ||
+    reqUrl.includes('fonts.gstatic.com')
+  ) {
+    event.respondWith(
+      caches.match(event.request).then((cached) => {
+        if (cached) return cached;
+        return fetch(event.request).then((netRes) => {
+          if (netRes && netRes.ok && event.request.method === 'GET') {
+            const copy = netRes.clone();
+            caches.open(CACHE_NAME).then((c) => c.put(event.request, copy));
+          }
+          return netRes;
+        });
       })
-      .catch(() => caches.match(req, { ignoreSearch: true }).then((c) => c || caches.match('./index.html')))
-  );
+    );
+  }
 });
