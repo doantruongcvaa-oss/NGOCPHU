@@ -681,10 +681,10 @@
 
   function getRatingBadge(pctVal) {
     const p = Number(pctVal) || 0;
-    if (p >= 90) return `<span class="badge badge-success">🏆 Khen thưởng</span>`;
+    if (p >= 90) return `<span class="badge badge-success">${NP.icon('award', 'ico-xs')} Khen thưởng</span>`;
     if (p >= 70) return `<span class="badge badge-teal">✓ Tốt</span>`;
-    if (p >= 40) return `<span class="badge badge-warm">⚠ Cần đôn đốc</span>`;
-    return `<span class="badge badge-danger">🔴 Phê bình</span>`;
+    if (p >= 40) return `<span class="badge badge-warm">${NP.icon('alert', 'ico-xs')} Cần đôn đốc</span>`;
+    return `<span class="badge badge-danger"><span class="v832-dot is-red"></span> Phê bình</span>`;
   }
 
   async function renderTeacherContestsConsole(container) {
@@ -842,8 +842,8 @@
                 ${clsStats.map((c) => `<option value="${NP.esc(c.class_code)}" ${SP.tcClassFilter === c.class_code ? 'selected' : ''}>${NP.esc(c.class_code)}</option>`).join('')}
               </select>
               <select id="yc-f-st" class="form-control" style="width:auto; height:30px; font-size:12px;">
-                <option value="missing" ${SP.tcStatusFilter === 'missing' ? 'selected' : ''}>🔴 Chưa tham gia</option>
-                <option value="submitted" ${SP.tcStatusFilter === 'submitted' ? 'selected' : ''}>🟢 Đã hoàn thành</option>
+                <option value="missing" ${SP.tcStatusFilter === 'missing' ? 'selected' : ''}>Chưa tham gia</option>
+                <option value="submitted" ${SP.tcStatusFilter === 'submitted' ? 'selected' : ''}>Đã hoàn thành</option>
                 <option value="all" ${SP.tcStatusFilter === 'all' ? 'selected' : ''}>Tất cả HS</option>
               </select>
               <input id="yc-f-q" class="form-control" style="width:150px; height:30px; font-size:12px;" placeholder="Tìm tên HS..." value="${NP.esc(SP.tcSearch)}" />

@@ -337,7 +337,7 @@
     const busyStr = busy.map((x) => `T${x}`).join(', ');
 
     if (hasBefore && hasAfter) {
-      return { free: true, score: 100, kind: 'sandwiched_gap', busy, label: `⚡ Lấp tiết lủng (đang có ${busyStr})` };
+      return { free: true, score: 100, kind: 'sandwiched_gap', busy, label: `Lấp tiết lủng (đang có ${busyStr})` };
     }
     if (isAdj) {
       return { free: true, score: 70, kind: 'adjacent', busy, label: `✓ Liền kề tại trường (${busyStr})` };
@@ -724,7 +724,7 @@
       <div class="v67-sw-tabs" style="grid-template-columns:repeat(${isStu ? 2 : 4}, minmax(0,1fr)); margin-bottom:12px;">
         <button type="button" class="v67-sw-tab ${TS.hubTab === 'classes' ? 'active' : ''}" data-v77-tab="classes">TKB 25 Lớp</button>
         <button type="button" class="v67-sw-tab ${TS.hubTab === 'teachers' ? 'active' : ''}" data-v77-tab="teachers">TKB 54 Giáo viên</button>
-        ${!isStu ? `<button type="button" class="v67-sw-tab ${TS.hubTab === 'sub_engine' ? 'active' : ''}" data-v77-tab="sub_engine">⚡ Dạy thay &amp; Đơn phép</button>` : ''}
+        ${!isStu ? `<button type="button" class="v67-sw-tab ${TS.hubTab === 'sub_engine' ? 'active' : ''}" data-v77-tab="sub_engine">${NP.icon('zap', 'ico-xs')} Dạy thay &amp; Đơn phép</button>` : ''}
         ${!isStu ? `<button type="button" class="v67-sw-tab ${TS.hubTab === 'history' ? 'active' : ''}" data-v77-tab="history">Lịch sử (${activeOvCnt})</button>` : ''}
       </div>
 
@@ -838,7 +838,7 @@
           </div>
           <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
             ${buildWeekNavBarHtml(wk)}
-            ${!isStu && tName ? `<button type="button" class="btn btn-primary btn-sm" id="btn-v77-quick-sub">⚡ Dạy thay / Làm đơn phép</button>` : ''}
+            ${!isStu && tName ? `<button type="button" class="btn btn-primary btn-sm" id="btn-v77-quick-sub">${NP.icon('zap', 'ico-xs')} Dạy thay / Làm đơn phép</button>` : ''}
           </div>
         </div>
         <div class="card-body" style="padding:8px;">
@@ -945,7 +945,7 @@
     const aiBoxHtml = TS.aiBoxOpen ? `
       <div class="card v76-inline-form-card" style="margin-bottom:12px;">
         <div class="card-header" style="gap:8px; flex-wrap:wrap;">
-          <strong>✨ AI Đọc Đơn Xin Nghỉ / Tin Nhắn Nhờ Dạy Thay (Mọi định dạng: Ảnh · PDF · Word · Excel)</strong>
+          <strong class="v832-in">${NP.icon('sparkles', 'ico-xs')} AI Đọc Đơn Xin Nghỉ / Tin Nhắn Nhờ Dạy Thay (Mọi định dạng: Ảnh · PDF · Word · Excel)</strong>
           <button type="button" class="btn btn-outline btn-sm" id="btn-ai-lv-close">Đóng</button>
         </div>
         <div class="card-body">
@@ -959,7 +959,7 @@
               <label class="form-label" style="margin-bottom:3px;">Hoặc dán nhanh tin nhắn Zalo nhờ dạy thay:</label>
               <textarea id="v82-lv-txt" class="form-control" rows="2" placeholder="VD: Tôi Đặng Ngọc Phú xin nghỉ ngày 06/01 đi tập huấn. Tiết 2 lớp 12B1 nhờ cô Hoàng Thị Hòa dạy thay, trả tiết 5 sáng 07/01."></textarea>
             </div>
-            <button type="button" class="btn btn-primary btn-sm" id="btn-v82-lv-parse" style="height:38px;">✨ AI Đọc &amp; Tự điền</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-v82-lv-parse" style="height:38px;">${NP.icon('sparkles', 'ico-xs')} AI Đọc &amp; Tự điền</button>
           </div>
           <div id="v82-lv-st" style="margin-top:8px;"></div>
           ${aiPreview ? `
@@ -983,7 +983,7 @@
     const leaveFormHtml = TS.leaveFormOpen ? `
       <div class="card v76-inline-form-card" style="margin-bottom:12px;">
         <div class="card-header" style="gap:8px; flex-wrap:wrap;">
-          <strong>📄 Xuất Đơn Xin Nghỉ Phép &amp; Bảng Dạy Thay (Chuẩn Nghị định 30/2020/NĐ-CP)</strong>
+          <strong class="v832-in">${NP.icon('fileText', 'ico-xs')} Xuất Đơn Xin Nghỉ Phép &amp; Bảng Dạy Thay (Chuẩn Nghị định 30/2020/NĐ-CP)</strong>
           <button type="button" class="btn btn-outline btn-sm" id="btn-lf-close">Thu gọn</button>
         </div>
         <div class="card-body">
@@ -1016,8 +1016,8 @@
     body.innerHTML = `
       <!-- Thanh công cụ nhanh: AI Đọc Đơn & Xuất Đơn Xin Nghỉ Phép -->
       <div style="display:flex; gap:7px; flex-wrap:wrap; margin-bottom:10px;">
-        <button type="button" class="btn ${TS.aiBoxOpen ? 'btn-primary' : 'btn-soft'} btn-sm" id="btn-v82-tog-ai">✨ AI Đọc Đơn Nghỉ Phép (Ảnh/PDF/Word/Excel)</button>
-        <button type="button" class="btn ${TS.leaveFormOpen ? 'btn-primary' : 'btn-outline'} btn-sm" id="btn-v82-tog-lf">📄 Xuất Đơn Xin Nghỉ Phép (NĐ 30/2020 · PDF/Word/Excel)</button>
+        <button type="button" class="btn ${TS.aiBoxOpen ? 'btn-primary' : 'btn-soft'} btn-sm" id="btn-v82-tog-ai">${NP.icon('sparkles', 'ico-xs')} AI Đọc Đơn Nghỉ Phép (Ảnh/PDF/Word/Excel)</button>
+        <button type="button" class="btn ${TS.leaveFormOpen ? 'btn-primary' : 'btn-outline'} btn-sm" id="btn-v82-tog-lf">${NP.icon('fileText', 'ico-xs')} Xuất Đơn Xin Nghỉ Phép (NĐ 30/2020 · PDF/Word/Excel)</button>
       </div>
 
       ${aiBoxHtml}
@@ -1026,7 +1026,7 @@
       <!-- Khung cấu hình người nghỉ & chọn ngày linh hoạt -->
       <div class="card" style="margin-bottom:12px; border:1.5px solid var(--primary);">
         <div class="card-header" style="gap:8px; flex-wrap:wrap;">
-          <strong>⚡ Điều phối Dạy thay / Đổi tiết Thông minh — Thuật toán 4 Tầng Lấp Tiết Lủng Đôi</strong>
+          <strong class="v832-in">${NP.icon('zap', 'ico-xs')} Điều phối Dạy thay / Đổi tiết Thông minh — Thuật toán 4 Tầng Lấp Tiết Lủng Đôi</strong>
           <div class="v67-layout-toggle">
             <button type="button" class="v67-lt-btn ${TS.leaveMode === 'range' ? 'active' : ''}" data-lmode="range">Từ ngày → Đến ngày</button>
             <button type="button" class="v67-lt-btn ${TS.leaveMode === 'dates' ? 'active' : ''}" data-lmode="dates">Chọn nhiều ngày lẻ</button>
@@ -1106,7 +1106,7 @@
 
                         ${item.returnSlots.length ? `
                           <div class="v77-ret-bar">
-                            <span style="font-size:11.2px; font-weight:800; color:#059669;">⚡ Gợi ý ĐỔI TIẾT + DẠY TRẢ tối ưu tiết lủng của cả 2 GV (1 chạm):</span>
+                            <span style="font-size:11.2px; font-weight:800; color:#059669;">${NP.icon('zap', 'ico-xs')} Gợi ý ĐỔI TIẾT + DẠY TRẢ tối ưu tiết lủng của cả 2 GV (1 chạm):</span>
                             <div style="display:flex; gap:5px; flex-wrap:wrap; margin-top:4px;">
                               ${item.returnSlots.map((rs) => {
                                 const isDoubleGap = rs.fitA.kind === 'sandwiched_gap' || rs.fitA.kind === 'adjacent';
@@ -1114,7 +1114,7 @@
                                   data-commit-pair="1" data-ls-key="${NP.esc(ls.key)}" data-new-gv="${NP.esc(t.name)}" data-new-sub="${NP.esc(item.classSubj)}"
                                   data-ret-date="${rs.date}" data-ret-ses="${rs.session_part}" data-ret-per="${rs.period_no}" data-ret-bsub="${NP.esc(rs.b_subject)}"
                                   title="${NP.esc(rs.fitA.label)}">
-                                  ${rs.fitA.kind === 'sandwiched_gap' ? '⚡ Khớp lủng đôi · ' : (rs.fitA.kind === 'adjacent' ? '✓ Liền kề · ' : '')}Trả ${fmtShortVn(rs.date)} (${rs.session_part} T${rs.period_no})
+                                  ${rs.fitA.kind === 'sandwiched_gap' ? `${NP.icon('zap', 'ico-xs')} Khớp lủng đôi · ` : (rs.fitA.kind === 'adjacent' ? '✓ Liền kề · ' : '')}Trả ${fmtShortVn(rs.date)} (${rs.session_part} T${rs.period_no})
                                 </button>`;
                               }).join('')}
                             </div>
@@ -1136,20 +1136,20 @@
                   suggHtml = `
                     <div class="v77-sugg-box">
                       ${res.tier1SameClassAtSchool.length ? `
-                        <div class="v77-tier-hdr">🌟 TẦNG 1 — CÙNG LỚP ${NP.esc(ls.class_code)} &amp; ĐANG LỦNG TIẾT / CÓ MẶT TẠI TRƯỜNG BUỔI NÀY (${res.tier1SameClassAtSchool.length} GV — Tối ưu nhất!)</div>
+                        <div class="v77-tier-hdr">${NP.icon('star', 'ico-xs')} TẦNG 1 — CÙNG LỚP ${NP.esc(ls.class_code)} &amp; ĐANG LỦNG TIẾT / CÓ MẶT TẠI TRƯỜNG BUỔI NÀY (${res.tier1SameClassAtSchool.length} GV — Tối ưu nhất!)</div>
                         ${res.tier1SameClassAtSchool.map((it) => renderCand(it, 'Cùng lớp ' + ls.class_code, 'badge-success')).join('')}
                       ` : ''}
                       ${res.tier2SameClassFree.length ? `
-                        <div class="v77-tier-hdr" style="margin-top:6px;">⭐ TẦNG 2 — CÙNG LỚP ${NP.esc(ls.class_code)} (Trống nguyên buổi · ${res.tier2SameClassFree.length} GV)</div>
+                        <div class="v77-tier-hdr" style="margin-top:6px;">${NP.icon('award', 'ico-xs')} TẦNG 2 — CÙNG LỚP ${NP.esc(ls.class_code)} (Trống nguyên buổi · ${res.tier2SameClassFree.length} GV)</div>
                         ${res.tier2SameClassFree.map((it) => renderCand(it, 'Cùng lớp ' + ls.class_code, 'badge-teal')).join('')}
                       ` : ''}
                       ${res.tier3SameSubj.length ? `
-                        <div class="v77-tier-hdr" style="margin-top:6px;">📘 TẦNG 3 — CÙNG MÔN ${NP.esc(ls.subject_name.toUpperCase())} ĐANG TRỐNG TIẾT (${res.tier3SameSubj.length} GV — Ưu tiên GV có tiết lủng)</div>
+                        <div class="v77-tier-hdr" style="margin-top:6px;">${NP.icon('bookOpen', 'ico-xs')} TẦNG 3 — CÙNG MÔN ${NP.esc(ls.subject_name.toUpperCase())} ĐANG TRỐNG TIẾT (${res.tier3SameSubj.length} GV — Ưu tiên GV có tiết lủng)</div>
                         ${res.tier3SameSubj.map((it) => renderCand(it, 'Cùng tổ CM', 'badge-teal')).join('')}
                       ` : ''}
                       ${res.tier4OtherFree.length ? `
                         <details style="margin-top:6px;" ${(!res.tier1SameClassAtSchool.length && !res.tier2SameClassFree.length && !res.tier3SameSubj.length) ? 'open' : ''}>
-                          <summary style="cursor:pointer; font-size:12px; font-weight:800; color:var(--text-sub);">👤 TẦNG 4 — ${res.tier4OtherFree.length} Giáo viên khác đang trống tiết (đã xếp GV lủng tiết tại trường lên đầu!)</summary>
+                          <summary style="cursor:pointer; font-size:12px; font-weight:800; color:var(--text-sub);">${NP.icon('user', 'ico-xs')} TẦNG 4 — ${res.tier4OtherFree.length} Giáo viên khác đang trống tiết (đã xếp GV lủng tiết tại trường lên đầu!)</summary>
                           <div style="display:flex; flex-direction:column; gap:6px; margin-top:6px;">
                             ${res.tier4OtherFree.slice(0, 20).map((it) => renderCand(it, 'Coi lớp / Thay', 'badge-gray')).join('')}
                           </div>
@@ -1172,7 +1172,7 @@
                       <div style="display:flex; gap:6px;">
                         ${ov ? `<button type="button" class="btn btn-outline btn-sm" data-cancel-ov="${ov.id}" style="color:#DC2626; border-color:#FCA5A5;">Hủy cặp</button>` : ''}
                         <button type="button" class="btn ${isExp ? 'btn-soft' : 'btn-primary'} btn-sm" data-exp-ls="${NP.esc(ls.key)}">
-                          ${isExp ? 'Thu gọn ▲' : '⚡ Tìm GV Lấp tiết lủng'}
+                          ${isExp ? 'Thu gọn ▲' : `${NP.icon('zap', 'ico-xs')} Tìm GV Lấp tiết lủng`}
                         </button>
                       </div>
                     </div>

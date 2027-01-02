@@ -166,7 +166,7 @@
           <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
             <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
               ${C_SVG.trophy} <strong style="font-size:14.2px;">${NP.esc(activePt.weekLabel)}</strong>
-              ${activePt.dateShort ? `<span class="badge badge-gray" style="font-size:11px;">📅 ${NP.esc(activePt.dateShort)}</span>` : ''}
+              ${activePt.dateShort ? `<span class="badge badge-gray" style="font-size:11px;">${NP.icon('calendar', 'ico-xs')} ${NP.esc(activePt.dateShort)}</span>` : ''}
               <span class="badge badge-teal" style="font-size:12px; font-weight:900;">Hạng ${activePt.rank}/${activePt.totalCls}</span>
               <span class="badge badge-warm" style="font-size:12px; font-weight:900;">Điểm: ${fmtVn(activePt.score)}</span>
             </div>
@@ -269,7 +269,7 @@
       <div class="page-header" style="margin-bottom:10px;">
         <div>
           <h1 class="page-title">Lớp Chủ nhiệm ${NP.esc(cls)} · Thi đua &amp; Ban Cán Sự</h1>
-          <p class="page-sub">GVCN: <strong>${NP.esc(toTitle(mySt.homeroom_teacher || ''))}</strong>${mySt.hk1_rating ? ` · Xếp loại: <strong>${NP.esc(mySt.hk1_rating)}</strong>` : ''}${selRange?.full ? ` · 📅 ${CA.selectedWeek}: <strong>${selRange.full}</strong>` : ''}</p>
+          <p class="page-sub">GVCN: <strong>${NP.esc(toTitle(mySt.homeroom_teacher || ''))}</strong>${mySt.hk1_rating ? ` · Xếp loại: <strong>${NP.esc(mySt.hk1_rating)}</strong>` : ''}${selRange?.full ? ` · ${NP.icon('calendar', 'ico-xs')} ${CA.selectedWeek}: <strong>${selRange.full}</strong>` : ''}</p>
         </div>
         <div class="toolbar-right" style="gap:6px; flex-wrap:wrap;">
           ${allowed.length > 1 ? `<select id="ca-cls-sel" class="form-control" style="width:auto; min-width:105px; height:33px; font-size:13px; font-weight:800;">${allowed.map((c) => `<option value="${NP.esc(c)}" ${c === cls ? 'selected' : ''}>Lớp ${NP.esc(c)}</option>`).join('')}</select>` : ''}
@@ -313,7 +313,7 @@
               ${bcsList.map((b) => {
                 const pct = Math.max(8, Math.round((b.total / bcsMax) * 100));
                 return `<div style="padding:8px 10px; border-radius:10px; background:var(--bg-main); border:1px solid var(--border);">
-                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;"><strong style="font-size:13.2px;">★ ${NP.esc(b.name)}</strong><span style="font-size:12px; font-weight:800; color:var(--primary-hover);">${b.total} lượt <span style="color:#059669;">(+${b.plus})</span> <span style="color:#DC2626;">(-${b.minus})</span></span></div>
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;"><strong style="font-size:13.2px;">${NP.icon('star', 'ico-xs')} ${NP.esc(b.name)}</strong><span style="font-size:12px; font-weight:800; color:var(--primary-hover);">${b.total} lượt <span style="color:#059669;">(+${b.plus})</span> <span style="color:#DC2626;">(-${b.minus})</span></span></div>
                   <div style="height:9px; border-radius:999px; background:#E2E8F0; overflow:hidden;"><div style="width:${pct}%; height:100%; background:linear-gradient(90deg,#07A4B5,#10B981); border-radius:999px;"></div></div>
                 </div>`;
               }).join('')}
@@ -326,8 +326,8 @@
           <strong>Chi tiết Cộng / Trừ Học sinh lớp ${NP.esc(cls)} — ${CA.selectedWeek === 'ALL' ? 'Cả năm' : CA.selectedWeek} (${stuRows.length} em)</strong>
           <div style="display:flex; gap:5px; flex-wrap:wrap;">
             <button type="button" class="v75-spot-chip ${CA.stuFilter === 'all' ? 'v76-chip-on' : ''}" data-ca-sf="all">Tất cả (${logsForSelectedWeek.length})</button>
-            <button type="button" class="v75-spot-chip ${CA.stuFilter === 'praise' ? 'v76-chip-on' : ''}" data-ca-sf="praise">🏆 Tuyên dương (${praiseCount})</button>
-            <button type="button" class="v75-spot-chip ${CA.stuFilter === 'remind' ? 'v76-chip-on' : ''}" data-ca-sf="remind">⚠ Cần nhắc nhở (${remindCount})</button>
+            <button type="button" class="v75-spot-chip ${CA.stuFilter === 'praise' ? 'v76-chip-on' : ''}" data-ca-sf="praise">${NP.icon('award', 'ico-xs')} Tuyên dương (${praiseCount})</button>
+            <button type="button" class="v75-spot-chip ${CA.stuFilter === 'remind' ? 'v76-chip-on' : ''}" data-ca-sf="remind">${NP.icon('alert', 'ico-xs')} Cần nhắc nhở (${remindCount})</button>
           </div>
         </div>
         <div class="card-body" style="padding:8px;">
@@ -357,7 +357,7 @@
         if (!pt || !pop) return;
         const dIco = pt.deltaRank > 0 ? C_SVG.up : (pt.deltaRank < 0 ? C_SVG.down : C_SVG.flat);
         const dTxt = pt.deltaRank > 0 ? `<span style="color:#059669;">Tăng +${pt.deltaRank} hạng so với tuần trước</span>` : (pt.deltaRank < 0 ? `<span style="color:#DC2626;">Giảm ${Math.abs(pt.deltaRank)} hạng so với tuần trước</span>` : `<span style="color:#D97706;">Giữ vững Hạng ${pt.rank}</span>`);
-        pop.innerHTML = `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;"><div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">${C_SVG.trophy} <strong style="font-size:14.2px;">${NP.esc(pt.weekLabel)}</strong>${pt.dateShort ? `<span class="badge badge-gray" style="font-size:11px;">📅 ${NP.esc(pt.dateShort)}</span>` : ''}<span class="badge badge-teal" style="font-size:12px; font-weight:900;">Hạng ${pt.rank}/${pt.totalCls}</span><span class="badge badge-warm" style="font-size:12px; font-weight:900;">Điểm: ${fmtVn(pt.score)}</span></div><div style="display:inline-flex; align-items:center; gap:5px; font-size:12.2px; font-weight:800;">${dIco} ${dTxt}</div></div><div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:6px; font-size:12.2px; font-weight:700;"><span style="color:#059669;">▲ Tổng cộng: <strong>+${fmtVn(pt.plusPts)}đ</strong> (${pt.plusCnt} lượt)</span><span style="color:#DC2626;">▼ Tổng trừ: <strong>-${fmtVn(pt.minusPts)}đ</strong> (${pt.minusCnt} lượt)</span><span style="color:var(--text-muted);">Chạm để lọc chi tiết ${NP.esc(pt.weekLabel)}</span></div>`;
+        pop.innerHTML = `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;"><div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">${C_SVG.trophy} <strong style="font-size:14.2px;">${NP.esc(pt.weekLabel)}</strong>${pt.dateShort ? `<span class="badge badge-gray" style="font-size:11px;">${NP.icon('calendar', 'ico-xs')} ${NP.esc(pt.dateShort)}</span>` : ''}<span class="badge badge-teal" style="font-size:12px; font-weight:900;">Hạng ${pt.rank}/${pt.totalCls}</span><span class="badge badge-warm" style="font-size:12px; font-weight:900;">Điểm: ${fmtVn(pt.score)}</span></div><div style="display:inline-flex; align-items:center; gap:5px; font-size:12.2px; font-weight:800;">${dIco} ${dTxt}</div></div><div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:6px; font-size:12.2px; font-weight:700;"><span style="color:#059669;">▲ Tổng cộng: <strong>+${fmtVn(pt.plusPts)}đ</strong> (${pt.plusCnt} lượt)</span><span style="color:#DC2626;">▼ Tổng trừ: <strong>-${fmtVn(pt.minusPts)}đ</strong> (${pt.minusCnt} lượt)</span><span style="color:var(--text-muted);">Chạm để lọc chi tiết ${NP.esc(pt.weekLabel)}</span></div>`;
       });
       g.addEventListener('click', () => { CA.selectedWeek = g.dataset.caPt; CA.activePointWeek = g.dataset.caPt; renderHomeroomDashboard(container); });
     });
@@ -430,7 +430,7 @@
       <div class="page-header" style="margin-bottom:10px;">
         <div>
           <h1 class="page-title">Thi đua Chi đoàn ${NP.esc(cls)} &amp; Rèn luyện Cá nhân</h1>
-          <p class="page-sub">GVCN: <strong>${NP.esc(toTitle(mySt.homeroom_teacher || ''))}</strong>${data.role_title ? ` · <span class="badge badge-warm">★ ${NP.esc(data.role_title)} (${offLogs.length} lượt đã nhập)</span>` : ''}</p>
+          <p class="page-sub">GVCN: <strong>${NP.esc(toTitle(mySt.homeroom_teacher || ''))}</strong>${data.role_title ? ` · <span class="badge badge-warm">${NP.icon('star', 'ico-xs')} ${NP.esc(data.role_title)} (${offLogs.length} lượt đã nhập)</span>` : ''}</p>
         </div>
         <button type="button" class="btn btn-primary btn-sm" id="btn-sc-appeal">${NP.icon('bell', 'ico-sm')} Gửi Khiếu nại</button>
       </div>
@@ -444,7 +444,7 @@
         <div class="card-body" style="padding:10px 12px;">${buildInteractiveRankChartHtml(series, 'ALL')}</div>
       </div>
       <div class="card">
-        <div class="card-header"><strong>Nhật ký Cộng / Trừ Rèn luyện của riêng em (${myLogs.length} lượt)</strong><span class="badge badge-gray">🔒 Riêng tư</span></div>
+        <div class="card-header"><strong>Nhật ký Cộng / Trừ Rèn luyện của riêng em (${myLogs.length} lượt)</strong><span class="badge badge-gray">${NP.icon('lock', 'ico-xs')} Riêng tư</span></div>
         <div class="card-body" style="padding:8px;">
           ${!myLogs.length ? `<div class="empty-state" style="padding:20px;"><p style="font-size:13px; color:var(--text-muted);">Em chưa có lượt cộng hoặc trừ điểm nề nếp nào. Tiếp tục phát huy nhé!</p></div>` : `
             <div class="table-wrap"><table class="data-table"><thead><tr><th>Tuần / Ngày</th><th>Nội dung ghi nhận</th><th style="text-align:center;">Điểm</th></tr></thead><tbody>

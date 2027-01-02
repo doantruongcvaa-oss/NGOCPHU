@@ -1,6 +1,6 @@
 {
-  "version": "V8.3.1",
-  "build": 831,
+  "version": "V8.3.2",
+  "build": 832,
   "released_at": "2027-01-02",
-  "notes": "V8.3.1 Pro — Vá triệt để Thanh Menu dọc & Nâng cấp Icon Vector SVG Không gian làm việc: (1) Sửa lỗi Thanh Menu dọc bị thẻ nội dung đè lên trên màn hình 861–960px/di động (thống nhất breakpoint 860px & nâng z-index Drawer lên 290 cao hơn Bottom Dock và toàn bộ thẻ); (2) Đồng bộ màu nền & màu chữ Sidebar theo đúng cả 6 chủ đề (hết lỗi nền trắng chữ mờ trên chủ đề tối Cyber Arena); (3) Thay toàn bộ emoji cũ của bộ chuyển Không gian làm việc (Dạy học · Đoàn · Quản trị) bằng bộ Icon Vector SVG nét mảnh chuyên nghiệp xếp dọc gọn gàng, tuyệt đối không bị cắt chữ"
+  "notes": "V8.3.2 Pro — Đồng bộ 100% Hệ thống Biểu tượng Vector SVG Chuyên nghiệp (Zero UI Emoji): Bổ sung 10 biểu tượng Vector SVG chuẩn đồng bộ vào NP.ICONS (sparkles, zap, mapPin, bookOpen, paperclip, heart, star, globe, compass, penTool) + chấm trạng thái ngữ nghĩa CSS (.v832-dot) thay thế toàn bộ 80+ emoji rời rạc trên 11 phân hệ giao diện Web (Bài tập AI, Dạy thay/Đơn phép, Soạn đề AI, Lớp Chủ nhiệm, Thi đua, Cuộc thi Đoàn, Lịch công tác, Hồ sơ 360°, Cài đặt trường dữ liệu, Đa trường SaaS), chỉ giữ emoji ở văn bản tin nhắn Zalo xuất ngoài"
 }

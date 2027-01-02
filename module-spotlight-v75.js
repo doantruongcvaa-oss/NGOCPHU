@@ -219,7 +219,7 @@
             const val = existingExtra && existingExtra[d.field_key] != null ? String(existingExtra[d.field_key]) : '';
             const inpType = d.field_type === 'number' ? 'number' : 'text';
             return `<div class="form-group" style="margin-bottom:6px;">
-              <label class="form-label">${NP.esc(d.field_label)}${d.is_sensitive ? ' 🔒' : ''}</label>
+              <label class="form-label">${NP.esc(d.field_label)}${d.is_sensitive ? ' ' + NP.icon('lock', 'ico-xs') : ''}</label>
               <input class="form-control v75-dyn-inp" data-fkey="${NP.esc(d.field_key)}" type="${inpType}" value="${NP.esc(val)}" placeholder="${d.field_type === 'date' ? 'DD/MM/YYYY' : 'Nhập ' + NP.esc(d.field_label)}" />
             </div>`;
           }).join('')}
@@ -329,13 +329,13 @@
             <div class="form-group" style="margin:0;"><label class="form-label">Kiểu dữ liệu</label><select id="cf-type" class="form-control"><option value="text">Chữ / Mã số</option><option value="date">Ngày tháng</option><option value="number">Số</option></select></div>
           </div>
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
-            <label style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; cursor:pointer;"><input type="checkbox" id="cf-sens" checked /> 🔒 Bảo mật (chỉ Admin &amp; chủ tài khoản xem)</label>
+            <label style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; cursor:pointer;"><input type="checkbox" id="cf-sens" checked /> ${NP.icon('lock', 'ico-xs')} Bảo mật (chỉ Admin &amp; chủ tài khoản xem)</label>
             <button type="button" class="btn btn-primary btn-sm" id="btn-cf-add">${NP.icon('plus', 'ico-sm')} Thêm trường mới</button>
           </div>
           <div class="table-wrap"><table class="data-table">
             <thead><tr><th>Đối tượng</th><th>Tên trường</th><th>Mã khóa</th><th>Kiểu</th><th style="text-align:right;">Xóa</th></tr></thead>
             <tbody>
-              ${defs.map((d) => `<tr><td><span class="badge ${d.entity_type === 'teacher' ? 'badge-warm' : 'badge-teal'}">${d.entity_type === 'teacher' ? 'Giáo viên' : 'Học sinh'}</span></td><td><strong>${NP.esc(d.field_label)}</strong>${d.is_sensitive ? ' 🔒' : ''}</td><td class="code-mono" style="font-size:11.5px;">${NP.esc(d.field_key)}</td><td>${NP.esc(d.field_type)}</td><td style="text-align:right;"><button type="button" class="btn-icon danger" data-del-cf="${d.id}">${NP.icon('trash', 'ico-sm')}</button></td></tr>`).join('')}
+              ${defs.map((d) => `<tr><td><span class="badge ${d.entity_type === 'teacher' ? 'badge-warm' : 'badge-teal'}">${d.entity_type === 'teacher' ? 'Giáo viên' : 'Học sinh'}</span></td><td><strong>${NP.esc(d.field_label)}</strong>${d.is_sensitive ? ' ' + NP.icon('lock', 'ico-xs') : ''}</td><td class="code-mono" style="font-size:11.5px;">${NP.esc(d.field_key)}</td><td>${NP.esc(d.field_type)}</td><td style="text-align:right;"><button type="button" class="btn-icon danger" data-del-cf="${d.id}">${NP.icon('trash', 'ico-sm')}</button></td></tr>`).join('')}
             </tbody>
           </table></div>
         </div>

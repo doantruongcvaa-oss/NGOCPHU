@@ -1390,7 +1390,7 @@
           <div class="v71-id-ava">${NP.initials(u.full_name || 'HS')}</div>
           <div style="flex:1; min-width:0;">
             <div style="font-size:11px; font-weight:800; letter-spacing:0.06em; opacity:0.86;">THẺ THÔNG TIN HỌC SINH · THPT CHU VĂN AN A</div>
-            <div style="font-size:18px; font-weight:900; line-height:1.25; margin-top:2px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;"><span>${NP.esc(u.full_name || '')}</span>${NP.ConductAnalytics?.getStudentOfficer?.()?.role_title ? `<span class="badge badge-warm v72-officer-pill" style="font-size:10.5px;">★ ${NP.esc(NP.ConductAnalytics.getStudentOfficer().role_title)}</span>` : ''}</div>
+            <div style="font-size:18px; font-weight:900; line-height:1.25; margin-top:2px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;"><span>${NP.esc(u.full_name || '')}</span>${NP.ConductAnalytics?.getStudentOfficer?.()?.role_title ? `<span class="badge badge-warm v72-officer-pill" style="font-size:10.5px;">${NP.icon('star', 'ico-xs')} ${NP.esc(NP.ConductAnalytics.getStudentOfficer().role_title)}</span>` : ''}</div>
             <div style="font-size:12.5px; opacity:0.92; margin-top:3px;">Lớp <strong>${NP.esc(cls)}</strong>${u.order_index ? ` · STT <strong>${u.order_index}</strong>` : ''}${gvcn ? ` · GVCN: <strong>${NP.esc(gvcn)}</strong>` : ''}</div>
           </div>
         </div>
@@ -1410,7 +1410,7 @@
             </div>
           </div>
         </div>
-        ${myRoom ? `<div class="v71-id-room">📍 Phòng kiểm tra của em: <strong>Phòng ${NP.esc(myRoom.room_code)} (Khối ${grade} · Ca ${NP.esc(myRoom.session_part)})</strong></div>` : ''}
+        ${myRoom ? `<div class="v71-id-room">${NP.icon('mapPin', 'ico-xs')} Phòng kiểm tra của em: <strong>Phòng ${NP.esc(myRoom.room_code)} (Khối ${grade} · Ca ${NP.esc(myRoom.session_part)})</strong></div>` : ''}
         <div style="margin-top:9px; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding-top:8px; border-top:1px dashed rgba(255,255,255,0.28);">
           <span style="font-size:11.8px; opacity:0.94;">Môn thi TN tự chọn: <strong>${Array.isArray(u.extra_fields?.grad_subjects) && u.extra_fields.grad_subjects.length ? NP.esc(u.extra_fields.grad_subjects.join(', ')) : 'Chưa cập nhật'}</strong></span>
           <button type="button" class="btn btn-sm" id="btn-v80-stu-self-edit" style="background:rgba(255,255,255,0.22); color:#FFF; border:1px solid rgba(255,255,255,0.45); font-size:11.5px; padding:4px 10px;">${NP.icon('edit', 'ico-sm')} Cập nhật thông tin / Môn thi TN</button>

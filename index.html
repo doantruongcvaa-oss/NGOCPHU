@@ -39,7 +39,7 @@
   <script defer src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 
   <link rel="stylesheet" href="styles.css?v=5.1" />
-  <link rel="stylesheet" href="v35-ui.css?v=8.3.1" />
+  <link rel="stylesheet" href="v35-ui.css?v=8.3.2" />
 </head>
 <body>
   <div id="app" class="app-root">
@@ -106,7 +106,7 @@
 
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('./sw.js?v=8.3.1', { scope: './' }).catch(function () {});
+          navigator.serviceWorker.register('./sw.js?v=8.3.2', { scope: './' }).catch(function () {});
         });
       }
 
@@ -153,7 +153,7 @@
       APP_NAME: 'NGỌC PHÚ PHYSICS',
       APP_BRAND_EN: 'NGỌC PHÚ PHYSICS',
       APP_SYSTEM_TITLE: 'Hệ thống khảo thí trực tuyến',
-      APP_VERSION: 'V8.3.1',
+      APP_VERSION: 'V8.3.2',
       APP_TAGLINE: 'Kiểm tra trực tuyến • Đảo đề • Chấm phiếu Camera',
       SCHOOL_NAME: 'TRƯỜNG THPT CHU VĂN AN A',
       DEPARTMENT_NAME: 'SỞ GD&ĐT ĐỒNG NAI',
@@ -163,7 +163,7 @@
         phone: '0979545416',
         phoneDisplay: '0979 545 416',
         year: '2026',
-        version: 'V8.3.1 Pro'
+        version: 'V8.3.2 Pro'
       },
       SUPABASE_URL: 'https://vjvrjcvqbgjpotonxmme.supabase.co',
       SUPABASE_KEY: 'sb_publishable_jkvq7p5aNlCCnulZcTVUag_n5XepalB',
@@ -739,7 +739,17 @@
       arrowLeft: `<svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>`,
       home: `<svg viewBox="0 0 24 24"><path d="m3 9.5 9-7 9 7V20a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9.5Z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>`,
       save: `<svg viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>`,
-      settings: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`
+      settings: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`,
+      sparkles: `<svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 3l.8 2.2L22 6l-2.2.8L19 9l-.8-2.2L16 6l2.2-.8L19 3z"/><path d="M5 16l.7 1.8L7.5 18.5l-1.8.7L5 21l-.7-1.8-1.8-.7 1.8-.7L5 16z"/></svg>`,
+      zap: `<svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
+      mapPin: `<svg viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>`,
+      bookOpen: `<svg viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
+      paperclip: `<svg viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>`,
+      heart: `<svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`,
+      star: `<svg viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+      globe: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`,
+      compass: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>`,
+      penTool: `<svg viewBox="0 0 24 24"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>`,
     };
 
     window.NP.icon = function (name, cls = '') {
@@ -864,22 +874,22 @@
   </script>
 
   <!-- ĐỒNG BỘ MÔ-ĐUN v5.1 Pro (NẠP NHANH DEFER + CACHE-FIRST OFFLINE 100%) -->
-  <script defer src="app-core.js?v=8.3.1" onerror="window.__NP_ERRORS__.push('Không tải được app-core.js.')"></script>
-  <script defer src="v35-ui.js?v=8.3.1"></script>
+  <script defer src="app-core.js?v=8.3.2" onerror="window.__NP_ERRORS__.push('Không tải được app-core.js.')"></script>
+  <script defer src="v35-ui.js?v=8.3.2"></script>
   <script defer src="module-pccm-ecosystem.js?v=8.0" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-timetable-conduct.js?v=7.7" onerror="this.dataset.pending='1'"></script>
-  <script defer src="module-exam-ops.js?v=8.0" onerror="this.dataset.pending='1'"></script>
-  <script defer src="module-conduct-analytics.js?v=8.0" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-exam-ops.js?v=8.3.2" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-conduct-analytics.js?v=8.3.2" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-homework-vnedu.js?v=8.0" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-adoption-analytics.js?v=7.4" onerror="this.dataset.pending='1'"></script>
-  <script defer src="module-spotlight-v75.js?v=8.0" onerror="this.dataset.pending='1'"></script>
-  <script defer src="module-calendar-timeline.js?v=7.8" onerror="this.dataset.pending='1'"></script>
-  <script defer src="module-timetable-sub.js?v=8.2" onerror="this.dataset.pending='1'"></script>
-  <script defer src="module-student-pillars.js?v=8.0" onerror="this.dataset.pending='1'"></script>
-  <script defer src="module-data-saas.js?v=7.9" onerror="this.dataset.pending='1'"></script>
-  <script defer src="module-universal-v80.js?v=8.0" onerror="this.dataset.pending='1'"></script>
-  <script defer src="module-homework-ai-v81.js?v=8.1" onerror="this.dataset.pending='1'"></script>
-  <script defer src="module-exams-ai-v83.js?v=8.3" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-spotlight-v75.js?v=8.3.2" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-calendar-timeline.js?v=8.3.2" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-timetable-sub.js?v=8.3.2" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-student-pillars.js?v=8.3.2" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-data-saas.js?v=8.3.2" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-universal-v80.js?v=8.3.2" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-homework-ai-v81.js?v=8.3.2" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-exams-ai-v83.js?v=8.3.2" onerror="this.dataset.pending='1'"></script>
   <script defer src="roster-hybrid.js?v=5.1" onerror="this.dataset.pending='1'"></script>
   <script defer src="docx-parser.js?v=5.1" onerror="this.dataset.pending='1'"></script>
   <script defer src="module-exams.js?v=5.3" onerror="this.dataset.pending='1'"></script>

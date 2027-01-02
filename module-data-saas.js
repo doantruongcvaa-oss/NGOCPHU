@@ -653,7 +653,7 @@
                   <span class="badge ${t.is_expired ? 'badge-danger' : 'badge-success'}">${t.is_expired ? 'Hết hạn / Khóa' : `Hiệu lực đến ${fmtDateVn(t.expires_at)}`}</span>
                 </div>
                 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:8px; padding-top:8px; border-top:1px dashed var(--border);">
-                  <span class="badge badge-teal code-mono" style="font-size:11.5px;">🔑 ${NP.esc(t.license_key)}</span>
+                  <span class="badge badge-teal code-mono" style="font-size:11.5px;">${NP.icon('key', 'ico-xs')} ${NP.esc(t.license_key)}</span>
                   <button type="button" class="btn btn-soft btn-sm" data-copy-txt="${NP.esc(t.license_key)}" style="font-size:11.2px; padding:3px 8px;">${NP.icon('copy', 'ico-sm')} Chép Key</button>
                   <button type="button" class="btn btn-outline btn-sm" data-copy-txt="${NP.esc(shareUrl)}" style="font-size:11.2px; padding:3px 8px;">${NP.icon('share', 'ico-sm')} Chép Link White-Label</button>
                   <button type="button" class="btn btn-outline btn-sm" data-ed-tenant="${NP.esc(t.school_code)}" style="font-size:11.2px; padding:3px 8px; margin-left:auto;">${NP.icon('edit', 'ico-sm')} Chỉnh sửa</button>

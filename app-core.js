@@ -3018,7 +3018,7 @@
             ${tab === 'home' ? `
               <div class="v53-home-head" id="v71-stu-welcome-card" role="button" tabindex="0" title="Bấm xem Thẻ Học sinh (SBD, Mã vnEdu, Lịch thi &amp; Sơ đồ phòng)" style="margin-bottom:12px; cursor:pointer;">
                 <div class="v66-home-top">
-                  <div class="v53-home-hello">Xin chào, <strong>${NP.esc(u.full_name || 'Học sinh')}</strong>${NP.ConductAnalytics?.getStudentOfficer?.()?.role_title ? ` <span class="badge badge-warm v72-officer-pill" style="font-size:10px; margin-left:3px;">★ ${NP.esc(NP.ConductAnalytics.getStudentOfficer().role_title)}</span>` : ''}</div>
+                  <div class="v53-home-hello">Xin chào, <strong>${NP.esc(u.full_name || 'Học sinh')}</strong>${NP.ConductAnalytics?.getStudentOfficer?.()?.role_title ? ` <span class="badge badge-warm v72-officer-pill" style="font-size:10px; margin-left:3px;">${NP.icon('star', 'ico-xs')} ${NP.esc(NP.ConductAnalytics.getStudentOfficer().role_title)}</span>` : ''}</div>
                   <span class="badge badge-teal v66-role-badge">Lớp ${NP.esc(u.class_code || '—')}${u.order_index ? ` · STT ${u.order_index}` : ''}</span>
                 </div>
                 <div class="v53-home-meta">${NP.esc(schoolDisp)} · Mã vnEdu <span class="code-mono">${NP.esc(u.vnedu_code || '')}</span>${u.exam_sbd ? ` · SBD <span class="code-mono">${NP.esc(u.exam_sbd)}</span>` : ''}</div>

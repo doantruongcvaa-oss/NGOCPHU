@@ -324,7 +324,7 @@
             <div style="flex:1; min-width:180px;">
               <div style="font-size:16.5px; font-weight:900;">${NP.esc(p.full_name || '')} <span class="badge badge-warm code-mono" style="font-size:11.5px;">Lớp ${NP.esc(p.class_code || '—')}</span></div>
               <div style="font-size:12.2px; opacity:0.92; margin-top:3px;">Mã vnEdu: <strong class="code-mono">${NP.esc(p.vnedu_code || '')}</strong>${p.exam_sbd ? ` · SBD: <strong class="code-mono">${NP.esc(p.exam_sbd)}</strong>` : ''}${p.order_index ? ` · STT ${p.order_index}` : ''}</div>
-              <div style="font-size:12px; opacity:0.88; margin-top:3px;">${ex.dob ? `Ngày sinh: <strong>${NP.esc(ex.dob)}</strong>` : ''}${ex.cccd ? ` · CCCD 🔒: <strong class="code-mono">${NP.esc(ex.cccd)}</strong>` : ''}${ex.parent_phone ? ` · SĐT PH: <strong>${NP.esc(ex.parent_phone)}</strong>` : ''}</div>
+              <div style="font-size:12px; opacity:0.88; margin-top:3px;">${ex.dob ? `Ngày sinh: <strong>${NP.esc(ex.dob)}</strong>` : ''}${ex.cccd ? ` · CCCD ${NP.icon('lock', 'ico-xs')}: <strong class="code-mono">${NP.esc(ex.cccd)}</strong>` : ''}${ex.parent_phone ? ` · SĐT PH: <strong>${NP.esc(ex.parent_phone)}</strong>` : ''}</div>
               ${gradSubs.length ? `<div style="margin-top:5px; font-size:11.8px;">Môn thi TN tự chọn: <strong>${NP.esc(gradSubs.join(', '))}</strong></div>` : ''}
             </div>
           </div>
@@ -407,7 +407,7 @@
             <div style="flex:1; min-width:180px;">
               <div style="font-size:16.5px; font-weight:900;">${NP.esc(p.full_name || '')} ${p.homeroom_class_code ? `<span class="badge badge-warm">GVCN ${NP.esc(p.homeroom_class_code)}</span>` : ''}</div>
               <div style="font-size:12.5px; opacity:0.92; margin-top:3px;">Môn giảng dạy: <strong>${NP.esc(p.subject_specialty || '—')}</strong>${ex.position_title ? ` · Chức vụ: <strong>${NP.esc(ex.position_title)}</strong>` : ''}</div>
-              <div style="font-size:12px; opacity:0.88; margin-top:3px;">${p.phone ? `ĐT/Zalo: <strong>${NP.esc(p.phone)}</strong>` : ''}${ex.dob ? ` · Ngày sinh: <strong>${NP.esc(ex.dob)}</strong>` : ''}${ex.cccd ? ` · CCCD 🔒: <strong class="code-mono">${NP.esc(ex.cccd)}</strong>` : ''}</div>
+              <div style="font-size:12px; opacity:0.88; margin-top:3px;">${p.phone ? `ĐT/Zalo: <strong>${NP.esc(p.phone)}</strong>` : ''}${ex.dob ? ` · Ngày sinh: <strong>${NP.esc(ex.dob)}</strong>` : ''}${ex.cccd ? ` · CCCD ${NP.icon('lock', 'ico-xs')}: <strong class="code-mono">${NP.esc(ex.cccd)}</strong>` : ''}</div>
             </div>
           </div>
 

@@ -559,7 +559,7 @@
             <div class="v76-ev-title">${NP.esc(ev.title)}</div>
             <div class="v76-ev-meta">
               <span>${NP.icon('calendar', 'ico-sm')} ${NP.esc(dateRangeStr)}</span>
-              ${ev.location ? `<span>· 📍 ${NP.esc(ev.location)}</span>` : ''}
+              ${ev.location ? `<span class="v832-in">· ${NP.icon('mapPin', 'ico-xs')} ${NP.esc(ev.location)}</span>` : ''}
             </div>
             ${ev.description ? `<div class="v76-ev-desc">${NP.esc(ev.description)}</div>` : ''}
           </div>
@@ -676,7 +676,7 @@
                       <div class="v76-ev-meta">
                         <span>${getWeekdayVn(sd)} ${fmtDateVn(sd)}${edD > sd ? ` → ${fmtDateVn(edD)}` : ''}</span>
                         <span>· ${ev.is_all_day || !ev.start_time ? 'Cả ngày' : `${ev.start_time}${ev.end_time ? '–' + ev.end_time : ''}`}</span>
-                        ${ev.location ? `<span>· 📍 ${NP.esc(ev.location)}</span>` : ''}
+                        ${ev.location ? `<span class="v832-in">· ${NP.icon('mapPin', 'ico-xs')} ${NP.esc(ev.location)}</span>` : ''}
                         ${ev.target_grade ? `<span class="badge badge-teal" style="font-size:10px;">Khối ${ev.target_grade}</span>` : ''}
                       </div>
                       ${ev.description ? `<div class="v76-ev-desc">${NP.esc(ev.description)}</div>` : ''}

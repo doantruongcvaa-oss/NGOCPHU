@@ -152,7 +152,7 @@
     studio.style.marginTop = '12px';
     studio.innerHTML = `
       <div class="card-header" style="gap:8px; flex-wrap:wrap;">
-        <strong>✨ Đọc Đề Đa Tầng Mọi Định Dạng (Word · PDF · Excel · Ảnh Scan) &amp; AI Tự Tạo Đáp Án + Lời Giải</strong>
+        <strong class="v832-in">${NP.icon('sparkles', 'ico-xs')} Đọc Đề Đa Tầng Mọi Định Dạng (Word · PDF · Excel · Ảnh Scan) &amp; AI Tự Tạo Đáp Án + Lời Giải</strong>
         <span class="badge badge-teal">V8.3 AI · ${NP.esc(mySubj)}</span>
       </div>
       <div class="card-body">
@@ -163,9 +163,9 @@
         </div>
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
           <label style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; cursor:pointer; font-weight:700;">
-            <input type="checkbox" id="v83-ex-autosolve" checked /> ✨ Nếu đề chưa có đáp án: <strong>AI tự giải đáp án &amp; viết hướng dẫn giải chi tiết</strong>
+            <input type="checkbox" id="v83-ex-autosolve" checked /> ${NP.icon('sparkles', 'ico-xs')} Nếu đề chưa có đáp án: <strong>AI tự giải đáp án &amp; viết hướng dẫn giải chi tiết</strong>
           </label>
-          <button type="button" class="btn btn-soft btn-sm" id="btn-v83-open-aigen">🚀 AI Soạn Đề mới 4 Phần + Hình 2D SVG</button>
+          <button type="button" class="btn btn-soft btn-sm" id="btn-v83-open-aigen">${NP.icon('sparkles', 'ico-xs')} AI Soạn Đề mới 4 Phần + Hình 2D SVG</button>
         </div>
         <div id="v83-ex-aigen-box" style="display:none; padding:10px 12px; border-radius:12px; background:var(--bg-main); border:1px solid var(--border-strong); margin-bottom:10px;">
           <div style="font-size:12.5px; font-weight:900; color:var(--primary-hover); margin-bottom:6px;">AI Soạn Đề Kiểm tra chuẩn CT GDPT 2018 (Chuyên gia ${NP.esc(mySubj)}):</div>
@@ -176,7 +176,7 @@
             <div class="v81-mcard"><strong>P.III Trả lời ngắn</strong><div class="v81-mrow"><label>Câu<input id="e83-c3" type="number" value="4"/></label><label>Điểm<input id="e83-p3" type="number" step="0.25" value="0.5"/></label></div></div>
             <div class="v81-mcard"><strong>P.IV Tự luận</strong><div class="v81-mrow"><label>Câu<input id="e83-c4" type="number" value="1"/></label><label>Điểm<input id="e83-p4" type="number" step="0.5" value="2"/></label></div></div>
           </div>
-          <button type="button" class="btn btn-primary btn-sm" id="btn-v83-run-aigen">✨ AI Tạo Đề + Đáp án + Lời giải ngay</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-v83-run-aigen">${NP.icon('sparkles', 'ico-xs')} AI Tạo Đề + Đáp án + Lời giải ngay</button>
         </div>
         <div id="v83-ex-status"></div>
         <div id="v83-ex-preview"></div>
@@ -193,7 +193,7 @@
         <div class="info-banner success" style="margin-bottom:8px; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
           <div>✓ Đã trích xuất <strong>${qs.length} câu hỏi</strong>${missingAns ? ` (còn ${missingAns} câu thiếu đáp án)` : ' (Đủ 100% đáp án &amp; lời giải chi tiết!)'}</div>
           <div style="display:flex; gap:5px; flex-wrap:wrap;">
-            ${missingAns ? `<button type="button" class="btn btn-soft btn-sm" id="btn-v83-solve-now">✨ AI Tự giải ${missingAns} câu</button>` : ''}
+            ${missingAns ? `<button type="button" class="btn btn-soft btn-sm" id="btn-v83-solve-now">${NP.icon('sparkles', 'ico-xs')} AI Tự giải ${missingAns} câu</button>` : ''}
             <button type="button" class="btn btn-outline btn-sm" id="btn-v83-ex-pdf">${NP.icon('printer', 'ico-sm')} PDF</button>
             <button type="button" class="btn btn-outline btn-sm" id="btn-v83-ex-doc">${NP.icon('fileText', 'ico-sm')} Word</button>
             <button type="button" class="btn btn-primary btn-sm" id="btn-v83-save-draft">${NP.icon('check', 'ico-sm')} Lưu vào Kho Đề</button>
@@ -203,7 +203,7 @@
           ${qs.slice(0, 30).map((q, i) => `
             <div class="v81-q-preview" style="padding:8px 10px;">
               <div style="font-size:12.6px;"><strong>Câu ${i + 1} [${NP.esc(q.q_type || q.type || 'mcq')} · ${fmtVn(q.points)}đ]:</strong> ${NP.esc(String(q.content || q.prompt || '').slice(0, 180))}</div>
-              ${(q.correct || q.tf) ? `<div style="font-size:11.6px; color:#059669; font-weight:800; margin-top:3px;">✓ Đáp án: ${q.tf ? Object.entries(q.tf).map(([k, v]) => `${k}:${v ? 'Đ' : 'S'}`).join(' · ') : NP.esc(q.correct)}</div>` : `<div style="font-size:11.4px; color:#D97706;">⚠ Chưa có đáp án</div>`}
+              ${(q.correct || q.tf) ? `<div style="font-size:11.6px; color:#059669; font-weight:800; margin-top:3px;">✓ Đáp án: ${q.tf ? Object.entries(q.tf).map(([k, v]) => `${k}:${v ? 'Đ' : 'S'}`).join(' · ') : NP.esc(q.correct)}</div>` : `<div style="font-size:11.4px; color:#D97706;">${NP.icon('alert', 'ico-xs')} Chưa có đáp án</div>`}
               ${q.explanation ? `<div style="font-size:11.4px; color:var(--text-sub); margin-top:2px;">Lời giải: ${NP.esc(String(q.explanation).slice(0, 180))}</div>` : ''}
             </div>`).join('')}
         </div>`;
@@ -228,7 +228,7 @@
           });
           NP.toast('AI đã giải xong đáp án & lời giải chi tiết!', 'success');
           renderExtractedPreview();
-        } catch (err) { NP.toast(err.message, 'error'); bSolve.disabled = false; bSolve.textContent = '✨ AI Tự giải đáp án'; }
+        } catch (err) { NP.toast(err.message, 'error'); bSolve.disabled = false; bSolve.innerHTML = `${NP.icon('sparkles', 'ico-xs')} AI Tự giải đáp án`; }
       };
 
       document.getElementById('btn-v83-ex-pdf').onclick = () => NP.UniversalExporter?.exportPdfA4({

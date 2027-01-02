@@ -57,10 +57,10 @@
   ];
 
   const HAPPY_PSYCH_PRESETS = [
-    { tag: '🏆 Tuyên dương xuất sắc', txt: 'Thầy/Cô rất tự hào về bài làm xuất sắc và tinh thần tự giác của em! Tư duy trình bày rõ ràng, khoa học — tiếp tục phát huy và hỗ trợ bạn cùng bàn nhé!' },
-    { tag: '🌟 Khen nộp sớm', txt: 'Khen ngợi tinh thần chủ động nộp bài rất sớm của em! Em đã rèn được thói quen học tập kỷ luật; hãy xem nhanh 1–2 ghi chú mực đỏ để hoàn hảo hơn nữa.' },
-    { tag: '💛 Động viên nộp trễ', txt: 'Thầy/Cô ghi nhận em đã nỗ lực hoàn thành bài dù có chút trễ hạn. Lần tới em hãy chia nhỏ 15 phút mỗi tối để nộp sớm và tích lũy điểm cộng Thường xuyên nhé!' },
-    { tag: '🤝 Mời trao đổi gỡ khó', txt: 'Bài này có vài phần hơi thử thách — không sao cả, quan trọng là em dám bắt đầu! Hãy nhắn thầy/cô hoặc trao đổi 5 phút giờ ra chơi để cùng gỡ vướng phần kiến thức này nhé.' }
+    { icon: 'award', tag: 'Tuyên dương xuất sắc', txt: 'Thầy/Cô rất tự hào về bài làm xuất sắc và tinh thần tự giác của em! Tư duy trình bày rõ ràng, khoa học — tiếp tục phát huy và hỗ trợ bạn cùng bàn nhé!' },
+    { icon: 'star', tag: 'Khen nộp sớm', txt: 'Khen ngợi tinh thần chủ động nộp bài rất sớm của em! Em đã rèn được thói quen học tập kỷ luật; hãy xem nhanh 1–2 ghi chú mực đỏ để hoàn hảo hơn nữa.' },
+    { icon: 'heart', tag: 'Động viên nộp trễ', txt: 'Thầy/Cô ghi nhận em đã nỗ lực hoàn thành bài dù có chút trễ hạn. Lần tới em hãy chia nhỏ 15 phút mỗi tối để nộp sớm và tích lũy điểm cộng Thường xuyên nhé!' },
+    { icon: 'users', tag: 'Mời trao đổi gỡ khó', txt: 'Bài này có vài phần hơi thử thách — không sao cả, quan trọng là em dám bắt đầu! Hãy nhắn thầy/cô hoặc trao đổi 5 phút giờ ra chơi để cùng gỡ vướng phần kiến thức này nhé.' }
   ];
 
   function fmtVn(n) { return (n === null || n === undefined || isNaN(Number(n))) ? '—' : String(Math.round(Number(n) * 100) / 100).replace('.', ','); }
@@ -315,7 +315,7 @@
           <div class="v81-grade-left">
             ${allowGrade ? `
               <div class="v81-pen-bar">
-                <button type="button" class="v81-pen-btn active" data-ptool="view">👁 Xem</button>
+                <button type="button" class="v81-pen-btn active" data-ptool="view">${NP.icon('eye', 'ico-xs')} Xem</button>
                 <button type="button" class="v81-pen-btn" data-ptool="check">✓ Đúng đỏ</button>
                 <button type="button" class="v81-pen-btn" data-ptool="cross">✗ Sai đỏ</button>
                 <button type="button" class="v81-pen-btn" data-ptool="underline">— Gạch sửa</button>
@@ -331,7 +331,7 @@
           <div class="v81-grade-right">
             ${allowGrade ? `
               <button type="button" class="btn btn-primary btn-block" id="btn-v81-ai-grade-one" style="margin-bottom:10px;">
-                ✨ Chấm bài bằng AI Đa môn (${NP.esc(sub.subject_name || taskObj?.subject_name || 'Chuyên sâu')}) + Bút đỏ
+                ${NP.icon('sparkles', 'ico-xs')} Chấm bài bằng AI Đa môn (${NP.esc(sub.subject_name || taskObj?.subject_name || 'Chuyên sâu')}) + Bút đỏ
               </button>` : ''}
 
             <div class="form-grid-3" style="margin-bottom:8px;">
@@ -346,9 +346,9 @@
             </div>
 
             <div class="form-group" style="margin-bottom:8px;">
-              <label class="form-label">💚 Ghi chú Tâm lý Giáo dục (Trường học Hạnh phúc — gửi tài khoản HS)</label>
+              <label class="form-label">${NP.icon('heart', 'ico-xs')} Ghi chú Tâm lý Giáo dục (Trường học Hạnh phúc — gửi tài khoản HS)</label>
               ${allowGrade ? `<div style="display:flex; gap:4px; flex-wrap:wrap; margin-bottom:5px;">
-                ${HAPPY_PSYCH_PRESETS.map((p, i) => `<button type="button" class="v75-spot-chip" data-psy-i="${i}" style="font-size:10.5px;">${NP.esc(p.tag)}</button>`).join('')}
+                ${HAPPY_PSYCH_PRESETS.map((p, i) => `<button type="button" class="v75-spot-chip" data-psy-i="${i}" style="font-size:10.5px;">${NP.icon(p.icon || 'heart', 'ico-xs')} ${NP.esc(p.tag)}</button>`).join('')}
               </div>` : ''}
               <textarea id="g81-psych" class="form-control" rows="2" ${allowGrade ? '' : 'readonly'}>${NP.esc(sub.psych_note || '')}</textarea>
             </div>
@@ -371,7 +371,7 @@
           ${breakdown.map((b) => `
             <div style="padding:6px 8px; border-radius:8px; background:var(--bg-main); border-left:3px solid ${b.is_correct ? '#10B981' : '#EF4444'}; font-size:11.6px;">
               <div style="display:flex; justify-content:space-between;"><strong>${NP.esc(b.q_id || '')}</strong><span class="badge ${b.is_correct ? 'badge-success' : 'badge-danger'}" style="font-size:10px;">${b.earned != null ? `${fmtVn(b.earned)}/${fmtVn(b.max_points)}đ` : 'Chờ chấm'}</span></div>
-              ${b.correction ? `<div style="color:#B91C1C; font-weight:700; margin-top:2px;">✎ ${NP.esc(b.correction)}</div>` : ''}
+              ${b.correction ? `<div style="color:#B91C1C; font-weight:700; margin-top:2px;">${NP.icon('edit', 'ico-xs')} ${NP.esc(b.correction)}</div>` : ''}
             </div>`).join('')}
         </div>`;
     };
@@ -472,7 +472,7 @@
       } catch (err) {
         NP.toast(err.message, 'error');
       } finally {
-        btn.disabled = false; btn.textContent = `✨ Chấm bài bằng AI Đa môn (${sub.subject_name || 'Chuyên sâu'}) + Bút đỏ`;
+        btn.disabled = false; btn.innerHTML = `${NP.icon('sparkles', 'ico-xs')} Chấm bài bằng AI Đa môn (${NP.esc(sub.subject_name || 'Chuyên sâu')}) + Bút đỏ`;
       }
     };
 
@@ -583,10 +583,10 @@
       </div>
 
       <div class="v67-sw-tabs v68-cols-4" style="margin-bottom:12px;">
-        <button type="button" class="v67-sw-tab ${H81.subTab === 'grade' ? 'active' : ''}" data-h81-tab="grade">📋 Chấm &amp; Báo cáo (${tasks.length})</button>
-        <button type="button" class="v67-sw-tab ${H81.subTab === 'assign' ? 'active' : ''}" data-h81-tab="assign">✍️ Giao bài (Soạn/File)</button>
-        <button type="button" class="v67-sw-tab ${H81.subTab === 'ai_gen' ? 'active' : ''}" data-h81-tab="ai_gen">✨ AI Tạo Đề 2D</button>
-        <button type="button" class="v67-sw-tab ${H81.subTab === 'policy' ? 'active' : ''}" data-h81-tab="policy">⚙️ Quy tắc TX</button>
+        <button type="button" class="v67-sw-tab ${H81.subTab === 'grade' ? 'active' : ''}" data-h81-tab="grade">${NP.icon('sheet', 'ico-xs')} Chấm &amp; Báo cáo (${tasks.length})</button>
+        <button type="button" class="v67-sw-tab ${H81.subTab === 'assign' ? 'active' : ''}" data-h81-tab="assign">${NP.icon('edit', 'ico-xs')} Giao bài (Soạn/File)</button>
+        <button type="button" class="v67-sw-tab ${H81.subTab === 'ai_gen' ? 'active' : ''}" data-h81-tab="ai_gen">${NP.icon('sparkles', 'ico-xs')} AI Tạo Đề 2D</button>
+        <button type="button" class="v67-sw-tab ${H81.subTab === 'policy' ? 'active' : ''}" data-h81-tab="policy">${NP.icon('settings', 'ico-xs')} Quy tắc TX</button>
       </div>
 
       <div id="v81-hw-body"></div>`;
@@ -609,8 +609,8 @@
       body.innerHTML = `<div class="card"><div class="empty-state" style="padding:28px;">
         <div class="empty-ico">${NP.icon('upload', 'ico-lg')}</div>
         <h3>Chưa có bài tập nào được giao</h3>
-        <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">Bấm <strong>✍️ Giao bài (Soạn/File)</strong> hoặc <strong>✨ AI Tạo Đề 2D</strong> để tạo bài tập luyện tập đầu tiên cho học sinh!</p>
-        <button type="button" class="btn btn-primary btn-sm" id="btn-h81-go-ai">✨ Dùng AI tạo đề chuẩn GDPT 2018 ngay ›</button>
+        <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">Bấm <strong>Giao bài (Soạn/File)</strong> hoặc <strong>AI Tạo Đề 2D</strong> để tạo bài tập luyện tập đầu tiên cho học sinh!</p>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-h81-go-ai">${NP.icon('sparkles', 'ico-xs')} Dùng AI tạo đề chuẩn GDPT 2018 ngay ›</button>
       </div></div>`;
       document.getElementById('btn-h81-go-ai').onclick = () => { H81.subTab = 'ai_gen'; onReload(); };
       return;
@@ -641,7 +641,7 @@
               ${tasks.map((t) => `<option value="${t.id}" ${t.id === activeTask?.id ? 'selected' : ''}>${NP.esc(t.title)} (${NP.esc(t.subject_name)} · ${t.cnt_total_sub || 0} bài)</option>`).join('')}
             </select>
             ${clsList.length > 1 ? `<select id="h81-cls-flt" class="form-control" style="width:auto; height:36px; font-weight:800;"><option value="">Tất cả lớp</option>${clsList.map((c) => `<option value="${NP.esc(c)}" ${H81.filterCls === c ? 'selected' : ''}>Lớp ${NP.esc(c)}</option>`).join('')}</select>` : ''}
-            ${activeTask ? `<button type="button" class="btn ${activeTask.answers_published ? 'btn-soft' : 'btn-outline'} btn-sm" id="btn-h81-pub-ans">${activeTask.answers_published ? '🔓 Đã mở Đáp án' : '🔒 Công bố Đáp án'}</button>` : ''}
+            ${activeTask ? `<button type="button" class="btn ${activeTask.answers_published ? 'btn-soft' : 'btn-outline'} btn-sm" id="btn-h81-pub-ans">${activeTask.answers_published ? `${NP.icon('unlock', 'ico-xs')} Đã mở Đáp án` : `${NP.icon('lock', 'ico-xs')} Công bố Đáp án`}</button>` : ''}
             ${activeTask ? `<button type="button" class="btn-icon danger" id="btn-h81-del-tk" title="Xóa bài tập này">${NP.icon('trash', 'ico-sm')}</button>` : ''}
           </div>
 
@@ -655,17 +655,17 @@
 
           <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; align-items:center;">
             <button type="button" class="v75-spot-chip ${H81.filterTiming === 'all' ? 'v76-chip-on' : ''}" data-tflt="all">Tất cả (${rosterRows.length})</button>
-            <button type="button" class="v75-spot-chip ${H81.filterTiming === 'early' ? 'v76-chip-on' : ''}" data-tflt="early">🟢 Nộp sớm (${cntEarly})</button>
-            <button type="button" class="v75-spot-chip ${H81.filterTiming === 'on_time' ? 'v76-chip-on' : ''}" data-tflt="on_time">🔵 Đúng hạn (${cntOn})</button>
-            <button type="button" class="v75-spot-chip ${H81.filterTiming === 'late' ? 'v76-chip-on' : ''}" data-tflt="late">🟠 Nộp trễ (${cntLate})</button>
-            <button type="button" class="v75-spot-chip ${H81.filterTiming === 'missing' ? 'v76-chip-on' : ''}" data-tflt="missing">🔴 Chưa nộp (${cntMiss})</button>
+            <button type="button" class="v75-spot-chip ${H81.filterTiming === 'early' ? 'v76-chip-on' : ''}" data-tflt="early"><span class="v832-dot is-green"></span> Nộp sớm (${cntEarly})</button>
+            <button type="button" class="v75-spot-chip ${H81.filterTiming === 'on_time' ? 'v76-chip-on' : ''}" data-tflt="on_time"><span class="v832-dot is-blue"></span> Đúng hạn (${cntOn})</button>
+            <button type="button" class="v75-spot-chip ${H81.filterTiming === 'late' ? 'v76-chip-on' : ''}" data-tflt="late"><span class="v832-dot is-orange"></span> Nộp trễ (${cntLate})</button>
+            <button type="button" class="v75-spot-chip ${H81.filterTiming === 'missing' ? 'v76-chip-on' : ''}" data-tflt="missing"><span class="v832-dot is-red"></span> Chưa nộp (${cntMiss})</button>
           </div>
         </div>
       </div>
 
       <!-- Thanh Chấm Hàng Loạt & Xuất Báo cáo Đa định dạng -->
       <div class="v80-exp-strip" style="margin-bottom:10px;">
-        <button type="button" class="btn btn-primary btn-sm" id="btn-h81-batch-ai">⚡ Chấm AI Hàng loạt cả lớp</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-h81-batch-ai">${NP.icon('zap', 'ico-xs')} Chấm AI Hàng loạt cả lớp</button>
         <button type="button" class="btn btn-soft btn-sm" id="btn-h81-pdf">${NP.icon('printer', 'ico-sm')} PDF A4</button>
         <button type="button" class="btn btn-outline btn-sm" id="btn-h81-doc">${NP.icon('fileText', 'ico-sm')} Word</button>
         <button type="button" class="btn btn-outline btn-sm" id="btn-h81-xls">${NP.icon('download', 'ico-sm')} Excel (STT vnEdu)</button>
@@ -702,7 +702,7 @@
                   <td><span class="badge ${tx.val > 0 ? 'badge-success' : (tx.val < 0 ? 'badge-danger' : 'badge-gray')}" style="font-size:10.2px;">${NP.esc(tx.label)}</span></td>
                   <td style="font-size:11.6px; max-width:240px;">${NP.esc(psy)}</td>
                   <td style="text-align:right;">
-                    ${sub ? `<button type="button" class="btn btn-soft btn-sm" data-h81-grade="${sub.id}" style="font-size:11.2px; padding:4px 8px;">🔴 Bút đỏ</button>` : '<span style="font-size:11px; color:var(--text-muted);">—</span>'}
+                    ${sub ? `<button type="button" class="btn btn-soft btn-sm" data-h81-grade="${sub.id}" style="font-size:11.2px; padding:4px 8px;">${NP.icon('penTool', 'ico-xs')} Bút đỏ</button>` : '<span style="font-size:11px; color:var(--text-muted);">—</span>'}
                   </td>
                 </tr>`;
               }).join('')}
@@ -879,7 +879,7 @@
 
           <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
             <button type="button" class="btn btn-primary" id="btn-c81-publish">${NP.icon('check', 'ico-sm')} Phát hành bài tập ngay</button>
-            <button type="button" class="btn btn-soft btn-sm" id="btn-c81-add-ai">✨ Hoặc chuyển sang AI Tạo Đề 4 Phần + Hình 2D ›</button>
+            <button type="button" class="btn btn-soft btn-sm" id="btn-c81-add-ai">${NP.icon('sparkles', 'ico-xs')} Hoặc chuyển sang AI Tạo Đề 4 Phần + Hình 2D ›</button>
           </div>
         </div>
       </div>`;
@@ -963,7 +963,7 @@
     body.innerHTML = `
       <div class="card" style="margin-bottom:12px; border:1.5px solid var(--primary);">
         <div class="card-header" style="gap:8px; flex-wrap:wrap;">
-          <strong>✨ Trợ lý AI Ra Đề Chuẩn CT GDPT 2018 — Chuyên gia Môn ${NP.esc(activeSub)}</strong>
+          <strong class="v832-in">${NP.icon('sparkles', 'ico-xs')} Trợ lý AI Ra Đề Chuẩn CT GDPT 2018 — Chuyên gia Môn ${NP.esc(activeSub)}</strong>
           <span class="badge ${totPts > 10 ? 'badge-danger' : 'badge-success'}" id="ai81-tot-badge">Tổng điểm: ${fmtVn(totPts)} / 10,0 đ</span>
         </div>
         <div class="card-body">
@@ -985,11 +985,11 @@
           </div>
 
           <div style="display:flex; gap:14px; flex-wrap:wrap; margin:10px 0; font-size:12.5px;">
-            <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="ai-svg2d" ${H81.aiSvg2d ? 'checked' : ''} /> 📐 Tạo hình vẽ 2D Vector SVG minh họa câu hỏi</label>
-            <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="ai-real" ${H81.aiRealWorld ? 'checked' : ''} /> 🌍 Gắn tình huống thực tế &amp; số liệu khoa học</label>
+            <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="ai-svg2d" ${H81.aiSvg2d ? 'checked' : ''} /> ${NP.icon('compass', 'ico-xs')} Tạo hình vẽ 2D Vector SVG minh họa câu hỏi</label>
+            <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="ai-real" ${H81.aiRealWorld ? 'checked' : ''} /> ${NP.icon('globe', 'ico-xs')} Gắn tình huống thực tế &amp; số liệu khoa học</label>
           </div>
 
-          <button type="button" class="btn btn-primary" id="btn-ai81-gen">✨ AI Tạo Đề + Hình 2D + Đáp án chi tiết ngay</button>
+          <button type="button" class="btn btn-primary" id="btn-ai81-gen">${NP.icon('sparkles', 'ico-xs')} AI Tạo Đề + Hình 2D + Đáp án chi tiết ngay</button>
         </div>
       </div>
 
@@ -1018,7 +1018,7 @@
                 ${q.options ? `<div class="v81-opt-grid">${Object.entries(q.options).map(([k, v]) => `<div><strong>${k}.</strong> ${NP.esc(v)}</div>`).join('')}</div>` : ''}
                 ${q.statements ? `<div style="margin-top:5px; font-size:12.4px;">${Object.entries(q.statements).map(([k, v]) => `<div><strong>${k})</strong> ${NP.esc(v)}</div>`).join('')}</div>` : ''}
                 <div class="v81-secret-key">
-                  🔒 <strong>Đáp án mật (GV xem):</strong> ${q.type === 'true_false' ? Object.entries(ak.tf || {}).map(([k, v]) => `${k}:${v === 'true' ? 'Đ' : 'S'}`).join(' · ') : NP.esc(ak.correct || '—')}
+                  ${NP.icon('lock', 'ico-xs')} <strong>Đáp án mật (GV xem):</strong> ${q.type === 'true_false' ? Object.entries(ak.tf || {}).map(([k, v]) => `${k}:${v === 'true' ? 'Đ' : 'S'}`).join(' · ') : NP.esc(ak.correct || '—')}
                   ${ak.explanation ? `<div style="margin-top:3px; font-weight:500;">Lời giải: ${NP.esc(ak.explanation)}</div>` : ''}
                 </div>
               </div>`;
@@ -1077,7 +1077,7 @@
         renderAiGeneratorSubTab(body, mySubjs, myClasses, onPublished);
       } catch (err) {
         NP.toast(err.message, 'error');
-        btn.disabled = false; btn.textContent = '✨ AI Tạo Đề + Hình 2D + Đáp án chi tiết ngay';
+        btn.disabled = false; btn.innerHTML = `${NP.icon('sparkles', 'ico-xs')} AI Tạo Đề + Hình 2D + Đáp án chi tiết ngay`;
       }
     };
 
@@ -1116,7 +1116,7 @@
     const p = res.effective || {};
     body.innerHTML = `
       <div class="card">
-        <div class="card-header"><strong>⚙️ Chính sách Cộng / Trừ điểm Thường xuyên (ĐĐGtx) khi Nộp bài tập</strong></div>
+        <div class="card-header"><strong class="v832-in">${NP.icon('settings', 'ico-xs')} Chính sách Cộng / Trừ điểm Thường xuyên (ĐĐGtx) khi Nộp bài tập</strong></div>
         <div class="card-body">
           <div class="info-banner teal" style="margin-bottom:12px; font-size:12.4px;">
             Mỗi thầy/cô có thể tự điều chỉnh độ linh hoạt riêng cho môn mình dạy (tức thì theo từng bài hoặc tích lũy 2–3 lần nộp sớm/trễ mới cộng/trừ điểm TX).
@@ -1190,7 +1190,7 @@
 
     container.innerHTML = `
       <div class="info-banner teal" style="margin-bottom:10px; justify-content:space-between; flex-wrap:wrap; gap:6px;">
-        <div><strong>Thành tích nộp bài của em:</strong> 🟢 Nộp sớm: <strong>${st.early || 0}</strong> · 🔵 Đúng hạn: <strong>${st.on_time || 0}</strong> · 🟠 Trễ: <strong>${st.late || 0}</strong></div>
+        <div><strong>Thành tích nộp bài của em:</strong> <span class="v832-dot is-green"></span> Nộp sớm: <strong>${st.early || 0}</strong> · <span class="v832-dot is-blue"></span> Đúng hạn: <strong>${st.on_time || 0}</strong> · <span class="v832-dot is-orange"></span> Trễ: <strong>${st.late || 0}</strong></div>
         <span style="font-size:11.5px;">Nộp sớm tích lũy điểm cộng ĐĐGtx!</span>
       </div>
 
@@ -1212,15 +1212,15 @@
                 </div>
                 <div style="font-size:15px; font-weight:900;">${NP.esc(tk.title)}</div>
                 ${tk.rich_content_html ? `<div class="v81-stu-rich">${tk.rich_content_html}</div>` : (tk.description ? `<div style="font-size:12.6px; color:var(--text-sub); margin-top:4px;">${NP.esc(tk.description)}</div>` : '')}
-                ${mySub?.psych_note ? `<div class="v81-psych-pill">💚 <strong>Lời nhắn của Thầy/Cô:</strong> ${NP.esc(mySub.psych_note)}${Number(mySub.tx_adjustment) !== 0 ? ` <strong>(${Number(mySub.tx_adjustment) > 0 ? '+' : ''}${fmtVn(mySub.tx_adjustment)}đ TX)</strong>` : ''}</div>` : ''}
+                ${mySub?.psych_note ? `<div class="v81-psych-pill">${NP.icon('heart', 'ico-xs')} <strong>Lời nhắn của Thầy/Cô:</strong> ${NP.esc(mySub.psych_note)}${Number(mySub.tx_adjustment) !== 0 ? ` <strong>(${Number(mySub.tx_adjustment) > 0 ? '+' : ''}${fmtVn(mySub.tx_adjustment)}đ TX)</strong>` : ''}</div>` : ''}
 
                 <div style="display:flex; gap:7px; flex-wrap:wrap; margin-top:10px;">
-                  ${tk.has_attachment ? `<button type="button" class="btn btn-outline btn-sm" data-s81-att="${tk.id}">📄 Xem đề đính kèm</button>` : ''}
+                  ${tk.has_attachment ? `<button type="button" class="btn btn-outline btn-sm" data-s81-att="${tk.id}">${NP.icon('fileText', 'ico-xs')} Xem đề đính kèm</button>` : ''}
                   <button type="button" class="btn btn-primary btn-sm" data-s81-do="${tk.id}">
-                    ${hasQs ? (mySub ? '✏️ Xem / Làm lại bài' : '✏️ Làm bài &amp; Nộp ngay') : (mySub ? '📷 Nộp bổ sung' : '📷 Chụp ảnh / Tải bài nộp')}
+                    ${hasQs ? (NP.icon('edit', 'ico-xs') + (mySub ? ' Xem / Làm lại bài' : ' Làm bài &amp; Nộp ngay')) : (NP.icon('camera', 'ico-xs') + (mySub ? ' Nộp bổ sung' : ' Chụp ảnh / Tải bài nộp'))}
                   </button>
-                  ${mySub && (mySub.drive_file_id || (mySub.annotations_json || []).length) ? `<button type="button" class="btn btn-soft btn-sm" data-s81-red="${mySub.id}">🔴 Xem bài chấm bút đỏ</button>` : ''}
-                  ${mySub && tk.answers_published && tk.answer_key_json ? `<button type="button" class="btn btn-soft btn-sm" data-s81-key="${tk.id}">📖 Đáp án &amp; Lời giải</button>` : ''}
+                  ${mySub && (mySub.drive_file_id || (mySub.annotations_json || []).length) ? `<button type="button" class="btn btn-soft btn-sm" data-s81-red="${mySub.id}">${NP.icon('penTool', 'ico-xs')} Xem bài chấm bút đỏ</button>` : ''}
+                  ${mySub && tk.answers_published && tk.answer_key_json ? `<button type="button" class="btn btn-soft btn-sm" data-s81-key="${tk.id}">${NP.icon('bookOpen', 'ico-xs')} Đáp án &amp; Lời giải</button>` : ''}
                 </div>
               </div>
             </div>`;
@@ -1287,7 +1287,7 @@
 
           <div class="card" style="background:var(--bg-main);">
             <div class="card-body" style="padding:10px;">
-              <div style="font-size:12.5px; font-weight:800; margin-bottom:7px;">📎 Đính kèm ảnh chụp vở / PDF / Word / Tệp mọi định dạng (tối ưu điện thoại):</div>
+              <div style="font-size:12.5px; font-weight:800; margin-bottom:7px;">${NP.icon('paperclip', 'ico-xs')} Đính kèm ảnh chụp vở / PDF / Word / Tệp mọi định dạng (tối ưu điện thoại):</div>
               <div class="v80-mob-upload-bar">
                 <button type="button" class="btn btn-primary btn-sm" id="btn-m81-cam">${NP.icon('camera', 'ico-sm')} Chụp ảnh vở</button>
                 <button type="button" class="btn btn-soft btn-sm" id="btn-m81-gal">${NP.icon('upload', 'ico-sm')} Chọn ảnh Thư viện</button>
