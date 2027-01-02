@@ -1,6 +1,6 @@
 {
-  "version": "V8.6.1",
-  "build": 861,
+  "version": "V8.6.2",
+  "build": 862,
   "released_at": "2027-01-02",
-  "notes": "V8.6.1 Pro — Bản vá chuẩn di động & Chống Timeout: (1) Ẩn tuyệt đối nút kính lúp nổi .v75-float-search & menu nổi .v66-float-menu chống đè lên cột nút ảo cạnh phải và che chữ bảng; (2) Thay toàn bộ mũi tên mảnh bằng Tam giác Vector SVG xanh ▲ / đỏ ▼ đặc rõ nét ngay lập tức; (3) Thiết kế lại Biểu đồ BXH 25 Chi đoàn chuẩn di động: tách riêng Huy hiệu Hạng (#1..#25) và Mã lớp (10B1..), chữ to sắc nét 12.8px không co nhỏ 6px trên điện thoại; (4) Chuyển bảng chi tiết 25 Chi đoàn trên di động sang 4 cột cân đối (GVCN nằm gọn dưới tên lớp, hết vỡ dọc & hết cắt chữ Xếp loại), gom cặp nút PDF + Excel không rớt dòng lẻ; (5) SQL Set-Based + Đồng bộ 3 pha chia lô 350 dòng diệt 100% lỗi canceling statement due to statement timeout; (6) Chuẩn hóa tiêu đề tab trình duyệt Quản trị Học tập & Đánh giá"
+  "notes": "V8.6.2 Pro — Khắc phục thanh tiến độ & khối lượng Sao đỏ/BCS đủ 35 tuần: (1) Chuyển thanh .v74-svg-bar từ SVG kéo dãn chữ % sang thanh phân đoạn HTML/CSS flex đồng nhất 22px sắc nét 1:1 trên mọi màn hình (ẩn chữ ở đoạn < 12% chống chen chữ); (2) Nâng cấp NP_Bridge_V86.gs quét 1 lượt trả đủ by_week cho toàn bộ 35 tuần + hk1_ops/hk2_ops/year_ops; (3) Tab Sao đỏ & BCS thêm bộ lọc HK2, thông báo rõ khi tuần chưa phát sinh lượt lưu kèm nút nhảy 1 chạm sang Cả năm hoặc tuần gần nhất có dữ liệu."
 }

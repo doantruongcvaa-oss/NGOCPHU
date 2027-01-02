@@ -601,6 +601,47 @@
         }, true);
       }
     });
+
+    // K. V8.6.2: Thay toàn bộ thanh .v74-svg-bar có chữ % bị kéo dãn (preserveAspectRatio="none")
+    //    bằng thanh HTML/CSS Flex đồng nhất 22px, chữ % giữ đúng tỷ lệ 1:1 sắc nét trên mọi màn hình!
+    document.querySelectorAll('svg.v74-svg-bar').forEach((svg) => {
+      if (svg.dataset.v862Fixed) return;
+      const rects = [...svg.querySelectorAll('rect')];
+      if (!rects.length) return;
+      const vb = (svg.getAttribute('viewBox') || '0 0 100 22').trim().split(/[\s,]+/).map(Number);
+      const vbW = (vb[2] > 0) ? vb[2] : 100;
+
+      // Bỏ rect nền (thường là rect đầu tiên full-width màu xám nhạt)
+      const segs = rects.map((rc) => {
+        const w = parseFloat(rc.getAttribute('width') || '0');
+        const x = parseFloat(rc.getAttribute('x') || '0');
+        const fill = rc.getAttribute('fill') || '';
+        const title = rc.querySelector('title')?.textContent || '';
+        return { x, w, pct: (w / vbW) * 100, fill, title };
+      }).filter((s) => s.pct > 0.3 && !/^(#e2e8f0|#f1f5f9|var\(--border\)|rgba\(148)/i.test(s.fill.trim()));
+
+      // Lọc trùng nếu có rect nền 100% cùng màu track
+      const filtered = segs.length > 1 ? segs.filter((s) => !(s.pct > 99.5 && /e2e8f0|cbd5e1/i.test(s.fill))) : segs;
+      if (!filtered.length) return;
+
+      filtered.sort((a, b) => a.x - b.x);
+      const bar = document.createElement('div');
+      bar.className = 'v862-flex-bar';
+      filtered.forEach((s) => {
+        const d = document.createElement('div');
+        d.className = 'v862-fb-seg';
+        d.style.width = s.pct.toFixed(2) + '%';
+        d.style.background = s.fill || 'var(--primary)';
+        if (s.title) d.title = s.title;
+        if (s.pct >= 12) d.textContent = Math.round(s.pct) + '%';
+        bar.appendChild(d);
+      });
+
+      svg.dataset.v862Fixed = '1';
+      svg.style.display = 'none';
+      svg.insertAdjacentElement('afterend', bar);
+    });
+
   }
 
   let _v86Timer = null;
@@ -615,7 +656,7 @@
   setTimeout(runDomEnhancementsV86, 300);
 
   NP.V86 = {
-    version: 'V8.6',
+    version: 'V8.6.2',
     parseDobFlexible,
     openSmartDobImporterModal,
     runDomEnhancementsV86

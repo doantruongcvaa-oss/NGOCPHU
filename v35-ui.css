@@ -5411,3 +5411,40 @@ html[data-theme="cyber"] .v85-delta.is-down { background: rgba(239, 68, 68, 0.22
   .v861-score { font-size: 12px; }
   .v85-delta { min-width: 40px; padding: 2px 5px; font-size: 11px; }
 }
+
+
+/* =====================================================================
+   V8.6.2 PRO: THANH TIẾN ĐỘ PHÂN ĐOẠN HTML/CSS ĐỒNG NHẤT 22PX (0% MÉO CHỮ)
+   ===================================================================== */
+.v862-flex-bar {
+  display: flex;
+  width: 100%;
+  height: 22px;
+  min-height: 22px;
+  max-height: 22px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--border);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.09);
+}
+.v862-fb-seg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  font-size: 11px;
+  font-weight: 800;
+  color: #FFFFFF;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  letter-spacing: 0.01em;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+  transition: width 0.25s ease;
+}
+.v862-fb-seg + .v862-fb-seg {
+  box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.35);
+}
+/* Giữ tỷ lệ chuẩn nếu SVG gốc chưa kịp nâng cấp */
+svg.v74-svg-bar { height: 22px !important; }
+svg.v74-svg-bar text { display: none !important; }

@@ -663,13 +663,21 @@
         ${scoped.length ? `<div class="info-banner teal">${NP.icon('bookOpen', 'ico-sm')}<div><strong>Toàn trường (${scoped.length} buổi học trong ${NP.esc(CA.selectedWeek === 'ALL' ? 'tất cả tuần' : CA.selectedWeek)}):</strong> Tốt <strong>${sAll.tot}</strong> · Khá <strong>${sAll.kha}</strong> · TB <strong>${sAll.tb}</strong> · Yếu/Kém <strong>${sAll.yeu + sAll.kem}</strong>.</div></div>` : ''}`;
     } else if (CA.activeTab === 'officers') {
       const scopedOff = officerWorkload.filter((o) => CA.officerScope === 'all' ? true : (String(o.class_code || '').toUpperCase() === cls));
+      const activeOffWeeks = [...new Set(officerWorkload.flatMap((o) => Object.entries(o.by_week || {}).filter(([, v]) => Number(v) > 0).map(([k]) => parseWeekNum(k))).filter((n) => n > 0))].sort((a, b) => b - a);
       const rowsOff = scopedOff.map((o) => {
-        let ops = o.save_ops || o.score_entries || 0;
-        if (CA.officerPeriod === 'week' && selWn > 0) ops = (o.by_week && o.by_week[`Tuần ${selWn}`]) || 0;
-        else if (CA.officerPeriod === 'hk1') ops = Object.entries(o.by_week || {}).reduce((s, [k, v]) => s + (parseWeekNum(k) <= 18 ? Number(v) : 0), 0);
-        else if (CA.officerPeriod === 'hk2') ops = Object.entries(o.by_week || {}).reduce((s, [k, v]) => s + (parseWeekNum(k) >= 19 ? Number(v) : 0), 0);
+        let ops = Number(o.year_ops || o.save_ops || o.score_entries || 0);
+        const byWEntries = Object.entries(o.by_week || {});
+        if (CA.officerPeriod === 'week' && selWn > 0) {
+          ops = (o.by_week && Number(o.by_week[`Tuần ${selWn}`])) || 0;
+        } else if (CA.officerPeriod === 'hk1') {
+          const sumW = byWEntries.reduce((s, [k, v]) => s + (parseWeekNum(k) <= 18 ? Number(v) : 0), 0);
+          ops = o.hk1_ops != null ? Number(o.hk1_ops) : (sumW || ops);
+        } else if (CA.officerPeriod === 'hk2') {
+          const sumW = byWEntries.reduce((s, [k, v]) => s + (parseWeekNum(k) >= 19 ? Number(v) : 0), 0);
+          ops = o.hk2_ops != null ? Number(o.hk2_ops) : sumW;
+        }
         return Object.assign({}, o, { displayOps: ops });
-      }).filter((o) => o.displayOps > 0 || CA.officerScope === 'class').sort((a, b) => b.displayOps - a.displayOps || b.score_entries - a.score_entries);
+      }).filter((o) => o.displayOps > 0 || CA.officerScope === 'class').sort((a, b) => b.displayOps - a.displayOps || (b.score_entries || 0) - (a.score_entries || 0));
       tabBodyHtml = `
         <div class="card">
           <div class="card-header" style="gap:8px; flex-wrap:wrap;">
@@ -682,6 +690,7 @@
               <div class="v67-layout-toggle">
                 <button type="button" class="v67-lt-btn ${CA.officerPeriod === 'week' ? 'active' : ''}" data-oper="week">Tuần ${selWn}</button>
                 <button type="button" class="v67-lt-btn ${CA.officerPeriod === 'hk1' ? 'active' : ''}" data-oper="hk1">HK1</button>
+                <button type="button" class="v67-lt-btn ${CA.officerPeriod === 'hk2' ? 'active' : ''}" data-oper="hk2">HK2</button>
                 <button type="button" class="v67-lt-btn ${CA.officerPeriod === 'all' ? 'active' : ''}" data-oper="all">Cả năm</button>
               </div>
             </div>
@@ -691,7 +700,15 @@
               ${NP.icon('shield', 'ico-sm')}
               <div><strong>Nguyên tắc thống kê chuẩn V39.7:</strong> 1 lần bấm Lưu dữ liệu (từ <code>AUDIT_LOG</code>) tính là 1 lượt thao tác; tự động gộp số lượt cho cán bộ kiêm nhiệm Sao đỏ &amp; Ban Cán Sự.</div>
             </div>
-            ${!rowsOff.length ? `<div class="empty-state" style="padding:18px;"><p style="font-size:12.5px; color:var(--text-muted);">Chưa có dữ liệu khối lượng Sao đỏ / BCS — hãy bấm <strong>Đồng bộ Thi đua (V8.6)</strong>.</p></div>` : `
+            ${!rowsOff.length ? `<div class="empty-state" style="padding:18px;">
+              ${officerWorkload.length > 0
+                ? `<p style="font-size:12.8px; color:var(--text-main); margin-bottom:9px;">Kỳ đang chọn (<strong>${CA.officerPeriod === 'week' ? `Tuần ${selWn}` : CA.officerPeriod.toUpperCase()}</strong>) chưa có lượt lưu nào${activeOffWeeks.length ? ` (đã có dữ liệu tại: <strong>${activeOffWeeks.slice(0, 4).map((w) => 'T' + w).join(', ')}</strong>)` : ''}.</p>
+                   <div style="display:flex; gap:6px; justify-content:center; flex-wrap:wrap;">
+                     <button type="button" class="btn btn-primary btn-sm" data-oper="all">Xem Cả năm (${officerWorkload.length} cán bộ)</button>
+                     ${activeOffWeeks.length ? `<button type="button" class="btn btn-soft btn-sm" id="btn-v862-jump-off-wk" data-jwk="Tuần ${activeOffWeeks[0]}">Xem Tuần ${activeOffWeeks[0]}</button>` : ''}
+                   </div>`
+                : `<p style="font-size:12.5px; color:var(--text-muted);">Chưa có dữ liệu khối lượng Sao đỏ / BCS — hãy bấm <strong>Đồng bộ Thi đua (V8.6)</strong>.</p>`}
+            </div>` : `
               <div class="table-wrap"><table class="data-table">
                 <thead><tr><th style="width:42px; text-align:center;">#</th><th>Họ và tên</th><th>Chi đoàn</th><th>Chức danh</th><th style="text-align:center;">Lượt lưu</th><th style="text-align:center;">Bản ghi điểm</th></tr></thead>
                 <tbody>
@@ -790,6 +807,7 @@
     container.querySelectorAll('[data-ca-sf]').forEach((b) => { b.onclick = () => { CA.stuFilter = b.dataset.caSf; renderHomeroomDashboard(container); }; });
     container.querySelectorAll('[data-oscope]').forEach((b) => { b.onclick = () => { CA.officerScope = b.dataset.oscope; renderHomeroomDashboard(container); }; });
     container.querySelectorAll('[data-oper]').forEach((b) => { b.onclick = () => { CA.officerPeriod = b.dataset.oper; renderHomeroomDashboard(container); }; });
+    const jWk = document.getElementById('btn-v862-jump-off-wk'); if (jWk) jWk.onclick = () => { CA.selectedWeek = jWk.dataset.jwk; CA.officerPeriod = 'week'; renderHomeroomDashboard(container); };
     container.querySelectorAll('[data-pick-cls]').forEach((el) => {
       el.onclick = () => { const picked = el.dataset.pickCls; if (picked && allowed.includes(picked)) { CA.selectedClass = picked; renderHomeroomDashboard(container); } };
     });
@@ -994,7 +1012,7 @@
   async function renderAdminConductPro(container) { return renderHomeroomDashboard(container); }
 
   NP.ConductAnalytics = {
-    version: 'V8.6.1', state: CA,
+    version: 'V8.6.2', state: CA,
     renderHomeroomDashboard, renderStudentConductPro, renderAdminConductPro,
     preloadStudentOfficerBadge, getStudentOfficer, runDirectDoanV85Sync, runDirectDoanV86Sync: runDirectDoanV85Sync, getWeekDateRange
   };
