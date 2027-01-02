@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>NGỌC PHÚ PHYSICS — Quản trị Học tập &amp; Đánh giá</title>
+  <meta name="theme-color" content="#0F2A3F" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Ngọc Phú Physics" />
+
+  <!-- PWA Manifest & Biểu tượng ứng dụng 192/512 -->
+ <link rel="manifest" href="./manifest.webmanifest?v=8.6" />
+  <link rel="icon" type="image/png" sizes="512x512" href="./logo.png?v=8.6.3" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=8.6" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,400&display=swap" rel="stylesheet" />
+
+  <!-- KaTeX (Công thức Toán - Lý - Hóa + mhchem) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/mhchem.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+  <!-- Supabase JS v2 (có CDN dự phòng khi mạng 4G chập chờn) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" onerror="window.__NP_SB_CDN1_ERR__=1"></script>
+  <script>
+    if (!window.supabase && navigator.onLine !== false) {
+      document.write('<scr' + 'ipt src="https://unpkg.com/@supabase/supabase-js@2"><\/scr' + 'ipt>');
+    }
+  </script>
+
+  <!-- SheetJS, JSZip & QRCode -->
+  <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+
+  <link rel="stylesheet" href="styles.css?v=5.1" />
+  <link rel="stylesheet" href="v35-ui.css?v=8.6.3" />
+</head>
+<body>
+  <div id="app" class="app-root">
+    <div class="initial-loader">
+      <div class="v50-loader-card is-boot">
+        <div class="v50-loader-orb-wrap">
+          <div class="v50-loader-ring"></div>
+          <div class="v50-loader-orb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M 19.05 9.43 A 7.5 7.5 0 0 0 4.76 10.06"/><path d="M 3.61 7.07 L 4.76 10.06 L 7.25 8.05"/><path d="M 4.95 14.57 A 7.5 7.5 0 0 0 19.24 13.94"/><path d="M 20.39 16.93 L 19.24 13.94 L 16.75 15.95"/></svg></div>
+        </div>
+        <div class="v50-loader-title">Đang khởi động ứng dụng...</div>
+        <div class="v50-loader-sub">NGỌC PHÚ PHYSICS • Đang tải dữ liệu</div>
+        <div class="v50-loader-track"><div class="v50-loader-bar"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Thanh bản quyền mảnh 1 dòng cố định mép dưới -->
+  <footer id="global-copyright-footer" class="v35-fixed-footer no-print" aria-label="Bản quyền"></footer>
+
+  <!-- Vùng tương thích ngược ẩn -->
+  <div id="ghost-left-dock" class="ghost-left-dock no-print" style="display:none !important;"></div>
+  <div id="ghost-bottom-dock" class="ghost-bottom-dock no-print" data-has-content="0" style="display:none !important;"></div>
+
+  <!-- Vùng in PDF -->
+  <div id="print-root" class="print-only-root"></div>
+
+  <!-- Thông báo nổi & Hộp thoại -->
+  <div id="toast-container" class="toast-container no-print" aria-live="polite"></div>
+  <div id="modal-root" class="no-print"></div>
+
+  <!-- Giám sát khởi động & Đăng ký PWA Service Worker -->
+  <script>
+    (function () {
+      try {
+        var _lmap = { indigo:'prism', emerald:'sage', dark:'cyber', lab:'teal', ivory:'teal' }; var _rt = localStorage.getItem('np_theme_v3') || 'teal'; var savedTheme = _lmap[_rt] || _rt;
+        document.documentElement.setAttribute('data-theme', savedTheme);
+        if (localStorage.getItem('np_large_text_v51') === '1') document.documentElement.classList.add('v51-large-text');
+      } catch (e) {}
+
+      window.__NP_ERRORS__ = [];
+      window.addEventListener('error', function (e) {
+        if (e && e.message) window.__NP_ERRORS__.push(e.message);
+      });
+      window.addEventListener('unhandledrejection', function (e) {
+        if (e && e.reason) window.__NP_ERRORS__.push(String(e.reason.message || e.reason));
+      });
+
+      // Bắt sự kiện cài đặt App (PWA) trên Android Chrome / Edge / Desktop
+      window.__NP_INSTALL_PROMPT__ = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__NP_INSTALL_PROMPT__ = e;
+        document.documentElement.setAttribute('data-pwa-can-install', '1');
+        var btn = document.getElementById('v4-pwa-install-btn');
+        if (btn) btn.style.display = 'inline-flex';
+      });
+      window.addEventListener('appinstalled', function () {
+        window.__NP_INSTALL_PROMPT__ = null;
+        document.documentElement.removeAttribute('data-pwa-can-install');
+        var btn = document.getElementById('v4-pwa-install-btn'); if (btn) btn.style.display = 'none';
+        var b2 = document.getElementById('v863-login-pwa-btn'); if (b2) b2.style.display = 'none';
+        if (window.NP && window.NP.toast) window.NP.toast('Đã cài đặt Ngọc Phú Physics thành ứng dụng!', 'success');
+      });
+
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('./sw.js?v=8.6.3', { scope: './' }).catch(function () {});
+        });
+      }
+
+      setTimeout(function () {
+        var loader = document.querySelector('#app .initial-loader');
+        if (!loader) return;
+        if (window.NP && typeof window.NP.init === 'function' && !window.__NP_INIT_STARTED__ && !window.__NP_RETRY_INIT__) {
+          window.__NP_RETRY_INIT__ = true;
+          try { window.NP.init(); } catch (err) { window.__NP_ERRORS__.push(err.message); }
+        }
+        setTimeout(function () {
+          var still = document.querySelector('#app .initial-loader');
+          if (!still) return;
+          var rawErr = window.__NP_BOOT_ERR__ || (window.__NP_ERRORS__ && window.__NP_ERRORS__[0]) || '';
+          var errMsg = (navigator.onLine === false)
+            ? 'Thiết bị chưa bật kết nối mạng (Wi-Fi/4G). Nếu đã đăng nhập trước đó, hãy bấm Thử lại để mở chế độ Ngoại tuyến.'
+            : (rawErr || 'Kết nối máy chủ quá lâu hoặc mạng 4G đang yếu.');
+          still.innerHTML =
+            '<div class="card" style="max-width:460px; width:100%; text-align:left;">' +
+              '<div class="card-header"><strong style="color:var(--danger);">Khởi động chậm hoặc gặp lỗi</strong></div>' +
+              '<div class="card-body">' +
+                '<div class="info-banner danger" style="margin-bottom:12px;"><div>' + errMsg.replace(/</g, '&lt;') + '</div></div>' +
+                '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
+                  '<button type="button" class="btn btn-primary btn-sm" id="btn-boot-recover">Xóa phiên cũ &amp; Tải lại</button>' +
+                  '<button type="button" class="btn btn-outline btn-sm" onclick="location.reload()">Thử lại</button>' +
+                '</div>' +
+              '</div>' +
+            '</div>';
+          var rb = document.getElementById('btn-boot-recover');
+          if (rb) rb.onclick = function () {
+            try { localStorage.removeItem('np_exam_session_v1'); } catch (e) {}
+            location.href = location.pathname + '?r=' + Date.now();
+          };
+        }, 4000);
+      }, 6500);
+    })();
+  </script>
+
+  <!-- LÕI CẤU HÌNH HỆ THỐNG (v5.0 Pro) -->
+  <script>
+    window.NP = window.NP || {};
+
+    window.NP.CONFIG = {
+      APP_NAME: 'NGỌC PHÚ PHYSICS',
+      APP_BRAND_EN: 'NGỌC PHÚ PHYSICS',
+      APP_SYSTEM_TITLE: 'Hệ sinh thái Quản trị Học tập & Đánh giá',
+      APP_VERSION: 'V8.6.3',
+      APP_TAGLINE: 'Kiểm tra trực tuyến • Đảo đề • Chấm phiếu OMR',
+      SCHOOL_NAME: 'TRƯỜNG THPT CHU VĂN AN A',
+      DEPARTMENT_NAME: 'SỞ GD&ĐT ĐỒNG NAI',
+      COPYRIGHT: {
+        owner: 'Đặng Ngọc Phú',
+        email: 'ngocphuvl89@gmail.com',
+        phone: '0979545416',
+        phoneDisplay: '0979 545 416',
+        year: '2026–2027',
+        version: 'V8.6.3 Pro'
+      },
+      SUPABASE_URL: 'https://vjvrjcvqbgjpotonxmme.supabase.co',
+      SUPABASE_KEY: 'sb_publishable_jkvq7p5aNlCCnulZcTVUag_n5XepalB',
+      STORAGE_BUCKET: 'exam-images',
+      SESSION_STORAGE_KEY: 'np_exam_session_v1',
+      BIO_STORAGE_KEY: 'np_biometric_vault_v3',
+      SIDEBAR_PREF_KEY: 'np_sidebar_collapsed_v3',
+      THEME_STORAGE_KEY: 'np_theme_v3'
+    };
+
+    window.NP.PRESETS = {
+      SUBJECTS: [
+        'Vật lí', 'Toán học', 'Hóa học', 'Sinh học', 'Tiếng Anh',
+        'Lịch sử', 'Địa lí', 'GDKT & PL', 'Tin học',
+        'Công nghệ (Công nghiệp)', 'Công nghệ (Nông nghiệp)',
+        'Giáo dục QP & AN', 'Ngữ văn',
+        'Tiếng Pháp', 'Tiếng Nhật', 'Tiếng Trung', 'Tiếng Hàn'
+      ],
+      PURPOSES: [
+        'Kiểm tra thường xuyên lần 1',
+        'Kiểm tra thường xuyên lần 2',
+        'Kiểm tra thường xuyên lần 3',
+        'Kiểm tra giữa học kì I',
+        'Kiểm tra cuối học kì I',
+        'Kiểm tra giữa học kì II',
+        'Kiểm tra cuối học kì II',
+        'Ôn tập chương',
+        'Thi thử tốt nghiệp THPT'
+      ],
+      DURATIONS: [15, 30, 45, 50, 60, 90, 0],
+      PHYSICS_CONSTANTS: [
+        { name: 'Đổi nhiệt độ Kelvin', val: 'T(K) = t(°C) + 273' },
+        { name: 'Hằng số khí lí tưởng', val: 'R = 8,31 J/(mol·K)' },
+        { name: 'Hằng số Boltzmann', val: 'k = 1,38·10⁻²³ J/K' },
+        { name: 'Số Avogadro', val: 'N_A = 6,02·10²³ mol⁻¹' },
+        { name: 'Áp suất chuẩn', val: '1 atm = 1,013·10⁵ Pa | 1 bar = 10⁵ Pa' },
+        { name: 'Gia tốc trọng trường', val: 'g = 9,8 m/s² (hoặc 10 m/s²)' },
+        { name: 'Tốc độ ánh sáng', val: 'c = 3·10⁸ m/s' },
+        { name: 'Hằng số Planck', val: 'h = 6,626·10⁻³⁴ J·s' },
+        { name: 'Điện tích nguyên tố', val: 'e = 1,6·10⁻¹⁹ C' },
+        { name: '1 amu (u)', val: '1 u ≈ 931,5 MeV/c²' }
+      ]
+    };
+
+    window.NP.ensureSupabaseClient = function () {
+      if (window.NP.sb) return Promise.resolve(window.NP.sb);
+      var build = function () {
+        if (window.supabase && typeof window.supabase.createClient === 'function') {
+          window.NP.sb = window.supabase.createClient(
+            window.NP.CONFIG.SUPABASE_URL,
+            window.NP.CONFIG.SUPABASE_KEY,
+            { auth: { persistSession: false, autoRefreshToken: false } }
+          );
+          window.__NP_BOOT_ERR__ = '';
+          return window.NP.sb;
+        }
+        return null;
+      };
+      var ready = build();
+      if (ready) return Promise.resolve(ready);
+      if (navigator.onLine === false) return Promise.resolve(null);
+      if (window.NP._sbLoadP) return window.NP._sbLoadP;
+      window.NP._sbLoadP = new Promise(function (resolve) {
+        var urls = [
+          'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
+          'https://unpkg.com/@supabase/supabase-js@2'
+        ];
+        var tryIdx = function (k) {
+          if (k >= urls.length) { window.NP._sbLoadP = null; return resolve(null); }
+          var s = document.createElement('script');
+          s.src = urls[k];
+          s.onload = function () { var c = build(); if (c) { window.NP._sbLoadP = null; resolve(c); } else tryIdx(k + 1); };
+          s.onerror = function () { tryIdx(k + 1); };
+          document.head.appendChild(s);
+        };
+        tryIdx(0);
+      });
+      return window.NP._sbLoadP;
+    };
+
+    if (window.supabase && typeof window.supabase.createClient === 'function') {
+      window.NP.sb = window.supabase.createClient(
+        window.NP.CONFIG.SUPABASE_URL,
+        window.NP.CONFIG.SUPABASE_KEY,
+        { auth: { persistSession: false, autoRefreshToken: false } }
+      );
+    } else {
+      window.NP.sb = null;
+      if (navigator.onLine !== false) {
+        window.__NP_BOOT_ERR__ = 'Không tải được thư viện kết nối máy chủ. Vui lòng kiểm tra Wi-Fi/4G và bấm Thử lại.';
+      }
+    }
+
+    window.NP.Modules = window.NP.Modules || {};
+
+    // KHÓA CHỐNG TRÀN NGĂN XẾP ("Maximum call stack size exceeded"):
+    // Ngăn việc v35-export-work.js & v35-excel-analytics.js bọc lồng NP.rpc lặp vô hạn
+    (function () {
+      var _rpcSeq = 0;
+      var isRawNetMsg = function (msg) {
+        return /failed to fetch|networkerror|load failed|network request failed|fetch failed|the internet connection appears to be offline|err_internet_disconnected|err_name_not_resolved/i.test(String(msg || ''));
+      };
+      var makeNetErr = function (msg) {
+        var err = new Error(msg);
+        err.isNetworkError = true;
+        return err;
+      };
+      var baseRpc = async function (fnName, params = {}, timeoutMs = 15000) {
+        if (navigator.onLine === false) {
+          throw makeNetErr('Thiết bị chưa kết nối mạng (Wi-Fi/4G). Vui lòng bật mạng để đồng bộ hoặc đăng nhập.');
+        }
+        if (!window.NP.sb && typeof window.NP.ensureSupabaseClient === 'function') {
+          await window.NP.ensureSupabaseClient();
+        }
+        if (!window.NP.sb) {
+          throw makeNetErr('Chưa kết nối được máy chủ (mạng Wi-Fi/4G đang yếu hoặc bị gián đoạn). Vui lòng kiểm tra mạng rồi thử lại.');
+        }
+        var reqId = ++_rpcSeq;
+        try { if (typeof window.NP._onRpcStart === 'function') window.NP._onRpcStart(reqId, fnName, params); } catch (e) {}
+        try {
+          var execOnce = async function () {
+            const timer = new Promise((_, reject) =>
+              setTimeout(() => reject(makeNetErr('Máy chủ phản hồi quá lâu (mạng đang yếu). Vui lòng thử lại.')), timeoutMs)
+            );
+            const { data, error } = await Promise.race([
+              window.NP.sb.rpc(fnName, params),
+              timer
+            ]);
+            if (error) {
+              if (isRawNetMsg(error.message)) {
+                throw makeNetErr('Thiết bị chưa kết nối mạng (Wi-Fi/4G) hoặc kết nối máy chủ bị gián đoạn. Vui lòng kiểm tra mạng rồi thử lại.');
+              }
+              var errTxt = String(error.message || 'Lỗi kết nối máy chủ.');
+              if (/phi[eê]n\s*đăng\s*nh[ậa]p|h[ếe]t\s*h[ạa]n|invalid\s*session/i.test(errTxt)
+                  && !/^rpc_(login|biometric_login|register_teacher|get_session|logout)$/.test(String(fnName || ''))) {
+                try { if (typeof window.NP._onSessionExpired === 'function') window.NP._onSessionExpired(errTxt); } catch (_se) {}
+              }
+              throw new Error(errTxt);
+            }
+            return data;
+          };
+          try {
+            return await execOnce();
+          } catch (firstErr) {
+            if (isRawNetMsg(firstErr && firstErr.message)) {
+              firstErr = makeNetErr('Thiết bị chưa kết nối mạng (Wi-Fi/4G) hoặc kết nối máy chủ bị gián đoạn. Vui lòng kiểm tra mạng rồi thử lại.');
+            }
+            var canRetry = (firstErr && firstErr.isNetworkError) && navigator.onLine !== false &&
+              (fnName === 'rpc_login' || fnName === 'rpc_get_session' || fnName.indexOf('list') >= 0 || fnName.indexOf('get') >= 0);
+            if (canRetry) {
+              await new Promise(function (r) { setTimeout(r, 650); });
+              return await execOnce();
+            }
+            throw firstErr;
+          }
+        } catch (err) {
+          if (isRawNetMsg(err && err.message)) {
+            throw makeNetErr('Thiết bị chưa kết nối mạng (Wi-Fi/4G) hoặc kết nối máy chủ bị gián đoạn. Vui lòng kiểm tra mạng rồi thử lại.');
+          }
+          throw err;
+        } finally {
+          try { if (typeof window.NP._onRpcEnd === 'function') window.NP._onRpcEnd(reqId, fnName); } catch (e) {}
+        }
+      };
+      var _curRpc = baseRpc;
+      var _hookFlags = {};
+      var _hookSigs = new Set();
+      var _wrapCount = 0;
+
+      Object.defineProperty(window.NP, 'rpc', {
+        configurable: true,
+        enumerable: true,
+        get: function () { return _curRpc; },
+        set: function (nextFn) {
+          if (typeof nextFn !== 'function') return;
+          var isExport = !!nextFn.__v35ExportHooked;
+          var isExcel = !!nextFn.__v35ExcelHooked;
+          var isShield = !!nextFn.__v35ExamShielded;
+          if (isExport && _hookFlags.__v35ExportHooked) return;
+          if (isExcel && _hookFlags.__v35ExcelHooked) return;
+          if (isShield && _hookFlags.__v35ExamShielded) return;
+
+          var sig = '';
+          try { sig = Function.prototype.toString.call(nextFn).slice(0, 180); } catch (e) {}
+          if (sig && _hookSigs.has(sig)) return;
+          if (_wrapCount >= 5) return;
+
+          if (isExport) _hookFlags.__v35ExportHooked = true;
+          if (isExcel) _hookFlags.__v35ExcelHooked = true;
+          if (isShield) _hookFlags.__v35ExamShielded = true;
+          if (sig) _hookSigs.add(sig);
+
+          // Bảo toàn toàn bộ cờ hook trên hàm mới để không module nào bọc lặp
+          Object.keys(_hookFlags).forEach(function (k) {
+            try { nextFn[k] = true; } catch (e) {}
+          });
+          _wrapCount++;
+          _curRpc = nextFn;
+        }
+      });
+    })();
+
+    window.NP.getSession = function () {
+      try { const raw = localStorage.getItem(window.NP.CONFIG.SESSION_STORAGE_KEY); return raw ? JSON.parse(raw) : null; }
+      catch (e) { return null; }
+    };
+    window.NP.setSession = function (sessionObj) {
+      try {
+        if (!sessionObj) localStorage.removeItem(window.NP.CONFIG.SESSION_STORAGE_KEY);
+        else localStorage.setItem(window.NP.CONFIG.SESSION_STORAGE_KEY, JSON.stringify(sessionObj));
+      } catch (e) {}
+    };
+
+    window.NP.esc = function (str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    };
+    window.NP.removeAccents = function (str) {
+      return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+    };
+    window.NP.fmtDateTime = function (iso) {
+      if (!iso) return '—';
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return '—';
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    };
+    window.NP.initials = function (fullName) {
+      const parts = String(fullName || 'NP').trim().split(/\s+/);
+      if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+      return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    };
+    window.NP.checkStrongPassword = function (pw) {
+      const s = String(pw || '');
+      return {
+        lengthOk: s.length >= 8 && s.length <= 12,
+        hasUpper: /[A-Z]/.test(s),
+        hasLower: /[a-z]/.test(s),
+        hasDigit: /[0-9]/.test(s),
+        hasSpecial: /[^A-Za-z0-9]/.test(s),
+        noSpaceOrAccent: s.length > 0 && /^[!-~]+$/.test(s),
+        get valid() {
+          return this.lengthOk && this.hasUpper && this.hasLower && this.hasDigit && this.hasSpecial && this.noSpaceOrAccent;
+        }
+      };
+    };
+    window.NP.normalizeSchoolName = function (raw) {
+      var s = String(raw || '').trim().replace(/\s+/g, ' ');
+      if (!s) return window.NP.CONFIG.SCHOOL_NAME || 'TRƯỜNG THPT CHU VĂN AN A';
+      var norm = window.NP.removeAccents(s).replace(/[^a-z0-9]+/g, ' ').trim();
+      var compact = norm.replace(/\s+/g, '');
+      if (
+        compact === 'cva' || compact === 'cvaa' || compact === 'thptcva' || compact === 'thptcvaa' ||
+        compact === 'truongcva' || compact === 'truongcvaa' || compact === 'truongthptcva' || compact === 'truongthptcvaa' ||
+        norm === 'chu van an' || norm === 'chu van an a' || norm === 'thpt chu van an' || norm === 'thpt chu van an a' ||
+        norm === 'truong chu van an' || norm === 'truong chu van an a' || norm === 'truong thpt chu van an' || norm === 'truong thpt chu van an a' ||
+        (/chu\s*van\s*an/.test(norm) && !/\bb\b/.test(norm))
+      ) {
+        return 'TRƯỜNG THPT CHU VĂN AN A';
+      }
+      var up = s.toUpperCase();
+      if (/^THPT\s+/.test(up) && !up.startsWith('TRƯỜNG ')) up = 'TRƯỜNG ' + up;
+      return up;
+    };
+    window.NP.normalizeDeptName = function (raw) {
+      var s = String(raw || '').trim().replace(/\s+/g, ' ');
+      if (!s) return 'SỞ GD&ĐT ĐỒNG NAI';
+      var norm = window.NP.removeAccents(s);
+      if (norm.includes('dong nai')) return 'SỞ GD&ĐT ĐỒNG NAI';
+      return s.toUpperCase();
+    };
+    window.NP.checkSimplePin = function (pin) {
+      var s = String(pin || '');
+      var trimmed = s.trim();
+      return {
+        lengthOk: s.length >= 6 && s.length <= 12,
+        noEdgeSpace: s.length > 0 && s === trimmed,
+        get valid() { return this.lengthOk && this.noEdgeSpace; }
+      };
+    };
+    window.NP.evalPasswordStrength = function (pw) {
+      var s = String(pw || '');
+      if (!s.length) return { level: 0, pct: 0, label: '', color: '#94A3B8', cls: '' };
+      if (s.length < 6) return { level: 0, pct: 18, label: 'Quá ngắn (cần 6–12 ký tự)', color: '#EF4444', cls: 's-short' };
+      if (s.length > 12) return { level: 0, pct: 100, label: 'Vượt quá 12 ký tự', color: '#EF4444', cls: 's-short' };
+      var hasLower = /[a-zà-ỹ]/.test(s);
+      var hasUpper = /[A-ZÀ-Ỹ]/.test(s);
+      var hasDigit = /[0-9]/.test(s);
+      var hasSpecial = /[^A-Za-z0-9À-ỹà-ỹ]/.test(s);
+      var kinds = (hasLower ? 1 : 0) + (hasUpper ? 1 : 0) + (hasDigit ? 1 : 0) + (hasSpecial ? 1 : 0);
+      var isRepeat = /^(.)\1+$/.test(s) || /^(?:012345|123456|654321|abcdef|111111|000000)/i.test(s);
+      var score = 1;
+      if (isRepeat) score = 1;
+      else if (kinds === 1 && s.length <= 7) score = 1;
+      else if (kinds === 1 || (kinds === 2 && s.length <= 7)) score = 2;
+      else if ((kinds >= 3 && s.length >= 10) || (kinds === 4 && s.length >= 8)) score = 4;
+      else score = 3;
+      var map = {
+        1: { pct: 32, label: 'Rất yếu', color: '#F97316', cls: 's-veryweak' },
+        2: { pct: 55, label: 'Yếu', color: '#F59E0B', cls: 's-weak' },
+        3: { pct: 78, label: 'Khá mạnh', color: '#0EA5E9', cls: 's-good' },
+        4: { pct: 100, label: 'Mạnh', color: '#10B981', cls: 's-strong' }
+      };
+      var m = map[score];
+      return { level: score, pct: m.pct, label: m.label, color: m.color, cls: m.cls };
+    };
+    window.NP.formatSchoolDisplay = function (raw) {
+      var s = String(raw || window.NP.CONFIG.SCHOOL_NAME || '').trim().replace(/\s+/g, ' ');
+      if (!s) return 'Trường THPT Chu Văn An A';
+      var upperCount = (s.match(/[A-ZÀ-Ỹ]/g) || []).length;
+      var letterCount = (s.match(/[A-Za-zÀ-ỹ]/g) || []).length;
+      if (letterCount > 0 && (upperCount / letterCount) < 0.72) return s;
+      var keepUpper = { THPT: 1, THCS: 1, TH: 1, GDNN: 1, GDTX: 1, TP: 1, TT: 1, DTNT: 1, CVA: 1, A: 1, B: 1, C: 1 };
+      return s.toLowerCase().split(' ').map(function (w) {
+        var u = w.toUpperCase();
+        if (keepUpper[u]) return u;
+        return w.charAt(0).toUpperCase() + w.slice(1);
+      }).join(' ');
+    };
+    window.NP.renderMath = function (el) {
+      if (!el || typeof window.renderMathInElement !== 'function') return;
+      try {
+        window.renderMathInElement(el, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '$', right: '$', display: false },
+            { left: '\\(', right: '\\)', display: false },
+            { left: '\\[', right: '\\]', display: true }
+          ],
+          throwOnError: false
+        });
+      } catch (e) {}
+    };
+
+    window.NP.Biometric = {
+      isSupported() { return !!(window.PublicKeyCredential && navigator.credentials && window.isSecureContext); },
+      _keyFor(role) {
+        const r = (role === 'student') ? 'student' : 'teacher';
+        return r === 'student' ? 'np_bio_vault_student_v7' : 'np_bio_vault_teacher_v7';
+      },
+      getVault(role) {
+        const r = role || (window.NP?.state?.session?.role === 'student' ? 'student' : 'teacher');
+        try {
+          const raw = localStorage.getItem(this._keyFor(r));
+          if (raw) return JSON.parse(raw);
+          const leg = localStorage.getItem(window.NP.CONFIG.BIO_STORAGE_KEY);
+          if (leg) {
+            const obj = JSON.parse(leg);
+            if (obj && (obj.role || 'teacher') === r) {
+              localStorage.setItem(this._keyFor(r), leg);
+              return obj;
+            }
+          }
+        } catch (e) {}
+        return null;
+      },
+      isEnabled(role) {
+        const v = this.getVault(role);
+        return !!(v && v.credId && (v.bioToken || v.token));
+      },
+      disable(role) {
+        const r = role || (window.NP?.state?.session?.role === 'student' ? 'student' : 'teacher');
+        const v = this.getVault(r);
+        if (v && v.bioToken && window.NP && typeof window.NP.rpc === 'function' && navigator.onLine !== false) {
+          window.NP.rpc('rpc_biometric_revoke', { p_bio_token: v.bioToken }).catch(function () {});
+        }
+        try {
+          localStorage.removeItem(this._keyFor(r));
+          if (r === 'teacher') localStorage.removeItem(window.NP.CONFIG.BIO_STORAGE_KEY);
+        } catch (e) {}
+      },
+      async register(session) {
+        if (!this.isSupported()) throw new Error('Thiết bị chưa hỗ trợ Vân tay / Face ID.');
+        if (!session || !session.token || !session.user) throw new Error('Phiên đăng nhập không hợp lệ.');
+        const role = session.role === 'student' ? 'student' : 'teacher';
+        if (role === 'student' && session.user.is_default_password) {
+          throw new Error('Em hãy đổi mật khẩu mặc định (ngày sinh) sang mật khẩu riêng trước khi bật Vân tay / Face ID nhé!');
+        }
+        const challenge = new Uint8Array(32); crypto.getRandomValues(challenge);
+        const uid = new TextEncoder().encode((role + '_' + String(session.user.id || 'user')).slice(0, 32));
+        const uname = role === 'student'
+          ? (session.user.vnedu_code || 'hocsinh')
+          : (session.user.email || session.user.username || 'teacher');
+        const cred = await navigator.credentials.create({
+          publicKey: {
+            challenge, rp: { name: window.NP.CONFIG.APP_NAME },
+            user: { id: uid, name: uname, displayName: session.user.full_name || (role === 'student' ? 'Học sinh' : 'Giáo viên') },
+            pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+            authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
+            timeout: 60000
+          }
+        });
+        const rawId = btoa(String.fromCharCode(...new Uint8Array(cred.rawId)));
+        let bioToken = '';
+        const devLabel = ((navigator.platform || '') + ' ' + (navigator.userAgent || '').slice(0, 48)).trim();
+        const reg = await window.NP.rpc('rpc_biometric_register', {
+          p_token: session.token,
+          p_cred_id: rawId,
+          p_device_label: devLabel || 'Thiết bị cá nhân'
+        }, 12000);
+        if (reg && reg.bio_token) bioToken = reg.bio_token;
+        const payload = JSON.stringify({
+          credId: rawId,
+          bioToken: bioToken,
+          token: session.token,
+          label: session.user.full_name || uname,
+          role: role,
+          savedAt: new Date().toISOString()
+        });
+        try {
+          localStorage.setItem(this._keyFor(role), payload);
+          if (role === 'teacher') localStorage.setItem(window.NP.CONFIG.BIO_STORAGE_KEY, payload);
+        } catch (e) {}
+        return { ok: true, persistent: !!bioToken, role: role };
+      },
+      async unlock(role) {
+        const r = role || (window.NP?.state?.session?.role === 'student' ? 'student' : 'teacher');
+        const vault = this.getVault(r);
+        if (!vault || !vault.credId || (!vault.bioToken && !vault.token)) {
+          throw new Error('Chưa bật Vân tay / Face ID cho vai trò này trên thiết bị.');
+        }
+        const challenge = new Uint8Array(32); crypto.getRandomValues(challenge);
+        const bin = atob(vault.credId);
+        const idBytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) idBytes[i] = bin.charCodeAt(i);
+        await navigator.credentials.get({
+          publicKey: { challenge, allowCredentials: [{ type: 'public-key', id: idBytes }], userVerification: 'required', timeout: 60000 }
+        });
+        return { bioToken: vault.bioToken || '', token: vault.token || '', role: vault.role || r, label: vault.label || '' };
+      }
+    };
+
+    window.NP.classifyError = function (err, fallbackMissingTitle) {
+      var msg = String((err && err.message) ? err.message : (err || '')).trim();
+      var low = msg.toLowerCase();
+      if (/phi[eê]n\s*đăng\s*nh[ậa]p|h[ếe]t\s*h[ạa]n|session.*expir|invalid.*token|không\s*hợp\s*lệ/.test(low)) {
+        return { kind: 'session', title: 'Phiên làm việc đã hết hạn', detail: 'Vì lý do bảo mật hoặc thiết bị vừa đổi tài khoản, vui lòng đăng nhập lại (hoặc mở khóa bằng Vân tay / Face ID).' };
+      }
+      if (/qu[áa]\s*l[âa]u|timeout|m[ạa]ng|failed to fetch|network|k[ếe]t\s*n[ốo]i/.test(low)) {
+        return { kind: 'network', title: 'Kết nối máy chủ tạm gián đoạn', detail: msg || 'Mạng Wi-Fi/4G đang yếu. Bấm Thử lại sau vài giây.' };
+      }
+      if (/ch[ỉi]\s*qu[ảa]n\s*tr[ịi]|kh[ôo]ng\s*c[óo]\s*quy[ềe]n|permission/.test(low)) {
+        return { kind: 'permission', title: 'Không đủ quyền truy cập', detail: msg };
+      }
+      if (/does not exist|could not find the function|undefined_table|relation .* does not exist/.test(low)) {
+        return { kind: 'missing_sql', title: fallbackMissingTitle || 'Cần cập nhật SQL trên Supabase', detail: msg };
+      }
+      return { kind: 'other', title: 'Chưa thể tải dữ liệu', detail: msg || 'Đã có sự cố tạm thời, vui lòng bấm Thử lại.' };
+    };
+
+    window.NP.pushToGoogleSheet = async function (webhookUrl, sheetTitle, headers, rows) {
+      const url = String(webhookUrl || '').trim();
+      if (!url || !/^https:\/\/script\.google\.com\//i.test(url)) {
+        throw new Error('Vui lòng cấu hình link Web App Google Apps Script trong mục Tài khoản & Drive.');
+      }
+      await fetch(url, {
+        method: 'POST', mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ sheetTitle, headers, rows, exportedAt: new Date().toISOString() })
+      });
+      return true;
+    };
+
+    // Quản lý 6 phong cách giao diện đồng bộ toàn cục (v5.0 Pro)
+    window.NP.setTheme = function (themeId) {
+      const legacy = { indigo: 'prism', emerald: 'sage', dark: 'cyber', lab: 'teal', ivory: 'teal' };
+      const valid = ['teal', 'berry', 'titanium', 'prism', 'sage', 'cyber'];
+      const mapped = legacy[themeId] || themeId;
+      const t = valid.includes(mapped) ? mapped : 'teal';
+      document.documentElement.setAttribute('data-theme', t);
+      try { localStorage.setItem(window.NP.CONFIG.THEME_STORAGE_KEY, t); } catch (e) {}
+      if (window.NP_V35 && typeof window.NP_V35.syncThemeUi === 'function') {
+        window.NP_V35.syncThemeUi(t);
+      }
+    };
+
+    // Hướng dẫn / kích hoạt cài đặt ứng dụng PWA trên Android, iOS & Desktop
+    window.NP.isStandalonePwa = function () {
+      return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+    };
+    window.NP.promptInstallPwa = async function () {
+      if (window.NP.isStandalonePwa()) {
+        return window.NP.toast('Ứng dụng đã được cài đặt trên thiết bị này.', 'success');
+      }
+      if (window.__NP_INSTALL_PROMPT__) {
+        const dp = window.__NP_INSTALL_PROMPT__;
+        dp.prompt();
+        const choice = await dp.userChoice.catch(() => ({ outcome: 'dismissed' }));
+        if (choice.outcome === 'accepted') window.__NP_INSTALL_PROMPT__ = null;
+        return;
+      }
+      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+      window.NP.openModal({
+        title: 'Cài đặt ứng dụng', icon: 'download',
+        bodyHtml: isIOS
+          ? `<div style="font-size:13.5px; line-height:1.6;">
+              <p>Trên <strong>iPhone / iPad (Safari)</strong>:</p>
+              <ol style="padding-left:20px; margin-top:8px;">
+                <li>Chạm nút <strong>Chia sẻ</strong> (ô vuông có mũi tên hướng lên ở thanh dưới).</li>
+                <li>Cuộn xuống chọn <strong>Thêm vào MH chính</strong> (Add to Home Screen).</li>
+                <li>Chạm <strong>Thêm</strong> để mở như ứng dụng độc lập.</li>
+              </ol>
+            </div>`
+          : `<div style="font-size:13.5px; line-height:1.6;">
+              <p>Trên <strong>Android / Máy tính (Chrome, Edge)</strong>:</p>
+              <ol style="padding-left:20px; margin-top:8px;">
+                <li>Nếu trước đó đã cài bản cũ (<em>Thầy Phú Vật Lý</em>), vui lòng <strong>Gỡ cài đặt</strong> lối tắt cũ trước.</li>
+                <li>Bấm menu <strong>⋮</strong> góc trên phải trình duyệt → chọn <strong>Cài đặt ứng dụng</strong> (hoặc <strong>Thêm vào màn hình chính</strong>).</li>
+              </ol>
+            </div>`,
+        footerHtml: `<button type="button" class="btn btn-primary btn-sm" onclick="window.NP.closeModal()">Đã hiểu</button>`
+      });
+    };
+    // Biểu tượng Vector SVG + Logo huy hiệu tròn NP sắc nét
+
+    window.NP.ICONS = {
+      calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
+      award: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>',
+      bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>',
+      logo: `<img src="./logo.svg?v=8.6.3" alt="NGỌC PHÚ PHYSICS" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block;" />`,
+      palette: `<svg viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="17.5" cy="10.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="8.5" cy="7.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="6.5" cy="12.5" r="1.2" fill="currentColor" stroke="none"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.75 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"/></svg>`,
+      mic: `<svg viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 10.5a7 7 0 0 0 14 0"/><line x1="12" y1="17.5" x2="12" y2="21.5"/><line x1="8.5" y1="21.5" x2="15.5" y2="21.5"/></svg>`,
+      copyright: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M14.8 9.2a4 4 0 1 0 0 5.6"/></svg>`,
+      mail: `<svg viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="m3.5 6.5 8.5 6 8.5-6"/></svg>`,
+      phone: `<svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`,
+      info: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`,
+      copy: `<svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
+      sidebar: `<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/></svg>`,
+      user: `<svg viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`,
+      userPlus: `<svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="17" y1="11" x2="23" y2="11"/></svg>`,
+      users: `<svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
+      crown: `<svg viewBox="0 0 24 24"><path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7Z"/><path d="M5 20h14"/></svg>`,
+      shield: `<svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>`,
+      fingerprint: `<svg viewBox="0 0 24 24"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg>`,
+      shuffle: `<svg viewBox="0 0 24 24"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>`,
+      camera: `<svg viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3.2"/></svg>`,
+      cleanup: `<svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="m5 6 1 14a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-14"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>`,
+      drive: `<svg viewBox="0 0 24 24"><path d="M12 3 4 17l3.5 4h9L20 17 12 3Z"/><line x1="4" y1="17" x2="20" y2="17"/><line x1="8.5" y1="9" x2="16.5" y2="21"/></svg>`,
+      sheet: `<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="9" x2="9" y2="21"/></svg>`,
+      printer: `<svg viewBox="0 0 24 24"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>`,
+      share: `<svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>`,
+      moreV: `<svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.5" fill="currentColor" stroke="none"/></svg>`,
+      flag: `<svg viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>`,
+      cloudOff: `<svg viewBox="0 0 24 24"><path d="M22.61 16.95A5 5 0 0 0 18 10h-1.26a8 8 0 0 0-7.05-6M5 5a8 8 0 0 0 4 15h9a5 5 0 0 0 1.7-.3"/><line x1="2" y1="2" x2="22" y2="22"/></svg>`,
+      cloudUp: `<svg viewBox="0 0 24 24"><path d="M16 16l-4-4-4 4"/><path d="M12 12v9"/><path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3"/></svg>`,
+      cloudCheck: `<svg viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="m9.5 14 2 2 4-4"/></svg>`,
+      lock: `<svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`,
+      unlock: `<svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>`,
+      key: `<svg viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>`,
+      eye: `<svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>`,
+      eyeOff: `<svg viewBox="0 0 24 24"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" y1="2" x2="22" y2="22"/></svg>`,
+      fileText: `<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg>`,
+      chart: `<svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/><line x1="2" y1="20" x2="22" y2="20"/></svg>`,
+      plus: `<svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
+      upload: `<svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`,
+      download: `<svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`,
+      search: `<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`,
+      edit: `<svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`,
+      trash: `<svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`,
+      refresh: `<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg>`,
+      logout: `<svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>`,
+      check: `<svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>`,
+      x: `<svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+      alert: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`,
+      clock: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`,
+      menu: `<svg viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>`,
+      qr: `<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM18 18h3v3h-3zM14 20h1M20 14h1"/></svg>`,
+      play: `<svg viewBox="0 0 24 24"><polygon points="6 3 20 12 6 21 6 3"/></svg>`,
+      arrowUp: `<svg viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>`,
+      arrowRight: `<svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>`,
+      arrowLeft: `<svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>`,
+      home: `<svg viewBox="0 0 24 24"><path d="m3 9.5 9-7 9 7V20a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9.5Z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>`,
+      save: `<svg viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>`,
+      settings: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>`,
+      sparkles: `<svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 3l.8 2.2L22 6l-2.2.8L19 9l-.8-2.2L16 6l2.2-.8L19 3z"/><path d="M5 16l.7 1.8L7.5 18.5l-1.8.7L5 21l-.7-1.8-1.8-.7 1.8-.7L5 16z"/></svg>`,
+      zap: `<svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
+      mapPin: `<svg viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>`,
+      bookOpen: `<svg viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>`,
+      paperclip: `<svg viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>`,
+      heart: `<svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`,
+      star: `<svg viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+      globe: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>`,
+      compass: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>`,
+      penTool: `<svg viewBox="0 0 24 24"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>`,
+    };
+
+    window.NP.icon = function (name, cls = '') {
+      if (name === 'logo') {
+        return `<span class="ico np-brand-ico ${cls}">${window.NP.ICONS.logo}</span>`;
+      }
+      return `<span class="ico ${cls}">${window.NP.ICONS[name] || ''}</span>`;
+    };
+
+    window.NP.toast = function (message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+      const el = document.createElement('div');
+      const icoName = type === 'success' ? 'check' : type === 'error' ? 'alert' : 'shield';
+      el.className = `toast ${type}`;
+      el.innerHTML = `${window.NP.icon(icoName)}<div style="flex:1">${window.NP.esc(message)}</div>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0'; el.style.transform = 'translateX(14px)'; el.style.transition = 'all 0.2s ease';
+        setTimeout(() => el.remove(), 220);
+      }, 3600);
+    };
+
+    window.NP.openModal = function ({ title, icon = 'shield', bodyHtml, footerHtml = '', size = '' }) {
+      const root = document.getElementById('modal-root');
+      if (!root) return;
+      document.body.classList.add('v4-modal-open');
+      root.innerHTML = `
+        <div class="modal-backdrop" id="np-modal-backdrop">
+          <div class="modal-box ${size === 'lg' ? 'modal-lg' : size === 'xl' ? 'modal-xl' : ''}" role="dialog" aria-modal="true">
+            <div class="modal-header">
+              <div class="modal-title">${window.NP.icon(icon)}<span>${window.NP.esc(title)}</span></div>
+              <button class="btn-icon" id="np-modal-close" type="button" title="Đóng">${window.NP.icon('x', 'ico-sm')}</button>
+            </div>
+            <div class="modal-body">${bodyHtml}</div>
+            ${footerHtml ? `<div class="modal-footer">${footerHtml}</div>` : ''}
+          </div>
+        </div>`;
+      const close = () => { root.innerHTML = ''; document.body.classList.remove('v4-modal-open'); };
+      document.getElementById('np-modal-close').onclick = close;
+      document.getElementById('np-modal-backdrop').onclick = (e) => { if (e.target.id === 'np-modal-backdrop') close(); };
+    };
+
+    window.NP.closeModal = function () {
+      const root = document.getElementById('modal-root');
+      if (root) root.innerHTML = '';
+      document.body.classList.remove('v4-modal-open');
+    };
+
+    window.NP.bindPasswordEyes = function (scope = document) {
+      scope.querySelectorAll('[data-eye-target]').forEach((btn) => {
+        btn.onclick = () => {
+          const inp = document.getElementById(btn.dataset.eyeTarget);
+          if (!inp) return;
+          const isHidden = inp.type === 'password';
+          inp.type = isHidden ? 'text' : 'password';
+          btn.innerHTML = window.NP.icon(isHidden ? 'eyeOff' : 'eye', 'ico-sm');
+        };
+      });
+    };
+
+    window.NP.setGhostFooterActions = function (buttonsHtml) {
+      const dock = document.getElementById('ghost-bottom-dock');
+      if (dock) { dock.innerHTML = buttonsHtml || ''; dock.dataset.hasContent = buttonsHtml ? '1' : '0'; }
+      if (window.NP_V35 && typeof window.NP_V35.syncCustomDockHtml === 'function') {
+        window.NP_V35.syncCustomDockHtml(buttonsHtml || '');
+      }
+    };
+
+    window.NP.openCopyrightModal = function () {
+      const c = window.NP.CONFIG.COPYRIGHT, cfg = window.NP.CONFIG;
+      window.NP.openModal({
+        title: 'Bản quyền & Liên hệ', icon: 'copyright',
+        bodyHtml: `
+          <div style="text-align:center; padding:16px 14px; background:linear-gradient(135deg, #083A54 0%, #07A4B5 55%, #0E5A87 100%); border-radius:14px; color:#fff; margin-bottom:12px;">
+            <div style="width:74px; height:74px; margin:0 auto 10px; border-radius:18px; overflow:hidden; box-shadow:0 8px 22px rgba(0,0,0,0.3);">${window.NP.icon('logo', 'ico-lg')}</div>
+            <div style="font-size:17.5px; font-weight:900;">${window.NP.esc(cfg.APP_NAME)}</div>
+            <div style="font-size:12px; opacity:0.92; margin-top:2px;">${window.NP.esc(cfg.APP_SYSTEM_TITLE)} • ${window.NP.esc(c.version)}</div>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:8px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px 12px; background:var(--bg-main); border:1px solid var(--border); border-radius:11px;">
+              <div><div style="font-size:11px; color:var(--text-muted);">Tác giả</div><strong style="font-size:13.5px;">${window.NP.esc(c.owner)}</strong> — ${window.NP.esc(cfg.SCHOOL_NAME)}</div>
+              <span class="badge badge-teal" style="white-space:nowrap; flex-shrink:0;">© ${c.year}</span>
+            </div>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 12px; background:var(--bg-main); border:1px solid var(--border); border-radius:11px;">
+              <div><div style="font-size:11px; color:var(--text-muted);">Email</div><a href="mailto:${c.email}" class="code-mono" style="color:var(--primary-hover); text-decoration:none; font-size:12.5px;">${c.email}</a></div>
+              <button type="button" class="btn-icon" id="btn-cp-email" title="Sao chép">${window.NP.icon('copy', 'ico-sm')}</button>
+            </div>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 12px; background:var(--bg-main); border:1px solid var(--border); border-radius:11px;">
+              <div><div style="font-size:11px; color:var(--text-muted);">Điện thoại / Zalo</div><a href="tel:${c.phone}" class="code-mono" style="color:var(--text-main); text-decoration:none; font-size:13.5px;">${c.phoneDisplay}</a></div>
+              <button type="button" class="btn-icon" id="btn-cp-phone" title="Sao chép">${window.NP.icon('copy', 'ico-sm')}</button>
+            </div>
+          </div>`,
+        footerHtml: `<button type="button" class="btn btn-outline btn-sm" id="btn-modal-pwa">${window.NP.icon('download', 'ico-sm')} Cài App</button><button type="button" class="btn btn-primary btn-sm" onclick="window.NP.closeModal()">Đóng</button>`
+      });
+      const cp = async (v, m) => { try { await navigator.clipboard.writeText(v); window.NP.toast(m, 'success'); } catch (e) { window.NP.toast(v, 'info'); } };
+      const bE = document.getElementById('btn-cp-email'); if (bE) bE.onclick = () => cp(c.email, 'Đã chép: ' + c.email);
+      const bP = document.getElementById('btn-cp-phone'); if (bP) bP.onclick = () => cp(c.phone, 'Đã chép: ' + c.phone);
+      const bPwa = document.getElementById('btn-modal-pwa'); if (bPwa) bPwa.onclick = window.NP.promptInstallPwa;
+    };
+
+    window.NP.renderGlobalCopyrightFooter = function () {
+      const el = document.getElementById('global-copyright-footer');
+      if (!el) return;
+      const c = window.NP.CONFIG.COPYRIGHT, cfg = window.NP.CONFIG;
+      el.className = 'v35-fixed-footer no-print';
+      el.innerHTML = `
+        <span class="v35-ft-ver">${window.NP.esc(cfg.APP_VERSION)}</span>
+        <span class="v35-ft-item" style="white-space:nowrap;">${window.NP.icon('copyright', 'ico-sm')}<span>${window.NP.esc(c.year)} <strong>${window.NP.esc(c.owner)}</strong></span></span>
+        <span class="v35-ft-dot v35-ft-hide-sm">•</span>
+        <a href="mailto:${c.email}" class="v35-ft-item v35-ft-hide-sm">${window.NP.icon('mail', 'ico-sm')}<span>${c.email}</span></a>
+        <span class="v35-ft-dot v35-ft-hide-sm">•</span>
+        <a href="tel:${c.phone}" class="v35-ft-item v35-ft-hide-sm">${window.NP.icon('phone', 'ico-sm')}<span>${c.phoneDisplay}</span></a>
+        <span class="v35-ft-dot">•</span>
+        <button type="button" class="v35-ft-info-btn" id="gf-btn-info">${window.NP.icon('info', 'ico-sm')}<span>Bản quyền</span></button>
+      `;
+      const bInfo = document.getElementById('gf-btn-info');
+      if (bInfo) bInfo.onclick = window.NP.openCopyrightModal;
+    };
+
+    window.NP.renderGlobalCopyrightFooter();
+  </script>
+
+  <!-- ĐỒNG BỘ MÔ-ĐUN v5.1 Pro (NẠP NHANH DEFER + CACHE-FIRST OFFLINE 100%) -->
+  <script defer src="app-core.js?v=8.6.3" onerror="window.__NP_ERRORS__.push('Không tải được app-core.js.')"></script>
+  <script defer src="v35-ui.js?v=8.6.3"></script>
+  <script defer src="module-v86-overhaul.js?v=8.6.3"></script>
+  <script defer src="module-pccm-ecosystem.js?v=8.0" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-timetable-conduct.js?v=7.7" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-exam-ops.js?v=8.3.2" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-conduct-analytics.js?v=8.6.3" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-homework-vnedu.js?v=8.0" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-adoption-analytics.js?v=7.4" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-spotlight-v75.js?v=8.3.2" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-calendar-timeline.js?v=8.3.2" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-timetable-sub.js?v=8.3.2" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-student-pillars.js?v=8.3.2" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-data-saas.js?v=8.3.2" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-universal-v80.js?v=8.3.2" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-homework-ai-v81.js?v=8.5" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-exams-ai-v83.js?v=8.5" onerror="this.dataset.pending='1'"></script>
+  <script defer src="roster-hybrid.js?v=5.1" onerror="this.dataset.pending='1'"></script>
+  <script defer src="docx-parser.js?v=5.1" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-exams.js?v=5.3" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-take-exam.js?v=6.7" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-monitor.js?v=5.4" onerror="this.dataset.pending='1'"></script>
+  <script defer src="omr-sheet-cv1239.js?v=5.1" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-shuffler.js?v=6.8" onerror="this.dataset.pending='1'"></script>
+  <script defer src="omr-engine.js?v=6.4" onerror="this.dataset.pending='1'"></script>
+  <script defer src="omr-cam-export.js?v=6.4" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-omr.js?v=6.8" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-gradebook.js?v=5.5" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-student-hub.js?v=7.3" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-drive-vault.js?v=5.5.1" onerror="this.dataset.pending='1'"></script>
+  <script defer src="essay-engine.js?v=6.4" onerror="this.dataset.pending='1'"></script>
+  <script defer src="module-essay.js?v=6.4" onerror="this.dataset.pending='1'"></script>
+  <script defer src="voice-assistant.js?v=5.1" onerror="this.dataset.pending='1'"></script>
+  <script defer src="v35-exam-patch.js?v=5.1"></script>
+  <script defer src="v35-export-work.js?v=5.1"></script>
+  <script defer src="v35-docx-exam.js?v=5.1"></script>
+  <script defer src="v35-docx-key.js?v=5.1"></script>
+  <script defer src="v35-excel-analytics.js?v=5.4"></script>
+</body>
+</html>

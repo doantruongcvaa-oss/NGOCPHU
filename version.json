@@ -1,0 +1,6 @@
+{
+  "version": "V8.6.3",
+  "build": 863,
+  "released_at": "2027-01-02",
+  "notes": "V8.6.3 Pro — Đẳng cấp Quốc tế: (1) Luôn điều hướng về Trang chủ khi đăng nhập hoặc mở lại App (bảo toàn phiên phòng kiểm tra & Camera OMR); (2) Sửa viền trên 2 màu đè nhau trên thẻ Giao Bài tập AI & TKB Trường thành 1 dải chuyển sắc chuẩn đồng bộ 6 thẻ; (3) Ưu tiên dữ liệu của chính Giáo viên đang đăng nhập (TKB cá nhân, dải Lịch dạy hôm nay trên Trang chủ, lớp dạy & lớp chủ nhiệm lên đầu); (4) Nút Cài đặt PWA Android/iOS/PC ngoài Đăng nhập & Topbar mọi trang; (5) Modal Chi tiết Chi đoàn gộp ô 25 lớp + Đồng bộ BXH/Kiểm toán 4 thẻ (Tuần 16 = 4/4 buổi)/Sao đỏ 4 thẻ/Không xét Tuần 17; (6) Hai tai mở Menu dọc Trái & Phải tự hiện 2.8s khi vuốt lên/xuống + Vá .has-left Đăng nhập + Sáng chữ N logo.svg + Sửa Cyber Dark Dạy thay + Đổi Giảng dạy & Đánh giá + Chuẩn cỡ chữ 13px/34px"
+}
