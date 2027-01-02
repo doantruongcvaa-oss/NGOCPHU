@@ -4935,3 +4935,43 @@ body.v35-sb-collapsed .v84-sb-more-txt,
 .v84-guide-pulse {
   animation: v84GuidePulse 1.35s ease-out 1;
 }
+
+
+/* =====================================================================
+   NGỌC PHÚ PHYSICS V8.5 PRO — TRUNG TÂM THI ĐUA 5 TAB SVG (6 CHỦ ĐỀ)
+   & BỘ CHỌN THINKING 3 MỨC (THẤP · TRUNG BÌNH · CAO)
+   ===================================================================== */
+
+.v85-tabs-5 {
+  display: flex; gap: 6px; overflow-x: auto; padding: 4px;
+  border-radius: 13px; background: var(--surface); border: 1px solid var(--border-strong);
+  -webkit-overflow-scrolling: touch;
+}
+.v85-tabs-5::-webkit-scrollbar { display: none; }
+.v85-tab {
+  flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  padding: 7px 11px; border-radius: 9px; border: none; background: transparent; color: var(--text-sub);
+  font-size: 12px; font-weight: 800; white-space: nowrap; cursor: pointer; transition: all 0.15s ease;
+}
+.v85-tab:hover { background: var(--bg-soft-light); color: var(--text-main); }
+.v85-tab.active { background: var(--grad-btn, var(--primary)); color: #FFFFFF; box-shadow: 0 3px 10px rgba(7, 164, 181, 0.25); }
+
+.v85-svg-trend { width: 13px; height: 13px; display: inline-block; vertical-align: -2px; flex-shrink: 0; }
+.v85-delta { display: inline-flex; align-items: center; gap: 2px; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 800; white-space: nowrap; }
+.v85-delta.is-up   { background: rgba(16, 185, 129, 0.14); color: #059669; }
+.v85-delta.is-down { background: rgba(239, 68, 68, 0.14); color: #DC2626; }
+.v85-delta.is-same { background: var(--bg-main); color: var(--text-muted); }
+html[data-theme="cyber"] .v85-delta.is-up   { color: #34D399; }
+html[data-theme="cyber"] .v85-delta.is-down { color: #F87171; }
+
+.v85-row-me { background: var(--bg-soft-light) !important; }
+.v85-doan-ext-btn { display: inline-flex !important; align-items: center !important; gap: 5px !important; text-decoration: none !important; }
+.v85-daily-item { padding: 9px 11px; border-radius: 10px; background: var(--bg-main); border: 1px solid var(--border); }
+.v85-psych-line { margin-top: 5px; padding: 5px 8px; border-radius: 8px; background: rgba(16, 185, 129, 0.09); border-left: 3px solid #10B981; font-size: 11.6px; color: var(--text-main); }
+
+.v85-think-bar { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.v85-think-lbl { font-size: 11.5px; font-weight: 800; color: var(--text-sub); display: inline-flex; align-items: center; gap: 4px; }
+.v85-think-pills { display: inline-flex; padding: 2px; border-radius: 999px; background: var(--bg-main); border: 1px solid var(--border-strong); gap: 2px; }
+.v85-tpill { border: none; background: transparent; color: var(--text-sub); font-size: 11.2px; font-weight: 800; padding: 4px 10px; border-radius: 999px; cursor: pointer; transition: all 0.14s ease; white-space: nowrap; }
+.v85-tpill:hover { color: var(--text-main); }
+.v85-tpill.active { background: var(--grad-btn, var(--primary)); color: #FFFFFF; box-shadow: 0 2px 8px rgba(7, 164, 181, 0.25); }

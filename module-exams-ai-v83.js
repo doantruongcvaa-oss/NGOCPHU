@@ -10,6 +10,21 @@
   const NP = window.NP;
   if (!NP) return;
 
+  const THINK_KEY = 'np_ai_thinking_level';
+  function getThinkLv() { try { const v = localStorage.getItem(THINK_KEY); if (v === 'low' || v === 'medium' || v === 'high') return v; } catch (e) {} return 'medium'; }
+  function setThinkLv(v) { try { localStorage.setItem(THINK_KEY, v); } catch (e) {} }
+  function buildThinkingBarHtml(groupId) {
+    const cur = getThinkLv();
+    return `<div class="v85-think-bar" data-think-grp="${groupId}">
+      <span class="v85-think-lbl">${NP.icon('sparkles', 'ico-xs')} Mức suy luận AI:</span>
+      <div class="v85-think-pills">
+        <button type="button" class="v85-tpill ${cur === 'low' ? 'active' : ''}" data-tlv="low" title="Nhanh 2–5s · Đọc bảng &amp; trích xuất">Thấp</button>
+        <button type="button" class="v85-tpill ${cur === 'medium' ? 'active' : ''}" data-tlv="medium" title="Cân bằng 5–12s · Tạo đề &amp; chấm bài chuẩn">Trung bình</button>
+        <button type="button" class="v85-tpill ${cur === 'high' ? 'active' : ''}" data-tlv="high" title="Suy nghĩ sâu tối đa · Tự chia lô giải câu khó">Cao</button>
+      </div>
+    </div>`;
+  }
+
   const EX83 = { lastExtractedQuestions: [], lastExtractedTitle: '' };
   function fmtVn(n) { return (n === null || n === undefined || isNaN(Number(n))) ? '—' : String(Math.round(Number(n) * 100) / 100).replace('.', ','); }
 
@@ -153,7 +168,7 @@
     studio.innerHTML = `
       <div class="card-header" style="gap:8px; flex-wrap:wrap;">
         <strong class="v832-in">${NP.icon('sparkles', 'ico-xs')} Đọc Đề Đa Tầng Mọi Định Dạng (Word · PDF · Excel · Ảnh Scan) &amp; AI Tự Tạo Đáp Án + Lời Giải</strong>
-        <span class="badge badge-teal">V8.3 AI · ${NP.esc(mySubj)}</span>
+        ${buildThinkingBarHtml('exam_studio')}
       </div>
       <div class="card-body">
         <div class="v65-dz v71-dz-compact" id="v83-ex-dz" tabindex="0" role="button" style="margin-bottom:10px;">
@@ -184,6 +199,13 @@
 
     way1Card.insertAdjacentElement('afterend', studio);
     const stBox = document.getElementById('v83-ex-status'), pvBox = document.getElementById('v83-ex-preview');
+    studio.querySelectorAll('[data-tlv]').forEach((tb) => {
+      tb.onclick = () => {
+        setThinkLv(tb.dataset.tlv);
+        document.querySelectorAll('[data-tlv]').forEach((x) => x.classList.toggle('active', x.dataset.tlv === tb.dataset.tlv));
+        NP.toast('Đã đặt mức suy luận AI: ' + (tb.dataset.tlv === 'high' ? 'Cao (Chuyên sâu)' : (tb.dataset.tlv === 'low' ? 'Thấp (Nhanh)' : 'Trung bình (Cân bằng)')), 'info');
+      };
+    });
 
     const renderExtractedPreview = () => {
       const qs = EX83.lastExtractedQuestions || [];
@@ -210,22 +232,30 @@
 
       const bSolve = document.getElementById('btn-v83-solve-now');
       if (bSolve) bSolve.onclick = async () => {
-        bSolve.disabled = true; bSolve.innerHTML = `<span class="spinner-sm"></span> AI đang giải...`;
+        const tlv = getThinkLv();
+        bSolve.disabled = true;
         try {
           const cfg = await NP.rpc('rpc_essay_get_ai_config', { p_token: NP.state.session.token }, 10000);
-          const resp = await fetch(cfg.gateway_url, {
-            method: 'POST', mode: 'cors', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({ action: 'solve_exam_answers_gdpt2018', secret: cfg.gateway_secret, geminiApiKey: cfg.effective_gemini_key || '', subject: mySubj, questions: qs })
-          });
-          const j = await resp.json();
-          if (!j || !j.ok) throw new Error(j?.error || 'AI chưa giải được đáp án (kiểm tra đã cập nhật GAS V8.3 chưa).');
-          (j.solutions || []).forEach((s) => {
-            const target = qs[Number(s.index)];
-            if (!target) return;
-            if (s.correct) target.correct = s.correct;
-            if (s.tf) target.tf = s.tf;
-            if (s.explanation) target.explanation = s.explanation;
-          });
+          const batchSize = tlv === 'high' ? 8 : 16;
+          const totalB = Math.max(1, Math.ceil(qs.length / batchSize));
+          for (let bi = 0; bi < totalB; bi++) {
+            bSolve.innerHTML = `<span class="spinner-sm"></span> AI (${tlv}) giải lô ${bi + 1}/${totalB}...`;
+            const startIdx = bi * batchSize;
+            const subQs = qs.slice(startIdx, startIdx + batchSize).map((q, idx) => Object.assign({}, q, { index: startIdx + idx }));
+            const resp = await fetch(cfg.gateway_url, {
+              method: 'POST', mode: 'cors', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify({ action: 'solve_exam_answers_gdpt2018', secret: cfg.gateway_secret, geminiApiKey: cfg.effective_gemini_key || '', subject: mySubj, thinkingLevel: tlv, questions: subQs })
+            });
+            const j = await resp.json();
+            if (!j || !j.ok) throw new Error(j?.error || 'AI chưa giải được đáp án (kiểm tra đã cập nhật GAS V8.5 chưa).');
+            (j.solutions || []).forEach((s, si) => {
+              const target = qs[s.index != null ? Number(s.index) : (startIdx + si)];
+              if (!target) return;
+              if (s.correct) target.correct = s.correct;
+              if (s.tf) target.tf = s.tf;
+              if (s.explanation) target.explanation = s.explanation;
+            });
+          }
           NP.toast('AI đã giải xong đáp án & lời giải chi tiết!', 'success');
           renderExtractedPreview();
         } catch (err) { NP.toast(err.message, 'error'); bSolve.disabled = false; bSolve.innerHTML = `${NP.icon('sparkles', 'ico-xs')} AI Tự giải đáp án`; }
@@ -265,7 +295,7 @@
           method: 'POST', mode: 'cors', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
             action: 'extract_exam_multiformat', secret: cfg.gateway_secret, geminiApiKey: cfg.effective_gemini_key || '',
-            subject: mySubj, autoSolve, rawText: ext.rawText || '', images: ext.images || []
+            subject: mySubj, autoSolve, thinkingLevel: getThinkLv(), rawText: ext.rawText || '', images: ext.images || []
           })
         });
         const j = await resp.json().catch(() => null);
@@ -299,7 +329,7 @@
           method: 'POST', mode: 'cors', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
             action: 'generate_homework_gdpt2018', secret: cfg.gateway_secret, geminiApiKey: cfg.effective_gemini_key || '',
-            subject: mySubj, prompt: pr,
+            subject: mySubj, prompt: pr, thinkingLevel: getThinkLv(),
             cntMcq: Number(document.getElementById('e83-c1').value) || 0, ptsMcq: Number(document.getElementById('e83-p1').value) || 0.5,
             cntTf: Number(document.getElementById('e83-c2').value) || 0, ptsTf: Number(document.getElementById('e83-p2').value) || 1,
             cntShort: Number(document.getElementById('e83-c3').value) || 0, ptsShort: Number(document.getElementById('e83-p3').value) || 0.5,
@@ -361,5 +391,5 @@
     }).observe(root, { childList: true, subtree: true });
   }
 
-  NP.ExamsAiV83 = { version: 'V8.3', state: EX83, enhanceExamCreatorDom, enhanceStudentExamReviewDom };
+  NP.ExamsAiV83 = { version: 'V8.5', state: EX83, enhanceExamCreatorDom, enhanceStudentExamReviewDom };
 })();

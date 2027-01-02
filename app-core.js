@@ -1368,7 +1368,7 @@
       title: '3. Kiểm tra Trực tuyến & Soạn đề AI đa tầng',
       steps: [
         'Vào <strong>Kiểm tra Trực tuyến → Tạo đề mới</strong>: kéo thả <strong>mọi tệp đề</strong> (Word, PDF, Excel, Ảnh scan) hoặc dùng <strong>AI Soạn Đề 4 Phần + Hình 2D SVG</strong>.',
-        'Nếu đề chưa có đáp án, tích chọn <strong>AI tự giải đáp án &amp; viết lời giải chi tiết</strong>. Xuất bản để phát Link/QR phòng thi chống gian lận.'
+        'Chọn <strong>Mức suy luận AI (Thấp · Trung bình · Cao)</strong> và tích <strong>AI tự giải đáp án &amp; lời giải chi tiết</strong> (tự chia lô chống timeout với đề khó). Xuất bản để phát Link/QR phòng thi.'
       ]
     },
     {
@@ -1400,7 +1400,7 @@
       title: '7. Lớp Chủ nhiệm · Đồ thị Thi đua SVG & Ban Cán Sự',
       steps: [
         'Vào <strong>Lớp Chủ nhiệm &amp; Thi đua</strong> → chọn Tuần (hiện rõ ngày theo <strong>Lịch khung 35 Tuần</strong>) → rê hoặc chạm vào từng điểm trên <strong>Đồ thị SVG</strong> để xem Thứ hạng, Điểm, Tổng cộng/trừ &amp; tăng/giảm hạng.',
-        'Theo dõi khối lượng <strong>Ban Cán Sự</strong>, lọc nhanh <strong>Tuyên dương / Cần nhắc nhở</strong>, mở <strong>Trang Thi đua gốc</strong> hoặc xuất báo cáo PDF / Word / Zalo 1 chạm.'
+        'Xem đủ <strong>5 tab Thi đua hợp nhất 12 sheet</strong> (BXH 25 Chi đoàn SVG · Báo cáo ngày &amp; Tâm lý · Tiết học PA1 · Sao đỏ &amp; BCS gộp kiêm nhiệm · Khiếu nại/Xin về), bấm <strong>Tải BXH PDF</strong> hoặc <strong>Mở Hệ thống Thi đua gốc</strong>.'
       ]
     },
     {
@@ -1491,7 +1491,7 @@
         <div class="top-l">
           <img src="${logoAbs}" alt="Logo NP" />
           <div>
-            <div class="brand">NGỌC PHÚ PHYSICS PRO V8.4</div>
+            <div class="brand">NGỌC PHÚ PHYSICS PRO V8.5</div>
             <div class="sch">${NP.esc(school)} · ${NP.esc(addr)}</div>
           </div>
         </div>
@@ -1511,7 +1511,7 @@
       const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url; a.download = isStu ? 'HuongDan_HocSinh_NgocPhuPhysics_V84.html' : 'HuongDan_GiaoVien_NgocPhuPhysics_V84.html';
+      a.href = url; a.download = isStu ? 'HuongDan_HocSinh_NgocPhuPhysics_V85.html' : 'HuongDan_GiaoVien_NgocPhuPhysics_V85.html';
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1500);
       return NP.toast('Đã tải bản Hướng dẫn chuẩn A4 — mở tệp và chọn In / Lưu PDF!', 'info');
@@ -1708,7 +1708,7 @@
         <div class="v53-guide-shell v84-guide-shell" id="v84-guide-anchor">
           <div class="v53-guide-head">
             <div>
-              <div class="v53-guide-title">${NP.icon('bookOpen', 'ico-sm')} HƯỚNG DẪN SỬ DỤNG NHANH HỆ SINH THÁI (V8.4 PRO)</div>
+              <div class="v53-guide-title">${NP.icon('bookOpen', 'ico-sm')} HƯỚNG DẪN SỬ DỤNG NHANH HỆ SINH THÁI (V8.5 PRO)</div>
               <div class="v53-guide-sub">8 quy trình trọng tâm mới nhất — trình bày ngắn gọn, dễ thao tác trên cả điện thoại &amp; máy tính</div>
             </div>
             <div class="v84-guide-acts">

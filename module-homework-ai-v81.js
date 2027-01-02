@@ -13,6 +13,30 @@
   const NP = window.NP;
   if (!NP) return;
 
+  const THINK_KEY = 'np_ai_thinking_level';
+  function getThinkLv() { try { const v = localStorage.getItem(THINK_KEY); if (v === 'low' || v === 'medium' || v === 'high') return v; } catch (e) {} return 'medium'; }
+  function setThinkLv(v) { try { localStorage.setItem(THINK_KEY, v); } catch (e) {} }
+  function buildThinkingBarHtml() {
+    const cur = getThinkLv();
+    return `<div class="v85-think-bar">
+      <span class="v85-think-lbl">${NP.icon('sparkles', 'ico-xs')} Mức suy luận AI:</span>
+      <div class="v85-think-pills">
+        <button type="button" class="v85-tpill ${cur === 'low' ? 'active' : ''}" data-tlv="low" title="Nhanh 2–5s">Thấp</button>
+        <button type="button" class="v85-tpill ${cur === 'medium' ? 'active' : ''}" data-tlv="medium" title="Cân bằng 5–12s">Trung bình</button>
+        <button type="button" class="v85-tpill ${cur === 'high' ? 'active' : ''}" data-tlv="high" title="Suy nghĩ sâu tối đa">Cao</button>
+      </div>
+    </div>`;
+  }
+  function bindThinkingPills(root) {
+    (root || document).querySelectorAll('[data-tlv]').forEach((tb) => {
+      tb.onclick = () => {
+        setThinkLv(tb.dataset.tlv);
+        document.querySelectorAll('[data-tlv]').forEach((x) => x.classList.toggle('active', x.dataset.tlv === tb.dataset.tlv));
+        NP.toast('Đã đặt mức suy luận AI: ' + (tb.dataset.tlv === 'high' ? 'Cao (Chuyên sâu)' : (tb.dataset.tlv === 'low' ? 'Thấp (Nhanh)' : 'Trung bình (Cân bằng)')), 'info');
+      };
+    });
+  }
+
   const H81 = {
     subTab: 'grade',          // 'grade' | 'assign' | 'ai_gen' | 'policy'
     activeTaskId: null,
@@ -330,6 +354,7 @@
 
           <div class="v81-grade-right">
             ${allowGrade ? `
+              <div style="margin-bottom:8px;">${buildThinkingBarHtml()}</div>
               <button type="button" class="btn btn-primary btn-block" id="btn-v81-ai-grade-one" style="margin-bottom:10px;">
                 ${NP.icon('sparkles', 'ico-xs')} Chấm bài bằng AI Đa môn (${NP.esc(sub.subject_name || taskObj?.subject_name || 'Chuyên sâu')}) + Bút đỏ
               </button>` : ''}
@@ -454,6 +479,7 @@
     });
 
     // Nút Chấm AI 1 bài đa môn + vẽ bút đỏ ngay lên Canvas!
+    bindThinkingPills(document.getElementById('modal-root'));
     document.getElementById('btn-v81-ai-grade-one').onclick = async () => {
       const btn = document.getElementById('btn-v81-ai-grade-one');
       btn.disabled = true; btn.innerHTML = `<span class="spinner-sm"></span> AI đang đọc chữ viết tay, công thức &amp; đơn vị...`;
@@ -523,6 +549,7 @@
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
         action: 'grade_homework_multimodal',
+        thinkingLevel: getThinkLv(),
         secret: cfg.gateway_secret,
         geminiApiKey: cfg.effective_gemini_key || '',
         subject: sub.subject_name || taskObj?.subject_name || NP.state?.session?.user?.subject_specialty || 'Vật lí',
@@ -964,7 +991,7 @@
       <div class="card" style="margin-bottom:12px; border:1.5px solid var(--primary);">
         <div class="card-header" style="gap:8px; flex-wrap:wrap;">
           <strong class="v832-in">${NP.icon('sparkles', 'ico-xs')} Trợ lý AI Ra Đề Chuẩn CT GDPT 2018 — Chuyên gia Môn ${NP.esc(activeSub)}</strong>
-          <span class="badge ${totPts > 10 ? 'badge-danger' : 'badge-success'}" id="ai81-tot-badge">Tổng điểm: ${fmtVn(totPts)} / 10,0 đ</span>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">${buildThinkingBarHtml()}<span class="badge ${totPts > 10 ? 'badge-danger' : 'badge-success'}" id="ai81-tot-badge">Tổng điểm: ${fmtVn(totPts)} / 10,0 đ</span></div>
         </div>
         <div class="card-body">
           <div class="form-grid-2">
@@ -1041,6 +1068,7 @@
     };
     ['ai-c1','ai-p1','ai-c2','ai-p2','ai-c3','ai-p3','ai-c4','ai-p4'].forEach((id) => { const el = document.getElementById(id); if (el) el.oninput = syncPts; });
 
+    bindThinkingPills(body);
     document.getElementById('btn-ai81-gen').onclick = async () => {
       syncPts();
       const tot = calcTotalPts();
@@ -1059,6 +1087,7 @@
           method: 'POST', mode: 'cors', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
             action: 'generate_homework_gdpt2018',
+            thinkingLevel: getThinkLv(),
             secret: cfg.gateway_secret, geminiApiKey: cfg.effective_gemini_key || '',
             subject: H81.draftSubjects[0] || mySubjs[0] || 'Vật lí',
             gradeHint: H81.draftClasses.join(', ') || 'THPT',
@@ -1379,7 +1408,7 @@
     NP.HomeworkVnedu.openHomeworkFileViewer = (sub, allowRev, onRev) => openRedPenGradingModal(sub, null, allowRev, onRev);
   }
   NP.HomeworkProV81 = {
-    version: 'V8.1', state: H81,
+    version: 'V8.5', state: H81,
     renderTeacherHomeworkConsole, renderStudentHomeworkTab,
     openRedPenGradingModal, openTaskAttachmentViewer
   };
