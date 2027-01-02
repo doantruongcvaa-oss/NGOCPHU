@@ -71,6 +71,15 @@ button, input, select, textarea { font-family: inherit; }
   width: 100%;
   height: 100%;
   display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.np-brand-ico svg {
+  stroke: none;
+  fill: none;
 }
 .ico-xs { width: 14px; height: 14px; }
 .ico-sm { width: 16px; height: 16px; }
