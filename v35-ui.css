@@ -4479,3 +4479,47 @@ body.v35-omr-fullscreen .v66-float-menu {
   background: rgba(16, 185, 129, 0.09);
   border: 1.5px solid rgba(16, 185, 129, 0.45);
 }
+
+
+/* =====================================================================
+   NGỌC PHÚ PHYSICS V8.3 PRO — SỬA CHỮ TOAST MỜ 100% TRÊN 6 CHỦ ĐỀ,
+   LOGO THƯƠNG HIỆU NP BỎ KHIÊN SẮC NÉT & TỐI ƯU HIỂN THỊ
+   ===================================================================== */
+
+.toast-container .toast, .toast {
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+  border: 1.5px solid #CBD5E1 !important;
+  border-left: 5px solid #07A4B5 !important;
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.24) !important;
+  font-weight: 700 !important;
+  opacity: 1 !important;
+}
+.toast-container .toast *, .toast * { color: #0F172A !important; }
+.toast.success, .toast.toast-success { border-left-color: #10B981 !important; }
+.toast.success svg, .toast.toast-success svg { color: #059669 !important; stroke: #059669 !important; }
+.toast.warn, .toast.toast-warn { border-left-color: #F59E0B !important; }
+.toast.warn svg, .toast.toast-warn svg { color: #D97706 !important; stroke: #D97706 !important; }
+.toast.error, .toast.toast-error { border-left-color: #EF4444 !important; }
+.toast.error svg, .toast.toast-error svg { color: #DC2626 !important; stroke: #DC2626 !important; }
+
+html[data-theme="cyber"] .toast-container .toast,
+html[data-theme="cyber"] .toast {
+  background: #0F172A !important;
+  color: #F8FAFC !important;
+  border: 1.5px solid #38BDF8 !important;
+  border-left: 5px solid #22D3EE !important;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55) !important;
+}
+html[data-theme="cyber"] .toast-container .toast *,
+html[data-theme="cyber"] .toast * { color: #F8FAFC !important; }
+html[data-theme="cyber"] .toast.success { border-left-color: #34D399 !important; }
+html[data-theme="cyber"] .toast.warn    { border-left-color: #FBBF24 !important; }
+html[data-theme="cyber"] .toast.error   { border-left-color: #F87171 !important; }
+
+.topbar .topbar-logo, .topbar-logo { width: 50px !important; height: 50px !important; padding: 0 !important; }
+.brand-logo-box, .v51-auth-crest { width: 88px !important; height: 88px !important; padding: 0 !important; }
+.topbar .topbar-logo img, .brand-logo-box img, .v51-auth-crest img {
+  width: 100% !important; height: 100% !important; object-fit: contain !important;
+  filter: drop-shadow(0 2px 6px rgba(4, 16, 32, 0.34)) !important;
+}

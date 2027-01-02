@@ -25,6 +25,29 @@
   ];
   const LEGACY_MAP = { indigo: 'prism', emerald: 'sage', dark: 'cyber', lab: 'teal', ivory: 'teal' };
 
+
+  // V8.3 Pro: Bộ chuyển đổi 3 Mẫu Logo Thương hiệu NP (mặc định: Mẫu bỏ khiên N xanh + P vàng!)
+  const LOGO_VAR_KEY = 'np_v83_logo_variant';
+  const LOGO_VARIANTS = [
+    { id: 'mau1', name: 'Mặc định · NP Không Khiên (N Xanh · P Vàng)', src: 'logo.png?v=8.3' },
+    { id: 'mau2', name: 'Mẫu 2 · Khiên Học Thuật Sapphire', src: 'logo-mau2.png?v=8.3' },
+    { id: 'mau3', name: 'Mẫu 3 · Lăng Kính Tri Thức Vàng', src: 'logo-mau3.png?v=8.3' }
+  ];
+  function getActiveLogoVariant() {
+    try { const v = localStorage.getItem(LOGO_VAR_KEY); if (LOGO_VARIANTS.some((x) => x.id === v)) return v; } catch (e) {}
+    return 'mau1';
+  }
+  function applyLogoVariant(id) {
+    const picked = LOGO_VARIANTS.find((x) => x.id === id) || LOGO_VARIANTS[0];
+    try { localStorage.setItem(LOGO_VAR_KEY, picked.id); } catch (e) {}
+    document.querySelectorAll('.topbar-logo img, .brand-logo-box img, .v51-auth-crest img, img[src*="logo.png"], img[src*="logo.svg"], img[src*="logo-mau"]').forEach((img) => {
+      if (img.dataset.npLogoApplied !== picked.src) {
+        img.src = picked.src;
+        img.dataset.npLogoApplied = picked.src;
+      }
+    });
+  }
+
   const SVG = {
     calendar: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`,
     qr: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3h-1M14 20h6v-1"/></svg>`,
@@ -199,7 +222,7 @@
     UPD_STATE.lastCheckAt = now;
 
     try {
-      const localVerStr = window.NP?.CONFIG?.APP_VERSION || 'V8.2';
+      const localVerStr = window.NP?.CONFIG?.APP_VERSION || 'V8.3';
       const localNum = normVerNum(localVerStr);
 
       // Cách 1: Kiểm tra tệp version.json trực tiếp từ máy chủ (không qua cache)
@@ -579,6 +602,7 @@
             const r = await window.NP.OMR_CAM.syncOfflineResults(null);
             window.NP?.toast?.(r.synced ? `Đã đồng bộ ${r.synced} bài Offline!` : 'Chưa thể đồng bộ, kiểm tra mạng.', r.synced ? 'success' : 'warn');
             ensureQuickStrip();
+    applyLogoVariant(getActiveLogoVariant());
           }
         };
         const rB = strip.querySelector('#v46-qs-roster');
@@ -835,6 +859,12 @@
             <div style="font-size:11.8px; color:var(--text-sub); margin-top:2px;">${isTch ? (isAdmin ? 'ADMIN' : 'Giáo viên') + ' • ' + (u.subject_specialty || 'Vật lí') : 'Học sinh • Lớp ' + (u.class_code || '')}</div>
           </div>
           <button type="button" class="v45-set-row" id="v45-s-theme"><span class="v45-set-ico">${SVG.palette}</span><span class="v45-set-txt"><strong>6 Phong cách Giao diện</strong><span>Đang dùng: ${curThemeObj.name}</span></span><span class="v45-set-arr">›</span></button>
+          <div class="v45-sound-block">
+            <div style="display:flex; align-items:center; gap:11px; margin-bottom:6px;"><span class="v45-set-ico"><img src="${(LOGO_VARIANTS.find((x) => x.id === getActiveLogoVariant()) || LOGO_VARIANTS[0]).src}" style="width:24px; height:24px; object-fit:contain;" /></span><span class="v45-set-txt"><strong>Logo Thương hiệu NP (3 Mẫu)</strong><span>Chạm đổi tức thì giữa bản Không Khiên / Khiên / Lăng Kính</span></span></div>
+            <div class="v45-sound-pills">
+              ${LOGO_VARIANTS.map((lv) => `<button type="button" class="v45-sound-pill ${getActiveLogoVariant() === lv.id ? 'active' : ''}" data-logovar="${lv.id}">${lv.id === 'mau1' ? 'Không khiên' : (lv.id === 'mau2' ? 'Khiên' : 'Lăng kính')}</button>`).join('')}
+            </div>
+          </div>
           ${isTch ? `
             <div class="v45-sound-block">
               <div style="display:flex; align-items:center; gap:11px;"><span class="v45-set-ico">${SVG.volume}</span><span class="v45-set-txt"><strong>Thông báo khi quét bài</strong><span id="v45-s-mode-lbl">Hiện tại: ${sMode === 'both' ? 'Âm bíp + Rung' : sMode === 'vibrate' ? 'Chỉ rung' : 'Tắt'}</span></span></div>
@@ -853,7 +883,7 @@
             <button type="button" class="v45-set-row" id="v45-s-prof"><span class="v45-set-ico">${SVG.settings}</span><span class="v45-set-txt"><strong>Hồ sơ, Google Drive &amp; Sheets</strong><span>Thông tin đầu đề &amp; đồng bộ điểm</span></span><span class="v45-set-arr">›</span></button>
             <button type="button" class="v45-set-row" id="v45-s-clean"><span class="v45-set-ico">${SVG.trash}</span><span class="v45-set-txt"><strong>Dọn dữ liệu &amp; Bộ nhớ tạm</strong><span>Giải phóng dung lượng máy</span></span><span class="v45-set-arr">›</span></button>` : ''}
           <button type="button" class="v45-set-row" id="v45-s-guide"><span class="v45-set-ico">${SVG.book}</span><span class="v45-set-txt"><strong>${isTch ? 'Hướng dẫn nhanh &amp; In phiếu' : 'Hướng dẫn Cổng Học sinh'}</strong><span>${isTch ? 'Tóm tắt 3 bước thao tác' : 'Xem phiếu chấm, TKB &amp; Thi đua'}</span></span><span class="v45-set-arr">›</span></button>
-          <button type="button" class="v45-set-row" id="v45-s-update" style="${UPD_STATE.available ? 'background:rgba(249,115,22,0.10);' : ''}"><span class="v45-set-ico" style="${UPD_STATE.available ? 'background:#F97316;color:#fff;' : ''}">${SVG.refresh}</span><span class="v45-set-txt"><strong>${UPD_STATE.available ? `Cập nhật ngay (${window.NP ? window.NP.esc(UPD_STATE.remoteVer) : 'Mới'})` : 'Kiểm tra cập nhật &amp; Cài App (V8.2)'}</strong><span>${UPD_STATE.available ? (window.NP ? window.NP.esc(UPD_STATE.notes) : 'Chạm để nâng cấp ngay trong 2 giây') : 'Kiểm tra bản mới / Thêm ra màn hình chính'}</span></span>${UPD_STATE.available ? '<span class="v48-set-upd-pill">Mới</span>' : ''}<span class="v45-set-arr">›</span></button>
+          <button type="button" class="v45-set-row" id="v45-s-update" style="${UPD_STATE.available ? 'background:rgba(249,115,22,0.10);' : ''}"><span class="v45-set-ico" style="${UPD_STATE.available ? 'background:#F97316;color:#fff;' : ''}">${SVG.refresh}</span><span class="v45-set-txt"><strong>${UPD_STATE.available ? `Cập nhật ngay (${window.NP ? window.NP.esc(UPD_STATE.remoteVer) : 'Mới'})` : 'Kiểm tra cập nhật &amp; Cài App (V8.3)'}</strong><span>${UPD_STATE.available ? (window.NP ? window.NP.esc(UPD_STATE.notes) : 'Chạm để nâng cấp ngay trong 2 giây') : 'Kiểm tra bản mới / Thêm ra màn hình chính'}</span></span>${UPD_STATE.available ? '<span class="v48-set-upd-pill">Mới</span>' : ''}<span class="v45-set-arr">›</span></button>
           <button type="button" class="v45-set-row" id="v45-s-info"><span class="v45-set-ico">${SVG.info}</span><span class="v45-set-txt"><strong>Thông tin Hệ thống &amp; Bản quyền</strong><span>Đặng Ngọc Phú • P. Chơn Thành, TP. Đồng Nai • 0979.545.416</span></span><span class="v45-set-arr">›</span></button>
           <button type="button" class="v45-set-logout" id="v45-s-out">${SVG.logout}<span>Đăng xuất khỏi thiết bị</span></button>
         </div>
@@ -864,6 +894,13 @@
     bd.querySelector('#v45-set-x').onclick = close;
     bd.onclick = (e) => { if (e.target === bd) close(); };
     bd.querySelector('#v45-s-theme').onclick = () => { close(); openThemePickerOverlay(false); };
+    bd.querySelectorAll('[data-logovar]').forEach((b) => {
+      b.onclick = () => {
+        applyLogoVariant(b.dataset.logovar);
+        bd.querySelectorAll('[data-logovar]').forEach((x) => x.classList.toggle('active', x === b));
+        window.NP?.toast?.('Đã chuyển sang ' + (LOGO_VARIANTS.find((x) => x.id === b.dataset.logovar)?.name || 'Logo mới') + '!', 'success');
+      };
+    });
     bd.querySelectorAll('[data-smode]').forEach((b) => {
       b.onclick = () => {
         const m = b.dataset.smode; saveCamSoundMode(m);
@@ -901,7 +938,7 @@
       const found = await checkForAppUpdate(true);
       if (found) applyAppUpdateNow();
       else {
-        window.NP?.toast?.('Bạn đang dùng phiên bản mới nhất (V8.2). Đang làm mới bộ đệm...', 'success');
+        window.NP?.toast?.('Bạn đang dùng phiên bản mới nhất (V8.3). Đang làm mới bộ đệm...', 'success');
         applyAppUpdateNow();
       }
     };
@@ -1140,6 +1177,9 @@
       const tab = window.NP?.state?.teacherTab || 'home';
       let sub = '';
       if (tab === 'students') sub = window.NP?.state?.studentsSubTab || 'list';
+      else if (tab === 'admin') sub = window.NP?.Ecosystem?.state?.adminSubTab || 'teachers';
+      else if (tab === 'school_timetable') sub = window.NP?.TimetableSub?.state?.hubTab || 'classes';
+      else if (tab === 'homework') sub = window.NP?.HomeworkProV81?.state?.subTab || 'grade';
       else if (tab === 'omr') sub = window.NP?.Modules?.omr?.getCurrentView?.() || 'list';
       else if (tab === 'essay') sub = window.NP?.Modules?.essay?.getCurrentView?.() || 'list';
       else if (tab === 'exams') sub = document.getElementById('btn-back-exam-list') ? 'editor' : 'list';
@@ -1190,6 +1230,15 @@
       window.NP.state.teacherTab = target.tab;
       if (target.tab === 'students') {
         window.NP.state.studentsSubTab = target.sub || 'list';
+        window.NP.renderTeacherShell();
+      } else if (target.tab === 'admin') {
+        if (window.NP.Ecosystem?.state) window.NP.Ecosystem.state.adminSubTab = target.sub || 'teachers';
+        window.NP.renderTeacherShell();
+      } else if (target.tab === 'school_timetable') {
+        if (window.NP.TimetableSub?.state) window.NP.TimetableSub.state.hubTab = target.sub || 'classes';
+        window.NP.renderTeacherShell();
+      } else if (target.tab === 'homework') {
+        if (window.NP.HomeworkProV81?.state) window.NP.HomeworkProV81.state.subTab = target.sub || 'grade';
         window.NP.renderTeacherShell();
       } else if (target.tab === 'essay') {
         if (window.NP.Modules?.essay?.switchSubView) window.NP.Modules.essay.switchSubView(target.sub || 'list');
@@ -1584,7 +1633,7 @@
       ft.id = 'v47-inline-copyright';
       ft.className = 'v47-inline-copyright v57-cp-footer no-print';
       const c = window.NP?.CONFIG?.COPYRIGHT || { owner: 'Đặng Ngọc Phú', year: '2026' };
-      const ver = window.NP?.CONFIG?.APP_VERSION || 'V8.2';
+      const ver = window.NP?.CONFIG?.APP_VERSION || 'V8.3';
       const ownerEsc = window.NP ? window.NP.esc(c.owner) : c.owner;
       const br = window.NP?.DataSaas?.state?.branding || null;
       const schoolLine = br?.school_name || window.NP?.Ecosystem?.state?.settings?.school_name || 'Trường THPT Chu Văn An A';
@@ -1612,7 +1661,7 @@
   }
 
   let rafApplyId = 0;
-  function scheduleApply() { if (rafApplyId) return; rafApplyId = requestAnimationFrame(() => { rafApplyId = 0; applyAll(); }); }
+  function scheduleApply() { if (rafApplyId) clearTimeout(rafApplyId); rafApplyId = setTimeout(() => { rafApplyId = 0; applyAll(); }, 75); }
 
   function boot() {
     applyTheme(getActiveTheme());
@@ -1641,14 +1690,14 @@
     const obs = new MutationObserver((mutations) => {
       for (const m of mutations) {
         const t = m.target;
-        if (t?.closest?.('#v4-thumb-dock, #v51-float-dock, #v45-bottom-dock, #v46-quick-strip, #v47-inline-copyright, #v48-upd-banner, #v50-global-loader, #v45-set-backdrop, #v45-theme-overlay, #v35-print-iframe, #global-copyright-footer, .toast-container')) return;
+        if (t?.closest?.('#v4-thumb-dock, #v51-float-dock, #v45-bottom-dock, #v46-quick-strip, #v47-inline-copyright, #v48-upd-banner, #v50-global-loader, #v45-set-backdrop, #v45-theme-overlay, #v35-print-iframe, #global-copyright-footer, .toast-container, #modal-root, #v75-spot-bd, .v80-ac-menu, .v80-ms-drop, #v80-ca-popover, #v83-exam-ai-studio')) return;
       }
       scheduleApply();
     });
     obs.observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
   }
 
-  window.NP_V35 = { __loaded: true, version: 'V8.2', applyAll, scrollToTopInstant, goBackSmart, openSettingsModal, openThemePickerOverlay, printHtmlClean, syncThemeUi: applyTheme, syncCustomDockHtml() {} };
+  window.NP_V35 = { __loaded: true, version: 'V8.3', applyAll, scrollToTopInstant, goBackSmart, openSettingsModal, openThemePickerOverlay, printHtmlClean, syncThemeUi: applyTheme, syncCustomDockHtml() {} };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();

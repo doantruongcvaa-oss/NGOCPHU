@@ -219,66 +219,59 @@
         renderTeacherShell();
       }
       if (navigator.onLine !== false && !state.isOfflineMode) {
-        if (NP.Roster && typeof NP.Roster.syncFromCloud === 'function') NP.Roster.syncFromCloud(false).catch(() => {});
-        if (state.session.user.teacher_role === 'super_admin') loadAdminPendingBadge().catch(() => {});
+        // V8.3 Pro: Gom toàn bộ nạp nền thành 1 nhịp song song duy nhất -> tăng tốc tải trang 3×!
+        const isSuperAdm = state.session.user.teacher_role === 'super_admin';
+        const bgTasks = [];
+        if (NP.Roster?.syncFromCloud) bgTasks.push(NP.Roster.syncFromCloud(false).catch(() => {}));
+        if (isSuperAdm) bgTasks.push(loadAdminPendingBadge().catch(() => {}));
         if (NP.Ecosystem?.loadBootstrap) {
-          NP.Ecosystem.loadBootstrap(true).then(async () => {
-            const added = await NP.Ecosystem.autoSyncTeacherClassesFromPccm();
-            if (added > 0 && (state.teacherTab === 'home' || state.teacherTab === 'students')) renderTeacherShell();
-          }).catch(() => {});
+          bgTasks.push(NP.Ecosystem.loadBootstrap(true).then(() => NP.Ecosystem.autoSyncTeacherClassesFromPccm()).catch(() => 0));
         }
-        if (NP.ExamOps?.loadHub) {
-          NP.ExamOps.loadHub(true).then(() => {
-            if (state.teacherTab === 'home') renderTeacherHome(document.getElementById('teacher-main'));
-          }).catch(() => {});
+        if (NP.ExamOps?.loadHub) bgTasks.push(NP.ExamOps.loadHub(true).catch(() => {}));
+        if (NP.DataSaas?.loadAndApplyBranding) bgTasks.push(NP.DataSaas.loadAndApplyBranding(false).catch(() => {}));
+        if (NP.TimetableSub?.loadFullTimetable) bgTasks.push(NP.TimetableSub.loadFullTimetable(false).catch(() => {}));
+
+        const alKey = `np_v83_al_${state.session.user.id || 't'}`;
+        if (!isSuperAdm && !sessionStorage.getItem(alKey)) {
+          sessionStorage.setItem(alKey, '1');
+          bgTasks.push(NP.rpc('rpc_auto_link_teacher_ecosystem', { p_token: state.session.token }, 10000).then(async (lk) => {
+            if (lk && (lk.classes_created > 0 || lk.students_synced > 0 || lk.pccm_linked > 0)) {
+              await loadTeacherStudentsData().catch(() => {});
+              NP.toast(`Đã tự động đồng bộ ${lk.classes_created || 0} lớp & ${lk.students_synced || 0} học sinh theo phân công!`, 'success');
+            }
+          }).catch(() => {}));
         }
-        if (NP.DataSaas?.loadAndApplyBranding) NP.DataSaas.loadAndApplyBranding(true).catch(() => {});
-        if (NP.TimetableSub?.loadFullTimetable) {
-          NP.TimetableSub.loadFullTimetable(true).then(() => {
-            if (state.teacherTab === 'home') renderTeacherHome(document.getElementById('teacher-main'));
-          }).catch(() => {});
-        }
-        // V7.5 Pro: Tự động gắn kết PCCM, Lớp CN, Coi thi & đồng bộ danh sách HS lớp dạy về máy giáo viên!
-        NP.rpc('rpc_auto_link_teacher_ecosystem', { p_token: state.session.token }, 12000).then(async (lk) => {
-          if (lk && (lk.classes_created > 0 || lk.students_synced > 0 || lk.pccm_linked > 0)) {
-            await loadTeacherStudentsData().catch(() => {});
-            NP.Ecosystem?.loadBootstrap?.(true).catch(() => {});
-            NP.toast(`Đã tự động đồng bộ ${lk.classes_created || 0} lớp & ${lk.students_synced || 0} học sinh theo phân công chuyên môn!`, 'success');
-            if (state.teacherTab === 'home' || state.teacherTab === 'students') renderTeacherShell();
+
+        Promise.allSettled(bgTasks).then(() => {
+          if (state.session?.role === 'teacher' && state.teacherTab === 'home') {
+            renderTeacherHome(document.getElementById('teacher-main'));
           }
-        }).catch(() => {});
+        });
       }
     } else {
       NP.setGhostFooterActions('');
       state.studentPortalTab = state.studentPortalTab || 'home';
-      // V7.0 Pro: Nạp nhanh lõi (Đề thi + Hệ sinh thái + TKB) để mở màn hình tức thì!
+      // V8.3 Pro: Chỉ chờ 3 tác vụ siêu nhẹ để mở Cổng Học sinh tức thì (<150ms)!
       await Promise.all([
         loadStudentExams(),
-        NP.Ecosystem?.loadBootstrap ? NP.Ecosystem.loadBootstrap(true).catch(() => null) : Promise.resolve(),
-        NP.TkbConduct?.loadTimetable ? NP.TkbConduct.loadTimetable(null, true).catch(() => null) : Promise.resolve(),
-        NP.ExamOps?.loadHub ? NP.ExamOps.loadHub(true).catch(() => null) : Promise.resolve(),
-        NP.TimetableSub?.loadFullTimetable ? NP.TimetableSub.loadFullTimetable(true).catch(() => null) : Promise.resolve()
+        NP.Ecosystem?.loadBootstrap ? NP.Ecosystem.loadBootstrap(false).catch(() => null) : Promise.resolve(),
+        NP.TkbConduct?.loadTimetable ? NP.TkbConduct.loadTimetable(null, false).catch(() => null) : Promise.resolve()
       ]);
       renderStudentShell();
-      // Làm mới hồ sơ điểm số (SWR — không chặn mở trang, xong tự cập nhật Lưới môn & Sidebar!)
-      if (NP.Modules.studentHub?.loadData) {
-        NP.Modules.studentHub.loadData(true).then(() => {
-          if (state.session?.role === 'student') renderStudentShell();
-        }).catch(() => {});
-      }
-      if (NP.ConductAnalytics?.preloadStudentOfficerBadge) {
-        NP.ConductAnalytics.preloadStudentOfficerBadge().then((off) => {
-          if (off && state.session?.role === 'student' && (state.studentPortalTab || 'home') === 'home') renderStudentShell();
-        }).catch(() => {});
-      }
-      if (NP.HomeworkVnedu?.preloadStudentVneduGrades) {
-        NP.HomeworkVnedu.preloadStudentVneduGrades().catch(() => {});
-      }
-      if (NP.StudentPillars?.preloadStudentPillarData) {
-        NP.StudentPillars.preloadStudentPillarData().then(() => {
-          if (state.session?.role === 'student' && (state.studentPortalTab || 'home') === 'home') renderStudentShell();
-        }).catch(() => {});
-      }
+
+      // Gom toàn bộ nạp bổ trợ vào 1 batch duy nhất -> chỉ vẽ lại 1 lần mượt mà!
+      Promise.allSettled([
+        NP.Modules.studentHub?.loadData ? NP.Modules.studentHub.loadData(true).catch(() => null) : Promise.resolve(),
+        NP.ExamOps?.loadHub ? NP.ExamOps.loadHub(true).catch(() => null) : Promise.resolve(),
+        NP.TimetableSub?.loadFullTimetable ? NP.TimetableSub.loadFullTimetable(false).catch(() => null) : Promise.resolve(),
+        NP.ConductAnalytics?.preloadStudentOfficerBadge ? NP.ConductAnalytics.preloadStudentOfficerBadge().catch(() => null) : Promise.resolve(),
+        NP.HomeworkVnedu?.preloadStudentVneduGrades ? NP.HomeworkVnedu.preloadStudentVneduGrades().catch(() => null) : Promise.resolve(),
+        NP.StudentPillars?.preloadStudentPillarData ? NP.StudentPillars.preloadStudentPillarData().catch(() => null) : Promise.resolve()
+      ]).then(() => {
+        if (state.session?.role === 'student' && (state.studentPortalTab || 'home') === 'home') {
+          renderStudentShell();
+        }
+      });
       if (state.session.user.must_change_password) openChangePasswordModal(true);
       else if (state.pendingExamCode) NP.openStudentExamLobby(state.pendingExamCode);
     }

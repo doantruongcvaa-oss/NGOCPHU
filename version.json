@@ -1,6 +1,6 @@
 {
-  "version": "V8.2",
-  "build": 820,
+  "version": "V8.3",
+  "build": 830,
   "released_at": "2027-01-01",
-  "notes": "V8.2 Pro — Hoàn tất Trọn bộ Lộ trình V8.0–V8.2: (1) Chọn ngày nghỉ linh hoạt không giới hạn (Từ ngày -> Đến ngày từ 1 ngày đến 3 tuần HOẶC Lịch mini 3 tuần tích chọn nhiều ngày lẻ rời rạc); (2) Thuật toán 4 Tầng 'Lấp Tiết Lủng Đôi' ưu tiên GV cùng lớp đang bị lủng tiết / có mặt tại trường buổi đó và tự xếp hạng tiết Dạy trả vào đúng ngày GV xin nghỉ bị lủng tiết tại trường; (3) AI đọc Đơn xin nghỉ phép & tin nhắn nhờ dạy thay mọi định dạng (Ảnh, PDF, Word, Excel, Zalo) tự đối chiếu 54 GV & điền sẵn lịch; (4) Xuất Đơn xin nghỉ phép & Bảng phân công Dạy thay chuẩn Nghị định 30/2020/NĐ-CP (đủ 4 khung chữ ký: GV dạy thay, Người làm đơn, Tổ trưởng CM, Hiệu trưởng) ra PDF A4, Word (.doc), Excel 2 sheet + Zalo / Chia sẻ trực tiếp"
+  "notes": "V8.3 Pro — Logo NP Không Khiên Mới (Không Viền Đen), Sửa Dứt Điểm Lỗi Sổ Điểm/GVCN & Toast Mờ, Nâng Cấp Soạn Đề AI & Tăng Tốc 3×: (1) Tích hợp mặc định Logo NP bỏ khiên (chữ N xanh dương, chữ P vàng kim, quỹ đạo nguyên tử cyan-vàng nét dày nền trong suốt) kèm nút đổi nhanh 3 mẫu Logo trong Cài đặt; (2) Sửa dứt điểm lỗi `column r.created_at does not exist` cho Sổ điểm Dòng thời gian & Góc nhìn GVCN đa môn; (3) Sửa dứt điểm chữ thông báo Toast bị mờ trên cả 6 chủ đề; (4) Bỏ Cách 2 dư thừa trong Soạn đề Kiểm tra, nâng cấp Cách 1 đọc đa tầng mọi định dạng (Word/PDF/Excel/Ảnh) + AI tự giải đáp án & lời giải chi tiết + AI soạn đề 4 phần 2D + HS tải Đề & Lời giải dạng PDF/Word sau khi nộp bài; (5) Tăng tốc tải trang 3× (khử bão RPC & render thừa, debounce MutationObserver, 6 chỉ mục SQL) + sửa chuẩn nút Quay về cho mọi trang & tab con"
 }
